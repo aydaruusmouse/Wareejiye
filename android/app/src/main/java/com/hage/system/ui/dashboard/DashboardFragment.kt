@@ -284,7 +284,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_hero_chip)
             // Fits its content: as wide as the SIM number / balance, no fixed minimum.
-            setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt())
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = (6 * d).toInt() }
@@ -294,8 +294,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 setTextColor(ContextCompat.getColor(ctx, R.color.hero_text_muted))
             })
             addView(TextView(ctx).apply {
-                text = amount; textSize = 24f
-                setPadding(0, (4 * d).toInt(), 0, 0)
+                text = amount; textSize = 22f
+                setPadding(0, (2 * d).toInt(), 0, 0)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(android.graphics.Color.WHITE)
             })
