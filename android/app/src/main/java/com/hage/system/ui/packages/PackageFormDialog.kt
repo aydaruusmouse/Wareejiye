@@ -104,11 +104,8 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues
-        // Limited bundles dial *134*…, Unlimited *137*… — Limited is the default.
-        val type = addDropdown(container, "Bundle type", arrayOf("Limited", "Unlimited"),
-            if (parts?.get(1) == UNLIMITED_CODE) "Unlimited" else "Limited")
         val ussdCode = FormDialogUi.addField(
-            container, layoutInflater, "USSD code (ex: 134)",
+            container, layoutInflater, "USSD code (134 limited · 137 unlimited)",
             value = parts?.get(1) ?: "134",
             inputType = InputType.TYPE_CLASS_NUMBER
         )
@@ -117,9 +114,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = parts?.get(2).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
-        (type.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, pos, _ ->
-            ussdCode.editText?.setText(if (pos == 1) UNLIMITED_CODE else LIMITED_CODE)
-        }
         fun buildUssd() = "*${ussdCode.text()}*{RECHARGE}*${ussdAmount.text()}*{PIN}#"
         fun showPreview() { ussdAmount.helperText = "Dials: ${buildUssd()}" }
         showPreview()
@@ -220,8 +214,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         private const val ARG_BUNDLE_VALUE = "bundle_value"
         private const val ARG_MIN = "min_amount"
         private const val ARG_MAX = "max_amount"
-        private const val LIMITED_CODE = "134"
-        private const val UNLIMITED_CODE = "137"
         private const val ARG_USSD = "ussd"
         /** Matches a saved code like *134*{RECHARGE}*12*{PIN}# → (code, amount). */
         private val USSD_TEMPLATE = Regex("""^\*(\d+)\*\{RECHARGE\}\*(\d+)\*\{PIN\}#$""")
