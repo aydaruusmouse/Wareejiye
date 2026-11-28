@@ -90,17 +90,21 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         val minAmount = FormDialogUi.addField(
-            container, layoutInflater, "Minimum payment (blank = price)",
+            container, layoutInflater, "Min payment",
             value = args.getString(ARG_MIN).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        minAmount.helperText = "Less than this → order waits for the customer to top up"
+        minAmount.helperText = "Blank = price. Less → waits for top-up"
         val maxAmount = FormDialogUi.addField(
-            container, layoutInflater, "Maximum payment (blank = no limit)",
+            container, layoutInflater, "Max payment",
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        maxAmount.helperText = "More than this → kept as customer balance. Excess over the price is always kept as balance"
+        maxAmount.helperText = "Blank = no limit. More → kept as balance"
+        // Pairs on one row: Provider | Service, Price | Data, Min | Max.
+        FormDialogUi.pairRow(container, provider, service)
+        FormDialogUi.pairRow(container, price, data)
+        FormDialogUi.pairRow(container, minAmount, maxAmount)
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues

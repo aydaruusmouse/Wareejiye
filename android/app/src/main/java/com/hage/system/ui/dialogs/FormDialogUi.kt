@@ -55,6 +55,24 @@ object FormDialogUi {
     }
 
     /** One field card: icon + UPPERCASE label, then the input. Same look for text fields and dropdowns. */
+    /** Puts two already-added fields side by side (half width each), keeping their position in the form. */
+    fun pairRow(container: LinearLayout, left: android.view.View, right: android.view.View) {
+        val a = left.parent as? android.view.View ?: return
+        val b = right.parent as? android.view.View ?: return
+        val index = container.indexOfChild(a)
+        if (index < 0) return
+        container.removeView(a); container.removeView(b)
+        val gap = container.context.resources.getDimensionPixelSize(R.dimen.space_sm)
+        val row = LinearLayout(container.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val bottom = (a.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: gap
+        row.addView(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = gap / 2; bottomMargin = bottom })
+        row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = gap / 2; bottomMargin = bottom })
+        container.addView(row, index)
+    }
+
     private fun section(container: LinearLayout, label: String): LinearLayout {
         val ctx = container.context
         val pad = ctx.resources.getDimensionPixelSize(R.dimen.space_sm) + 2
