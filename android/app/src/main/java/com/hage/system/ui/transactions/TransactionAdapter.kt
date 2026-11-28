@@ -14,19 +14,21 @@ import com.hage.system.ui.formatMoney
 class TransactionAdapter(
     private val onClick: (TransactionEntity) -> Unit
 ) : ListAdapter<TransactionEntity, TransactionAdapter.VH>(DIFF) {
+    /** Packages, to show the extra a customer paid over the bundle price. */
+    var packages: List<com.hage.system.data.PriceEntryEntity> = emptyList()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemTransactionBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return VH(binding, onClick)
     }
 
-    override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(getItem(position))
+    override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(getItem(position), packages)
 
     class VH(
         private val binding: ItemTransactionBinding,
         private val onClick: (TransactionEntity) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(tx: TransactionEntity) {
+        fun bind(tx: TransactionEntity, packages: List<com.hage.system.data.PriceEntryEntity>) {
             val ctx = binding.root.context
             val service = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
             binding.textService.text = service
@@ -34,7 +36,8 @@ class TransactionAdapter(
             binding.textMeta.text = listOfNotNull(
                 com.hage.system.ui.formatTime(tx.created_at),
                 tx.channel.takeIf { it.isNotBlank() }
-            ).joinToString(" · ")
+            ).joinToString(" · ") + com.hage.system.data.Profit.extraPaid(tx, packages).takeIf { it > 0 }
+                ?.let { "  ·  +" + "%,.0f".format(it) + " extra" }.orEmpty()
             binding.textPrice.text = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
             binding.textStatus.text = tx.status
             StatusColors.applyChip(binding.textStatus, tx.status)

@@ -70,11 +70,10 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
         }
 
         binding.btnSaveSettings.setOnClickListener {
-            prefs.bundleUssdSteps = binding.inputBundleSteps.text?.toString().orEmpty()
             prefs.pin = binding.inputPin.text?.toString().orEmpty()
             prefs.useAccessibilityUssdPin = true
             UssdPinBridge.applyRuntimeUssdTimings(prefs)
-            Toast.makeText(requireContext(), "USSD settings saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "PIN saved", Toast.LENGTH_SHORT).show()
         }
 
         binding.btnAccessibility.setOnClickListener {

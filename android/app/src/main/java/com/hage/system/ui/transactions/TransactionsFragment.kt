@@ -72,6 +72,7 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
             .filter { searchSender.isBlank() || it.sender.contains(searchSender) }
             .filter { searchRecharge.isBlank() || it.recharge.contains(searchRecharge) }
             .filter { searchService.isBlank() || it.service.equals(searchService, ignoreCase = true) }
+        adapter.packages = repo.allPrices()
         adapter.submitList(list)
         binding.textEmpty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         binding.recyclerTransactions.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE

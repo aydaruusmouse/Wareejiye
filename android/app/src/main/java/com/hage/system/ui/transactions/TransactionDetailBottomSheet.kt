@@ -144,6 +144,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
 
             addSection(rows, "Bundle & money")
             addRow(rows, "Price", com.hage.system.data.Profit.priceLabel(ctx, tx))
+            val extra = com.hage.system.data.Profit.extraPaid(tx, repo.allPrices())
+            if (extra > 0) {
+                addRow(rows, "Bundle price", "SLSH " + "%,.0f".format(tx.price - extra))
+                addRow(rows, "Extra paid", "SLSH " + "%,.0f".format(extra) + " — kept on customer balance")
+            }
             addRow(rows, "Data", formatMoney(tx.data))
             addRow(rows, "Profit", com.hage.system.data.Profit.usdSigned(com.hage.system.data.Profit.orderProfit(ctx, tx)))
 

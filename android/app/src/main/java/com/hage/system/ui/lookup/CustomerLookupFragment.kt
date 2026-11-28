@@ -119,7 +119,7 @@ class CustomerLookupFragment : Fragment() {
                 val binding = ItemTransactionBinding.inflate(layoutInflater, results, false)
                 TransactionAdapter.VH(binding) {
                     TransactionDetailBottomSheet.newInstance(it.id).show(parentFragmentManager, "tx_detail")
-                }.bind(tx)
+                }.bind(tx, emptyList())
                 results.addView(binding.root)
             }
         }

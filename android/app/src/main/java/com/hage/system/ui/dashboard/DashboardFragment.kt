@@ -154,6 +154,29 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         kpi.root.isClickable = true
         kpi.kpiValue.text = value
         kpi.kpiLabel.text = label
+        val d = resources.displayMetrics.density
+        if (fg == R.color.kpi_sales || fg == R.color.kpi_customers) {
+            // Headline card: coloured top accent, large number.
+            kpi.root.background = android.graphics.drawable.LayerDrawable(arrayOf(
+                ContextCompat.getDrawable(ctx, R.drawable.bg_tile)!!,
+                GradientDrawable().apply { setColor(color); cornerRadii = floatArrayOf(14 * d, 14 * d, 14 * d, 14 * d, 0f, 0f, 0f, 0f) }
+            )).apply { setLayerHeight(1, (4 * d).toInt()); setLayerGravity(1, android.view.Gravity.TOP) }
+            kpi.kpiValue.textSize = 22f
+        } else {
+            // Compact status tile: centred, number in the status colour, small label.
+            kpi.root.background = GradientDrawable().apply {
+                cornerRadius = 12 * d
+                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
+            }
+            kpi.root.setPadding((6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
+            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
+            kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (22 * d).toInt(); height = (22 * d).toInt() }
+            kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
+            kpi.kpiLabel.textSize = 11f
+            kpi.kpiValue.textSize = 20f
+            kpi.kpiValue.setTextColor(color)
+            (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
     }
 
     /** Decision panel: how the period compares with the previous one, and what needs action now. */

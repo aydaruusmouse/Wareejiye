@@ -33,6 +33,17 @@ object Profit {
     /** "$0.115" or "−$0.819" (sign before the dollar). */
     fun usdSigned(v: Double, decimals: Int = 3): String = (if (v < 0) "−$" else "$") + "%,.${decimals}f".format(kotlin.math.abs(v))
 
+    /**
+     * Extra the customer paid on top of the bundle price (same currency as the payment), or 0.
+     * The bundle price is the package with the same service whose Data matches the order.
+     */
+    fun extraPaid(tx: TransactionEntity, packages: List<PriceEntryEntity>): Double {
+        if (tx.currency != "SLSH" || tx.service.isBlank()) return 0.0
+        val pkg = packages.filter { it.service == tx.service }.let { l -> l.firstOrNull { kotlin.math.abs(it.data_cost - tx.data) < 0.0001 } ?: l.singleOrNull() }
+            ?: return 0.0
+        return (tx.price - pkg.amount).takeIf { it > 0.0 } ?: 0.0
+    }
+
     /** One order's money, all in USD. */
     data class Line(val revenue: Double, val bundleValue: Double, val cost: Double) {
         val profit get() = revenue - cost

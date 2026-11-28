@@ -1,5 +1,7 @@
 package com.hage.system
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -75,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         drawerToggle.syncState()
         drawerToggle.drawerArrowDrawable.color = android.graphics.Color.WHITE
         supportActionBar?.setDisplayShowTitleEnabled(false)
+        setupPullToRefresh()
 
         binding.navView.setNavigationItemSelectedListener { item ->
             if (item.itemId == R.id.nav_logout) {
@@ -209,6 +212,36 @@ class MainActivity : AppCompatActivity() {
             R.id.nav_support -> navigateTo(SupportFragment(), "Support", "Support")
             else -> binding.navView.menu.performIdentifierAction(id, 0)
         }
+    }
+
+    /** Pull down on any page: sync with the cloud (when signed in) and reload the page. */
+    private fun setupPullToRefresh() {
+        val swipe = binding.swipeRefresh
+        swipe.setColorSchemeResources(R.color.hage_primary)
+        // Only when the page is already at the top (lists / scroll views inside the fragment).
+        swipe.setOnChildScrollUpCallback { _, _ ->
+            val root = supportFragmentManager.findFragmentById(R.id.fragmentContainer)?.view
+            root != null && canAnyScrollUp(root)
+        }
+        swipe.setOnRefreshListener {
+            lifecycleScope.launch {
+                if (com.hage.system.data.BackendSync.isSignedIn(this@MainActivity)) {
+                    runCatching { com.hage.system.data.BackendSync.sync(this@MainActivity, (application as HageApplication).db) }
+                }
+                supportFragmentManager.findFragmentById(R.id.fragmentContainer)?.let { f ->
+                    supportFragmentManager.beginTransaction().detach(f).commitNow()
+                    supportFragmentManager.beginTransaction().attach(f).commitNow()
+                }
+                swipe.isRefreshing = false
+            }
+        }
+    }
+
+    private fun canAnyScrollUp(v: android.view.View): Boolean {
+        if (!v.isShown) return false
+        if (v.canScrollVertically(-1)) return true
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) if (canAnyScrollUp(v.getChildAt(i))) return true
+        return false
     }
 
     fun confirmLogout() {
