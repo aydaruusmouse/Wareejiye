@@ -117,14 +117,18 @@ class BlockedCustomersFragment : Fragment() {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val b = items[position]
             val v = holder.binding
-            v.textName.text = b.phone
-            v.textAvatar.text = "⊘"
+            v.textName.text = OperatorPrefs.DEFAULT_BUSINESS
             v.textStatusChip.text = "Blocked"
             StatusColors.applyChip(v.textStatusChip, "Blocked")
-            v.textSender.text = "Blocked " + formatTime(b.blocked_at) + " by " + b.blocked_by
-            v.textService.text = b.reason.ifBlank { "No reason given" }
-            v.textBalance.visibility = View.GONE
-            (v.switchAutoSend.parent as View).visibility = View.GONE
+            v.textSender.text = b.phone
+            v.btnCopySender.setOnClickListener { copyToClipboard(v.root.context, "Sender", b.phone) }
+            v.labelRecharge.text = "Date & time"
+            v.labelService.text = "Blocked by"
+            v.labelNotes.text = "Reason"
+            v.textRecharge.text = formatTime(b.blocked_at)
+            v.btnCopyRecharge.visibility = View.GONE
+            v.textService.text = b.blocked_by
+            v.textNotes.text = b.reason
             v.root.setOnClickListener { onClick(b) }
         }
     }

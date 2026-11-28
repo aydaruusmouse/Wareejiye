@@ -42,27 +42,34 @@ class CustomerAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(c: CustomerEntity, pkg: CustomerPackageEntity?) {
             val ctx = binding.root.context
-            val name = c.name?.takeIf { it.isNotBlank() } ?: c.phone
-            binding.textName.text = name
-            binding.textAvatar.text = name.filter { it.isLetterOrDigit() }.take(1).uppercase().ifBlank { "?" }
+            binding.textName.text = c.name?.takeIf { it.isNotBlank() }
+                ?: OperatorPrefs.DEFAULT_BUSINESS
             binding.textStatusChip.text = c.status
             StatusColors.applyChip(binding.textStatusChip, if (c.status == "Active") "Successful" else "Blocked")
-            binding.textSender.text = c.phone + "  →  " + c.recharge_number.ifBlank { "no recharge" }
+            binding.textSender.text = c.phone
+            binding.textRecharge.text = c.recharge_number.ifBlank { "—" }
+            binding.btnCopyRecharge.isVisible = c.recharge_number.isNotBlank()
             if (pkg != null) {
-                binding.textService.text = pkg.service + " · " + "%,.0f".format(pkg.price) + " · SIM " + pkg.provider.ifBlank { "—" }
-                binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_muted))
+                binding.textService.text = "${pkg.service} · ${com.hage.system.ui.formatMoney(pkg.data_cost)}"
+                binding.textProvider.text = "Price ${"%,.0f".format(pkg.price)} · SIM ${pkg.provider.ifBlank { "—" }}"
+                binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_on_surface))
             } else {
-                binding.textService.text = "No package assigned"
+                binding.textService.text = "Not assigned"
+                binding.textProvider.text = ""
                 binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.status_pending))
             }
-            binding.textBalance.isVisible = c.balance != 0.0
-            binding.textBalance.text = (if (c.balance < 0) "Owes " else "Balance ") + "%,.0f".format(kotlin.math.abs(c.balance))
             binding.switchAutoSend.setOnCheckedChangeListener(null)
             binding.switchAutoSend.isEnabled = pkg != null
             binding.switchAutoSend.isChecked = pkg?.auto_send == true
             binding.switchAutoSend.setOnCheckedChangeListener { _, on -> pkg?.let { onAutoSend(it, on) } }
+            binding.btnCopySender.setOnClickListener { copyToClipboard(ctx, "Sender", c.phone) }
+            binding.btnCopyRecharge.setOnClickListener { copyToClipboard(ctx, "Recharge", c.recharge_number) }
             binding.root.setOnClickListener { onClick(c) }
             binding.root.setOnLongClickListener { onLongPress(c); true }
+            // Balance (excess / waiting top-up) under the package line.
+            if (c.balance != 0.0) binding.textProvider.text = binding.textProvider.text.toString() +
+                (if (binding.textProvider.text.isNullOrBlank()) "" else " · ") +
+                (if (c.balance < 0) "Owes " else "Balance ") + "%,.0f".format(kotlin.math.abs(c.balance))
             // Tap the number → all transactions + SMS for this customer.
             binding.textSender.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_primary))
             binding.textSender.setOnClickListener {

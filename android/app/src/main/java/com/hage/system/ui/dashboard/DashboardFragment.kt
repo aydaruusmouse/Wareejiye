@@ -162,6 +162,14 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 GradientDrawable().apply { setColor(color); cornerRadii = floatArrayOf(14 * d, 14 * d, 14 * d, 14 * d, 0f, 0f, 0f, 0f) }
             )).apply { setLayerHeight(1, (4 * d).toInt()); setLayerGravity(1, android.view.Gravity.TOP) }
             kpi.kpiValue.textSize = 22f
+            if (fg == R.color.kpi_customers) {
+                // Customers: label and number centred, like the status tiles.
+                (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
+                kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * d).toInt() }
+                (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).gravity = android.view.Gravity.CENTER_HORIZONTAL
+                kpi.kpiValue.textSize = 28f
+                (kpi.root as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
+            }
         } else {
             // Compact status tile: centred, number in the status colour, small label.
             kpi.root.background = GradientDrawable().apply {
