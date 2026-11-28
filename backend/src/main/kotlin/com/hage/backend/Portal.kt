@@ -2,6 +2,7 @@ package com.hage.backend
 
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInList
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
@@ -336,6 +337,16 @@ object Portal {
                 it[balance] = s.balance; it[enabled] = s.enabled; it[updatedAt] = ts
             }
         }
+        // The phone sends complete lists, so the server mirrors it: rows the phone no longer has are removed.
+        // An empty list is ignored (e.g. a freshly installed phone must not wipe the business's data).
+        fun <T : org.jetbrains.exposed.sql.Table> T.mirror(bizCol: org.jetbrains.exposed.sql.Column<String>, idCol: org.jetbrains.exposed.sql.Column<String>, ids: List<String>) {
+            if (ids.isNotEmpty()) deleteWhere { (bizCol eq businessId) and (idCol notInList ids) }
+        }
+        Transactions.mirror(Transactions.businessId, Transactions.id, req.transactions.map { it.id })
+        Customers.mirror(Customers.businessId, Customers.id, req.customers.map { it.id })
+        CustomerPackages.mirror(CustomerPackages.businessId, CustomerPackages.id, req.customerPackages.map { it.id })
+        Packages.mirror(Packages.businessId, Packages.id, req.packages.map { it.id })
+        Sims.mirror(Sims.businessId, Sims.id, req.sims.map { it.id })
         Devices.update({ Devices.id eq deviceId }) { it[lastSync] = ts; it[appVersion] = req.appVersion }
         SyncResponse(true, account(businessId))
     }
