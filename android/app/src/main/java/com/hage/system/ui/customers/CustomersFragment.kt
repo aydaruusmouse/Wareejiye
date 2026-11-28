@@ -79,17 +79,19 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 DetailRow("Package", adapter.packageFor(c.phone)?.let { "${it.service} · ${com.hage.system.ui.formatMoney(it.data_cost)} · price ${"%,.0f".format(it.price)}" } ?: "Not assigned"),
                 DetailRow("Provider", adapter.packageFor(c.phone)?.provider?.ifBlank { null } ?: "—"),
                 DetailRow("Status", c.status),
+                DetailRow("Balance", if (c.balance > 0) "%,.0f".format(c.balance) + " (excess / waiting top-up)" else "0"),
                 DetailRow("Notes", c.notes),
                 DetailRow("Date & Time", formatTime(c.created_at))
             ),
             // Customers can't be deleted from the app — only blocked (and unblocked from the Blocked tab).
-            actions = listOf("Block", "Edit"),
+            actions = if (c.balance > 0) listOf("Block", "Edit", "Clear balance (refunded)") else listOf("Block", "Edit"),
             destructive = setOf(0)
         ).apply {
             onAction = { which ->
                 val host = this@CustomersFragment
                 when (which) {
                     0 -> host.confirmDeactivate(c)
+                    2 -> host.confirmClearBalance(c)
                     else -> host.viewLifecycleOwner.lifecycleScope.launch {
                         // Scope to this screen, not the (already dismissed) detail sheet.
                         val pkg = adapter.packageFor(c.phone)
@@ -104,6 +106,24 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 }
             }
         }.show(parentFragmentManager, "customer_detail")
+    }
+
+    /** The customer's balance was refunded (or settled) outside the app — set it back to 0. */
+    private fun confirmClearBalance(c: CustomerEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Clear balance of ${c.phone}?")
+            .setMessage("Balance " + "%,.0f".format(c.balance) + " will be set to 0. Do this after you refunded the customer.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear balance") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        val db = (requireActivity().application as com.hage.system.HageApplication).db
+                        db.customerDao().getByPhone(c.phone)?.let { db.customerDao().upsert(it.copy(balance = 0.0)) }
+                    }
+                    refresh()
+                }
+            }
+            .show()
     }
 
     private fun confirmDeactivate(c: CustomerEntity) {

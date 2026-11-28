@@ -37,6 +37,10 @@ data class TransactionEntity(
 
 const val HOLD_AWAITING_ASSIGNMENT = "awaiting_assignment"
 const val HOLD_AUTO_SEND_OFF = "auto_send_off"
+/** Paid less than the package minimum — waits until the same number tops up. */
+const val HOLD_TOPUP = "awaiting_topup"
+/** Paid more than the package maximum — the money is kept on the customer's balance. */
+const val HOLD_KEPT_BALANCE = "kept_as_balance"
 
 /** Operator must assign recharge number + bundle (new customer) or pick a service matching the amount (Invalid). */
 fun TransactionEntity.needsAssignment() =
@@ -53,7 +57,9 @@ data class CustomerEntity(
     val created_at: String,
     val transaction_count: Int,
     @ColumnInfo(defaultValue = "Active") val status: String = "Active",
-    @ColumnInfo(defaultValue = "") val notes: String = ""
+    @ColumnInfo(defaultValue = "") val notes: String = "",
+    /** Money the customer has with us: excess payments and partial payments waiting for a top-up. */
+    @ColumnInfo(defaultValue = "0") val balance: Double = 0.0
 )
 
 @Entity(tableName = "sim_routes")
@@ -109,7 +115,10 @@ data class PriceEntryEntity(
     val auto_send: Boolean = true,
     @ColumnInfo(defaultValue = "smartlink") val business: String = "smartlink",
     /** Bundle value in USD taken from the reseller balance when this package is sent (cost = value ÷ reseller rate). */
-    @ColumnInfo(defaultValue = "0") val bundle_value: Double = 0.0
+    @ColumnInfo(defaultValue = "0") val bundle_value: Double = 0.0,
+    /** Accepted payment range: below min → wait for top-up; above max → kept as balance. 0 = use the price / no maximum. */
+    @ColumnInfo(defaultValue = "0") val min_amount: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val max_amount: Double = 0.0
 )
 
 @Entity(tableName = "customer_packages")

@@ -2,6 +2,8 @@ package com.hage.system.moduleA
 
 import android.util.Log
 import com.hage.system.data.HOLD_AUTO_SEND_OFF
+import com.hage.system.data.HOLD_KEPT_BALANCE
+import com.hage.system.data.HOLD_TOPUP
 import com.hage.system.data.HOLD_AWAITING_ASSIGNMENT
 import com.hage.system.data.HageRoomDatabase
 import com.hage.system.data.SeedData
@@ -157,6 +159,14 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val service = pkg?.service.orEmpty()
         val provider = pkg?.provider ?: customer?.preferred_provider ?: (db.simRouteDao().getEnabled().firstOrNull()?.sim_no ?: "")
 
+        // Customer with an assigned package: apply the package's min/max range and the customer balance.
+        val exact = if (customer != null && pkg != null && recharge.isNotBlank())
+            db.priceDao().getAll().firstOrNull { it.enabled && it.service == pkg.service && it.amount == pkg.price }
+        else null
+        if (customer != null && pkg != null && exact != null) {
+            return applyBalanceRules(parsed, fp, customer, pkg.auto_send, exact, recharge)
+        }
+
         val id = if (recharge.isBlank() || service.isBlank()) {
             // New customer (or no enabled package): operator assigns recharge number + bundle in Module C.
             val hint = db.priceDao().getByAmount(parsed.amount)
@@ -177,6 +187,47 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         if (customer != null) {
             db.customerDao().upsert(customer.copy(transaction_count = customer.transaction_count + 1))
         }
+        return id
+    }
+
+    /**
+     * Balance rules for a known customer + package (all amounts in the payment's currency):
+     *  total = customer balance + this payment
+     *  total < min  → order waits (Pending, awaiting top-up); total is kept as balance
+     *  total > max  → nothing sent; total is kept as balance (refund or send manually)
+     *  otherwise    → send ONE bundle; balance = total − package price; earlier waiting payments are combined
+     * min defaults to the package price; max 0 = no maximum.
+     */
+    private suspend fun applyBalanceRules(
+        parsed: ParsedPayment, fp: String, customer: com.hage.system.data.CustomerEntity, pkgAutoSend: Boolean,
+        p: com.hage.system.data.PriceEntryEntity, recharge: String
+    ): String {
+        val total = customer.balance + parsed.amount
+        val min = if (p.min_amount > 0) p.min_amount else p.amount
+        val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
+        fun fmt(v: Double) = "%,.0f".format(v)
+        val waiting = db.transactionDao().getAll().filter { it.sender == parsed.senderNumber && it.status == "Pending" && it.hold_reason == HOLD_TOPUP }
+        val (id, newBalance) = when {
+            total < min -> createTx(parsed, "Pending", HOLD_TOPUP, recharge, p.service, p.provider, p.data_cost, fp,
+                "Waiting for top-up: has ${fmt(total)} of minimum ${fmt(min)}") to total
+            total > max -> createTx(parsed, "Pending", HOLD_KEPT_BALANCE, recharge, p.service, p.provider, p.data_cost, fp,
+                "Above maximum ${fmt(max)} — ${fmt(total)} kept as customer balance (refund or send manually)") to total
+            else -> {
+                val hold = if (p.auto_send && pkgAutoSend) null else HOLD_AUTO_SEND_OFF
+                val excess = total - p.amount
+                val note = if (excess > 0) "Excess ${fmt(excess)} kept as customer balance" else null
+                val newId = createTx(parsed, "Pending", hold, recharge, p.service, p.provider, p.data_cost, fp, note)
+                // Earlier partial payments are now part of this order.
+                waiting.forEach { w ->
+                    db.transactionDao().upsert(w.copy(status = "Combined", hold_reason = null,
+                        failure_reason = "Combined with a later payment into order ${newId.take(8)}",
+                        activity_json = appendEvent(w.activity_json, "Top-up received — combined into order ${newId.take(8)}")))
+                }
+                newId to maxOf(0.0, excess)
+            }
+        }
+        db.customerDao().upsert(customer.copy(balance = newBalance, transaction_count = customer.transaction_count + 1))
+        Log.i(tag, "Balance rules: sender=${parsed.senderNumber} paid=${parsed.amount} total=$total min=$min max=$max → balance=$newBalance")
         return id
     }
 

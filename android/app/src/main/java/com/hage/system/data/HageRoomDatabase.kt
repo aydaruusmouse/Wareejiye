@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DeviceEntity::class,
         InvoiceEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class HageRoomDatabase : RoomDatabase() {
@@ -78,6 +78,15 @@ abstract class HageRoomDatabase : RoomDatabase() {
             }
         }
 
+        /** Package min/max payment range and the customer balance (excess / partial payments). */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE price_table ADD COLUMN min_amount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE price_table ADD COLUMN max_amount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE customers ADD COLUMN balance REAL NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var instance: HageRoomDatabase? = null
 
         fun get(context: Context): HageRoomDatabase =
@@ -87,7 +96,7 @@ abstract class HageRoomDatabase : RoomDatabase() {
                     HageRoomDatabase::class.java,
                     "hage_system.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration()
                     .build().also { instance = it }
             }

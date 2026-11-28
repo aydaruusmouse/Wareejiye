@@ -32,7 +32,9 @@ data class PackageInput(
     val data: Double,
     val ussdCode: String,
     /** USD taken from the reseller balance for this bundle. */
-    val bundleValue: Double = 0.0
+    val bundleValue: Double = 0.0,
+    val minAmount: Double = 0.0,
+    val maxAmount: Double = 0.0
 )
 
 /**
@@ -87,9 +89,24 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = args.getString(ARG_DATA).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
+        val minAmount = FormDialogUi.addField(
+            container, layoutInflater, "Minimum payment (blank = price)",
+            value = args.getString(ARG_MIN).orEmpty(),
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        minAmount.helperText = "Less than this → order waits for the customer to top up"
+        val maxAmount = FormDialogUi.addField(
+            container, layoutInflater, "Maximum payment (blank = no limit)",
+            value = args.getString(ARG_MAX).orEmpty(),
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        maxAmount.helperText = "More than this → kept as customer balance. Excess over the price is always kept as balance"
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues
+        // Limited bundles dial *134*…, Unlimited *137*… — Limited is the default.
+        val type = addDropdown(container, "Bundle type", arrayOf("Limited", "Unlimited"),
+            if (parts?.get(1) == UNLIMITED_CODE) "Unlimited" else "Limited")
         val ussdCode = FormDialogUi.addField(
             container, layoutInflater, "USSD code (ex: 134)",
             value = parts?.get(1) ?: "134",
@@ -100,6 +117,9 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = parts?.get(2).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
+        (type.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, pos, _ ->
+            ussdCode.editText?.setText(if (pos == 1) UNLIMITED_CODE else LIMITED_CODE)
+        }
         fun buildUssd() = "*${ussdCode.text()}*{RECHARGE}*${ussdAmount.text()}*{PIN}#"
         fun showPreview() { ussdAmount.helperText = "Dials: ${buildUssd()}" }
         showPreview()
@@ -123,12 +143,15 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 price = price.text().toDoubleOrNull() ?: 0.0,
                 data = data.text().toDoubleOrNull() ?: 0.0,
                 ussdCode = if (ussdCode.text().isBlank() || ussdAmount.text().isBlank()) "" else buildUssd(),
-                bundleValue = args.getString(ARG_BUNDLE_VALUE)?.toDoubleOrNull() ?: 0.0
+                bundleValue = args.getString(ARG_BUNDLE_VALUE)?.toDoubleOrNull() ?: 0.0,
+                minAmount = minAmount.text().toDoubleOrNull() ?: 0.0,
+                maxAmount = maxAmount.text().toDoubleOrNull() ?: 0.0
             )
             val error = when {
                 input.provider.isBlank() -> "Choose a provider"
                 input.service.isBlank() -> "Choose a service"
                 input.price <= 0 -> "Enter the price the customer must pay"
+                input.minAmount > 0 && input.maxAmount > 0 && input.maxAmount < input.minAmount -> "Maximum must be more than minimum"
                 else -> null
             }
             if (error != null) {
@@ -195,9 +218,13 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         private const val ARG_PRICE = "price"
         private const val ARG_DATA = "data"
         private const val ARG_BUNDLE_VALUE = "bundle_value"
+        private const val ARG_MIN = "min_amount"
+        private const val ARG_MAX = "max_amount"
+        private const val LIMITED_CODE = "134"
+        private const val UNLIMITED_CODE = "137"
         private const val ARG_USSD = "ussd"
         /** Matches a saved code like *134*{RECHARGE}*12*{PIN}# → (code, amount). */
-        private val USSD_TEMPLATE = Regex("""^\*(\d+)\*\{RECHARGE\}\*(\d+)\*\{PIN\}#$""")
+        private val USSD_TEMPLATE = Regex("""^\*(\d+)\*\{RECHARGE\}\*([\d.]+)\*\{PIN\}#$""")
 
         fun newInstance(
             existing: PackageInput?,
@@ -217,6 +244,8 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 ARG_PRICE to existing?.price?.let { trim(it) }.orEmpty(),
                 ARG_DATA to existing?.data?.let { trim(it) }.orEmpty(),
                 ARG_BUNDLE_VALUE to existing?.bundleValue?.takeIf { it > 0 }?.let { trim(it) }.orEmpty(),
+                ARG_MIN to existing?.minAmount?.takeIf { it > 0 }?.let { trim(it) }.orEmpty(),
+                ARG_MAX to existing?.maxAmount?.takeIf { it > 0 }?.let { trim(it) }.orEmpty(),
                 ARG_USSD to existing?.ussdCode.orEmpty()
             )
         }

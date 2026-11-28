@@ -147,7 +147,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
 
             PackageFormDialog.newInstance(
                 existing = existing?.let {
-                    PackageInput(it.business, it.provider, it.service, it.auto_send, it.amount, it.data_cost, it.ussd_service_code, it.bundle_value)
+                    PackageInput(it.business, it.provider, it.service, it.auto_send, it.amount, it.data_cost, it.ussd_service_code, it.bundle_value, it.min_amount, it.max_amount)
                 },
                 businesses = businesses,
                 providers = providers,
@@ -181,6 +181,8 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
                     provider = input.provider,
                     data_cost = input.data,
                     bundle_value = input.bundleValue,
+                    min_amount = input.minAmount,
+                    max_amount = input.maxAmount,
                     ussd_service_code = ussd,
                     enabled = existing?.enabled ?: true,
                     auto_send = input.autoSend,
