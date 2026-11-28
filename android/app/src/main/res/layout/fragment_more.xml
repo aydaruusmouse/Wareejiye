@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings: USSD automation, profit & exchange rate, USSD steps, cloud sync. -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hage_bg"
+    android:clipToPadding="false"
+    android:overScrollMode="never">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="28dp">
+
+        <!-- USSD automation -->
+        <TextView style="@style/ProfileSection" android:text="USSD automation" />
+        <LinearLayout style="@style/ProfileCard">
+
+            <LinearLayout
+                android:id="@+id/btnAccessibility"
+                style="@style/SettingsRow">
+                <FrameLayout style="@style/SettingsIconBox">
+                    <ImageView style="@style/SettingsIcon" android:src="@drawable/ic_nav_devices" />
+                </FrameLayout>
+                <LinearLayout style="@style/SettingsRowText">
+                    <TextView style="@style/SettingsRowTitle" android:text="USSD accessibility" />
+                    <TextView style="@style/SettingsRowSub" android:text="Lets Hage answer the USSD confirmation (1) for you" />
+                </LinearLayout>
+                <TextView
+                    android:id="@+id/textAccessibilityState"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_chip"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <View style="@style/SettingsDivider" />
+
+            <LinearLayout
+                android:id="@+id/btnSimulate"
+                style="@style/SettingsRow">
+                <FrameLayout style="@style/SettingsIconBox">
+                    <ImageView style="@style/SettingsIcon" android:src="@drawable/ic_nav_transactions" />
+                </FrameLayout>
+                <LinearLayout style="@style/SettingsRowText">
+                    <TextView style="@style/SettingsRowTitle" android:text="Simulate a payment" />
+                    <TextView style="@style/SettingsRowSub" android:text="Creates a test order to check the flow" />
+                </LinearLayout>
+                <TextView style="@style/SettingsChevron" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Profit & exchange rate -->
+        <TextView style="@style/ProfileSection" android:text="Exchange rate" />
+        <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/HageTextInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Exchange rate: SLSH for $1"
+                app:helperText="Used to convert shilling payments to USD">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/inputSlshRate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="numberDecimal" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveProfit"
+                style="@style/HageButton"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:text="Save exchange rate" />
+        </LinearLayout>
+
+        <!-- USSD steps & PIN -->
+        <TextView style="@style/ProfileSection" android:text="Bundle USSD steps" />
+        <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/HageTextInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="One step per line">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/inputBundleSteps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="top"
+                    android:inputType="textMultiLine"
+                    android:minLines="4"
+                    android:textColor="@color/hage_on_surface"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/HageTextInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:hint="Service PIN">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/inputPin"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="numberPassword"
+                    android:textColor="@color/hage_on_surface" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveSettings"
+                style="@style/HageButton"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:text="Save USSD settings" />
+        </LinearLayout>
+
+        <!-- Cloud sync -->
+        <TextView style="@style/ProfileSection" android:text="Cloud sync" />
+        <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">
+
+            <TextView
+                android:id="@+id/textSyncStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/hage_on_surface_variant"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSaveServer"
+                style="@style/HageButton.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
+                android:text="Sync now" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -1,0 +1,510 @@
+package com.hage.system.data
+
+import com.hage.system.ussd.OperatorPrefs
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+data class TransactionFilter(
+    val status: String = "All",
+    val query: String = "",
+    val provider: String = "",
+    val todayOnly: Boolean = true
+)
+
+class HageRepository(private val db: HageRoomDatabase) {
+
+    suspend fun allTransactions() = db.transactionDao().getAll()
+    suspend fun transaction(id: String) = db.transactionDao().getById(id)
+    suspend fun allCustomers() = db.customerDao().getAll()
+    suspend fun customer(id: String) = db.customerDao().getAll().find { it.id == id }
+    suspend fun allSimRoutes() = db.simRouteDao().getAll()
+    suspend fun allBlocked() = db.blockedDao().getAll()
+    suspend fun allPrices() = db.priceDao().getAll()
+    suspend fun allCustomerPackages() = db.customerPackageDao().getAll()
+    suspend fun allDevices() = db.deviceDao().getAll()
+    suspend fun allInvoices() = db.invoiceDao().getAll()
+
+    suspend fun filterTransactions(filter: TransactionFilter): List<TransactionEntity> {
+        var list = db.transactionDao().getAll()
+        if (filter.todayOnly) list = list.filter { isToday(it.created_at) }
+        if (filter.status != "All") list = list.filter { it.status == filter.status }
+        if (filter.provider.isNotBlank()) list = list.filter { it.provider.contains(filter.provider, true) }
+        if (filter.query.isNotBlank()) {
+            val q = filter.query.lowercase()
+            list = list.filter {
+                it.sender.contains(q, true) || it.recharge.contains(q, true) ||
+                    it.service.contains(q, true) || it.id.contains(q, true)
+            }
+        }
+        return list
+    }
+
+    /** Pre-orders (any outcome) plus orders currently scheduled for a later time. */
+    suspend fun preOrders() = db.transactionDao().getAll().filter {
+        it.is_preorder || it.status == "Scheduled" || it.status == "PreOrder" || (it.status == "Pending" && it.scheduled_at != null)
+    }
+
+    suspend fun allSms() = db.smsDao().getAll()
+
+    /** Customer lookup: every transaction where the number is the sender or the recharge number. */
+    suspend fun transactionsForNumber(number: String): List<TransactionEntity> {
+        val q = number.trim()
+        if (q.isEmpty()) return emptyList()
+        return db.transactionDao().getAll().filter { it.sender.contains(q) || it.recharge.contains(q) }
+    }
+
+    /** Customer lookup: stored SMS that came from or mention the number (carrier confirmations). */
+    suspend fun smsForNumber(number: String): List<SmsMessageEntity> {
+        val q = number.trim()
+        if (q.isEmpty()) return emptyList()
+        return db.smsDao().getAll().filter { it.phone.contains(q) || it.body.contains(q) }
+    }
+
+    suspend fun saveBroadcast(body: String, recipients: Int) {
+        db.smsDao().insert(
+            SmsMessageEntity(
+                id = UUID.randomUUID().toString(),
+                phone = "All customers ($recipients)",
+                body = body,
+                direction = "broadcast",
+                sim_type = "outbound",
+                timestamp = Instant.now().toString(),
+                processed = true
+            )
+        )
+    }
+
+    suspend fun blockCustomer(phone: String, reason: String, blockedBy: String) {
+        db.blockedDao().upsert(
+            BlockedCustomerEntity(
+                id = UUID.randomUUID().toString(),
+                phone = phone.trim(),
+                reason = reason.ifBlank { "Blocked by operator" },
+                blocked_at = Instant.now().toString(),
+                blocked_by = blockedBy
+            )
+        )
+    }
+
+    /** Removing a number from the block list moves its directory record back to Active. */
+    suspend fun unblockCustomer(id: String) {
+        val entry = db.blockedDao().getAll().find { it.id == id } ?: return
+        db.blockedDao().delete(id)
+        reactivate(entry.phone)
+    }
+
+    suspend fun unblockByPhone(phone: String) {
+        db.blockedDao().deleteByPhone(phone)
+        reactivate(phone)
+    }
+
+    private suspend fun reactivate(phone: String) {
+        val customer = db.customerDao().getByPhone(phone) ?: return
+        db.customerDao().upsert(customer.copy(status = "Active"))
+    }
+
+    /** Deactivating moves the customer to the Blocked tab; their next payment becomes a Blocked transaction. */
+    suspend fun deactivateCustomer(id: String, blockedBy: String) {
+        val customer = customer(id) ?: return
+        db.customerDao().upsert(customer.copy(status = "Inactive"))
+        if (db.blockedDao().getByPhone(customer.phone) == null) {
+            blockCustomer(customer.phone, "Deactivated from Mobile Customers", blockedBy)
+        }
+    }
+
+    /** Active customers; Service shows the attached customer package when the customer record has none. */
+    suspend fun activeCustomers(): List<CustomerEntity> {
+        val packages = db.customerPackageDao().getAll().filter { it.enabled }.associateBy { it.sender }
+        return db.customerDao().getAll().filter { it.status == "Active" }.map { c ->
+            val pkg = packages[c.phone]
+            if (pkg != null && pkg.service.isNotBlank()) c.copy(preferred_service = pkg.service) else c
+        }
+    }
+
+    suspend fun saveCustomer(customer: CustomerEntity) = db.customerDao().upsert(customer)
+
+    /** New directory customer plus the customer package Module A resolves their bundle from. */
+    suspend fun addCustomer(customer: CustomerEntity) {
+        db.customerDao().upsert(customer)
+        ensurePackage(customer.phone, customer.preferred_service, customer.preferred_provider)
+    }
+
+    private suspend fun ensurePackage(sender: String, service: String, provider: String) {
+        if (service.isBlank() || db.customerPackageDao().getAnyBySender(sender) != null) return
+        val price = db.priceDao().getByService(service)
+        db.customerPackageDao().upsert(
+            CustomerPackageEntity(
+                id = UUID.randomUUID().toString(),
+                business = OperatorPrefs.DEFAULT_BUSINESS,
+                provider = provider,
+                service = service,
+                sender = sender,
+                enabled = true,
+                auto_send = true,
+                price = price?.amount ?: 0.0,
+                data_cost = price?.data_cost ?: 0.0,
+                created_at = Instant.now().toString()
+            )
+        )
+    }
+    suspend fun deleteCustomer(id: String) = db.customerDao().delete(id)
+
+    /** Each active customer with their package (null = not assigned yet). */
+    suspend fun customerRows(): List<Pair<CustomerEntity, CustomerPackageEntity?>> {
+        val packages = db.customerPackageDao().getAll().associateBy { it.sender }
+        return activeCustomers().map { it to packages[it.phone] }
+    }
+
+    /** Dropdown label for one package price point, e.g. "Casri Bundle · $0.12 · price 2,000". */
+    fun packageLabel(p: PriceEntryEntity): String =
+        "${p.service} · ${com.hage.system.ui.formatMoney(p.data_cost)} · price ${"%,.0f".format(p.amount)}"
+
+    /** Every enabled package price point for dropdowns: label -> price entry id. */
+    suspend fun packageChoices(): Map<String, String> =
+        db.priceDao().getAll().filter { it.enabled && it.service.isNotBlank() }
+            .sortedWith(compareBy({ it.service }, { it.data_cost }))
+            .associate { packageLabel(it) to it.id }
+
+    /** Sets the sender's package to one exact price entry and its provider (SIM number). */
+    suspend fun setCustomerPackageExact(sender: String, priceId: String?, provider: String) {
+        val price = priceId?.let { db.priceDao().getById(it) } ?: return
+        val existing = db.customerPackageDao().getAnyBySender(sender)
+        db.customerPackageDao().upsert(
+            (existing ?: CustomerPackageEntity(
+                id = UUID.randomUUID().toString(), business = OperatorPrefs.DEFAULT_BUSINESS, provider = "",
+                service = price.service, sender = sender, enabled = true, auto_send = true,
+                price = 0.0, data_cost = 0.0, created_at = Instant.now().toString()
+            )).copy(
+                service = price.service,
+                provider = provider.ifBlank { existing?.provider.orEmpty() },
+                price = price.amount,
+                data_cost = price.data_cost
+            )
+        )
+        db.customerDao().getByPhone(sender)?.let { db.customerDao().upsert(it.copy(preferred_service = price.service)) }
+    }
+
+    /** Sets (or creates) the sender's package to [service]; blank service leaves it unchanged. */
+    suspend fun setCustomerPackage(sender: String, service: String) {
+        if (service.isBlank()) return
+        val price = db.priceDao().getByService(service)
+        val existing = db.customerPackageDao().getAnyBySender(sender)
+        db.customerPackageDao().upsert(
+            (existing ?: CustomerPackageEntity(
+                id = UUID.randomUUID().toString(), business = OperatorPrefs.DEFAULT_BUSINESS, provider = "",
+                service = service, sender = sender, enabled = true, auto_send = true,
+                price = 0.0, data_cost = 0.0, created_at = Instant.now().toString()
+            )).copy(
+                service = service,
+                provider = price?.provider ?: existing?.provider.orEmpty(),
+                price = price?.amount ?: existing?.price ?: 0.0,
+                data_cost = price?.data_cost ?: existing?.data_cost ?: 0.0
+            )
+        )
+        db.customerDao().getByPhone(sender)?.let { db.customerDao().upsert(it.copy(preferred_service = service)) }
+    }
+
+    suspend fun savePrice(entry: PriceEntryEntity) = db.priceDao().upsert(entry)
+    suspend fun deletePrice(id: String) = db.priceDao().delete(id)
+    suspend fun togglePrice(id: String, enabled: Boolean) {
+        val entry = db.priceDao().getById(id) ?: return
+        db.priceDao().upsert(entry.copy(enabled = enabled))
+    }
+
+    suspend fun saveCustomerPackage(pkg: CustomerPackageEntity) = db.customerPackageDao().upsert(pkg)
+    suspend fun deleteCustomerPackage(id: String) = db.customerPackageDao().delete(id)
+    suspend fun toggleCustomerPackage(id: String, enabled: Boolean) {
+        val pkg = db.customerPackageDao().getById(id) ?: return
+        db.customerPackageDao().upsert(pkg.copy(enabled = enabled))
+    }
+
+    suspend fun saveSimRoute(route: SimRouteEntity) = db.simRouteDao().upsert(route)
+    suspend fun deleteSimRoute(id: String) = db.simRouteDao().delete(id)
+    suspend fun toggleSimRoute(id: String, enabled: Boolean) {
+        val route = db.simRouteDao().getById(id) ?: return
+        db.simRouteDao().upsert(route.copy(enabled = enabled))
+    }
+
+    suspend fun saveDevice(device: DeviceEntity) = db.deviceDao().upsert(device)
+    suspend fun deleteDevice(id: String) = db.deviceDao().delete(id)
+
+    suspend fun saveInvoice(invoice: InvoiceEntity) = db.invoiceDao().upsert(invoice)
+    suspend fun deleteInvoice(id: String) = db.invoiceDao().delete(id)
+    suspend fun markInvoicePaid(id: String) {
+        val inv = db.invoiceDao().getAll().find { it.id == id } ?: return
+        db.invoiceDao().upsert(inv.copy(status = "Paid", paid_date = Instant.now().toString()))
+    }
+
+    suspend fun createManualOrder(
+        sender: String,
+        recharge: String,
+        service: String,
+        price: Double,
+        provider: String = "",
+        status: String = "Pending"
+    ): String = createTransaction(
+        sender = sender, recharge = recharge, service = service, price = price,
+        provider = provider.ifBlank { defaultProvider() }, status = status, scheduledAt = null
+    )
+
+    /** The reseller SIM used when nothing else is chosen: the first registered (enabled) SIM. */
+    private suspend fun defaultProvider(): String = db.simRouteDao().getEnabled().firstOrNull()?.sim_no.orEmpty()
+
+    /** What we already know about a sender: the customer and their package (for the New order form). */
+    suspend fun orderPrefill(sender: String): Pair<CustomerEntity?, CustomerPackageEntity?> {
+        val phone = sender.trim()
+        if (phone.isBlank()) return null to null
+        return db.customerDao().getByPhone(phone) to db.customerPackageDao().getAnyBySender(phone)
+    }
+
+    /**
+     * New order from the app. Saves a new customer (with their package) when the sender is unknown.
+     * [sendNow] = false → kept as Pending (not sent) until the operator taps "Send now" on the order.
+     * [payment] = "Paid" or "Debit" (customer will pay later) — shown on the order's channel.
+     */
+    suspend fun createNewOrder(
+        sender: String,
+        recharge: String,
+        customerName: String,
+        priceId: String,
+        payment: String,
+        sendNow: Boolean
+    ): String {
+        val pkg = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: error("Choose a package")
+        val phone = sender.trim()
+        val provider = pkg.provider.ifBlank { defaultProvider() }
+        if (db.customerDao().getByPhone(phone) == null) {
+            db.customerDao().upsert(
+                CustomerEntity(
+                    id = UUID.randomUUID().toString(),
+                    phone = phone,
+                    recharge_number = recharge.trim(),
+                    preferred_service = pkg.service,
+                    preferred_provider = provider,
+                    name = customerName.trim().ifBlank { null },
+                    created_at = Instant.now().toString(),
+                    transaction_count = 0
+                )
+            )
+        }
+        if (db.customerPackageDao().getAnyBySender(phone) == null) setCustomerPackageExact(phone, pkg.id, provider)
+        val id = createTransaction(
+            sender = phone, recharge = recharge.trim(), service = pkg.service, price = pkg.amount,
+            provider = provider, status = "Pending", scheduledAt = null
+        )
+        val tx = db.transactionDao().getById(id) ?: return id
+        db.transactionDao().upsert(
+            tx.copy(
+                data = pkg.data_cost, profit = pkg.amount - pkg.data_cost,
+                channel = "Manual · $payment",
+                hold_reason = if (sendNow) null else HOLD_AUTO_SEND_OFF
+            )
+        )
+        addActivity(id, if (sendNow) "New order ($payment) → sending now" else "New order ($payment) saved as Pending — tap Send now to process")
+        return id
+    }
+
+    suspend fun createPreOrder(
+        sender: String,
+        recharge: String,
+        service: String,
+        price: Double,
+        scheduledAt: String?
+    ): String = createTransaction(
+        sender = sender, recharge = recharge, service = service, price = price,
+        provider = defaultProvider(), status = "PreOrder",
+        scheduledAt = scheduledAt ?: Instant.now().plus(10, ChronoUnit.MINUTES).toString(),
+        isPreOrder = true
+    )
+
+    suspend fun cleanupPreOrders() {
+        val now = Instant.now()
+        val all = preOrders()
+        all.forEach { tx ->
+            val created = parseInstant(tx.created_at) ?: return@forEach
+            if (tx.status == "PreOrder" && created.isBefore(now.minus(10, ChronoUnit.MINUTES))) {
+                db.transactionDao().upsert(tx.copy(status = "TimedOut", failure_reason = "Unpaid after 10 minutes"))
+            }
+        }
+        db.transactionDao().deleteOlderThan("TimedOut", now.minus(2, ChronoUnit.DAYS).toString())
+    }
+
+    suspend fun resend(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(status = "Pending", failure_reason = null, hold_reason = null))
+        addActivity(id, "Operator requested reSend → Pending")
+        addAudit(id, "resend", "Order re-queued")
+    }
+
+    suspend fun cancel(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(status = "Cancelled"))
+        addActivity(id, "Order cancelled by operator")
+        addAudit(id, "cancel", "Order cancelled")
+    }
+
+    /** Operator sends a Pending order held because Auto Send is off. */
+    suspend fun sendNow(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(hold_reason = null))
+        addActivity(id, "Operator sent manually → Module B")
+        addAudit(id, "send", "Manual send")
+    }
+
+    suspend fun schedule(id: String, at: Instant) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(status = "Scheduled", scheduled_at = at.toString(), hold_reason = null))
+        addActivity(id, "Scheduled for $at")
+        addAudit(id, "schedule", "scheduled_at=$at")
+    }
+
+    /**
+     * Assigns recharge number + bundle (new customer, or Invalid amount), saves both to the directory
+     * so future payments auto-resolve, then runs price validation: match → Pending, no match → Invalid.
+     */
+    suspend fun assignCustomer(id: String, recharge: String, service: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        val match = db.priceDao().getMatch(service, tx.price)
+        val provider = match?.provider ?: db.priceDao().getByService(service)?.provider ?: tx.provider
+        val data = match?.data_cost ?: 0.0
+        db.transactionDao().upsert(
+            tx.copy(
+                recharge = recharge,
+                service = service,
+                provider = provider,
+                status = if (match != null) "Pending" else "Invalid",
+                hold_reason = null,
+                failure_reason = if (match != null) null else "Amount ${tx.price} does not match any $service package price",
+                data = data,
+                profit = tx.price - data
+            )
+        )
+
+        val existing = db.customerDao().getByPhone(tx.sender)
+        if (existing == null) {
+            db.customerDao().upsert(
+                CustomerEntity(
+                    id = UUID.randomUUID().toString(),
+                    phone = tx.sender,
+                    recharge_number = recharge,
+                    preferred_service = service,
+                    preferred_provider = provider,
+                    name = null,
+                    created_at = Instant.now().toString(),
+                    transaction_count = 1
+                )
+            )
+        } else if (existing.recharge_number != recharge) {
+            db.customerDao().upsert(existing.copy(recharge_number = recharge))
+        }
+        ensurePackage(tx.sender, service, provider)
+
+        addActivity(id, if (match != null) "Customer assigned → Pending" else "Customer assigned — amount does not match $service price → Invalid")
+        addAudit(id, "assign", "Recharge=$recharge service=$service")
+    }
+
+    private suspend fun createTransaction(
+        sender: String,
+        recharge: String,
+        service: String,
+        price: Double,
+        provider: String,
+        status: String,
+        scheduledAt: String?,
+        isPreOrder: Boolean = false
+    ): String {
+        val priceEntry = db.priceDao().getByService(service) ?: db.priceDao().getByAmount(price)
+        val dataCost = priceEntry?.data_cost ?: 0.0
+        val id = UUID.randomUUID().toString()
+        val now = Instant.now().toString()
+        val activity = JSONArray().put(jsonEvent("Transaction created with status $status", "status"))
+        val audit = JSONArray().put(jsonAudit("create", "Manual order status=$status"))
+        db.transactionDao().upsert(
+            TransactionEntity(
+                id = id,
+                business = OperatorPrefs.DEFAULT_BUSINESS,
+                provider = provider,
+                service = service,
+                sender = sender,
+                recharge = recharge,
+                price = price,
+                currency = com.hage.system.moduleA.Currency.guess(price),
+                data = dataCost,
+                profit = price - dataCost,
+                channel = "Manual",
+                account_no = db.simRouteDao().getEnabled().firstOrNull()?.account_no ?: "",
+                sim_no = db.simRouteDao().getEnabled().firstOrNull()?.sim_no ?: "",
+                seller = "Operator",
+                status = status,
+                process_time = null,
+                created_at = now,
+                scheduled_at = scheduledAt,
+                activity_json = activity.toString(),
+                audit_json = audit.toString(),
+                sms_fingerprint = null,
+                failure_reason = null,
+                is_preorder = isPreOrder
+            )
+        )
+        return id
+    }
+
+    suspend fun addActivity(txId: String, message: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.activity_json)
+        arr.put(jsonEvent(message, "system"))
+        db.transactionDao().upsert(tx.copy(activity_json = arr.toString()))
+    }
+
+    suspend fun addAudit(txId: String, action: String, details: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.audit_json)
+        arr.put(jsonAudit(action, details))
+        db.transactionDao().upsert(tx.copy(audit_json = arr.toString()))
+    }
+
+    fun formatAuditLog(json: String): String = try {
+        val arr = JSONArray(json)
+        buildString {
+            for (i in arr.length() - 1 downTo 0) {
+                val o = arr.getJSONObject(i)
+                appendLine("${o.optString("timestamp").take(19)} · ${o.optString("actor", "System")}")
+                appendLine("  ${o.optString("action")}: ${o.optString("details")}")
+                if (i > 0) appendLine()
+            }
+        }.ifBlank { "No audit entries" }
+    } catch (_: Exception) {
+        json.ifBlank { "No audit entries" }
+    }
+
+    private fun jsonEvent(message: String, type: String) = JSONObject().apply {
+        put("id", UUID.randomUUID().toString())
+        put("timestamp", Instant.now().toString())
+        put("message", message)
+        put("type", type)
+    }
+
+    private fun jsonAudit(action: String, details: String) = JSONObject().apply {
+        put("id", UUID.randomUUID().toString())
+        put("timestamp", Instant.now().toString())
+        put("actor", "Operator")
+        put("action", action)
+        put("details", details)
+    }
+
+    private fun isToday(iso: String): Boolean = try {
+        val day = Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        day == java.time.LocalDate.now()
+    } catch (_: Exception) {
+        true
+    }
+
+    private fun parseInstant(iso: String): Instant? = try {
+        Instant.parse(iso)
+    } catch (_: Exception) {
+        null
+    }
+}

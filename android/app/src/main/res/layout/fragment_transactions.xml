@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hage_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Status tabs: icon + label, blue underline on the selected one -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/space_md"
+            android:layout_marginTop="@dimen/space_sm"
+            android:background="@drawable/bg_card"
+            android:elevation="1dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/statusTabs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp" />
+        </HorizontalScrollView>
+
+        <!-- Info banner -->
+        <LinearLayout
+            android:id="@+id/infoBanner"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/space_md"
+            android:layout_marginTop="@dimen/space_sm"
+            android:background="@drawable/bg_info_banner"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/space_md"
+            android:paddingTop="6dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@drawable/bg_info_dot"
+                android:padding="5dp"
+                android:src="@drawable/ic_info"
+                app:tint="@android:color/white" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_sm"
+                android:layout_weight="1"
+                android:text="Filters below narrow today's payments."
+                android:textColor="@color/hage_on_surface_variant"
+                android:textSize="13sp" />
+
+            <ImageButton
+                android:id="@+id/btnCloseInfo"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Dismiss"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                app:tint="@color/hage_muted" />
+        </LinearLayout>
+
+        <include android:id="@+id/sectionHeader" layout="@layout/layout_section_header" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recyclerTransactions"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="@dimen/space_md"
+            android:paddingTop="@dimen/space_sm"
+            android:paddingBottom="90dp" />
+
+        <TextView
+            android:id="@+id/textEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/space_md"
+            android:background="@color/hage_card_stroke"
+            android:paddingVertical="40dp"
+            android:drawableTop="@drawable/ic_inbox"
+            android:drawablePadding="@dimen/space_sm"
+            android:gravity="center"
+            android:text="No records"
+            android:textColor="@color/hage_muted"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <!-- Kept for the filter sheet's search text; not shown -->
+        <EditText
+            android:id="@+id/inputSearch"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabAdd"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="@dimen/space_lg"
+        android:contentDescription="New order"
+        app:backgroundTint="@color/hage_primary"
+        app:shapeAppearanceOverlay="@style/HageFabShape"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="@android:color/white" />
+</FrameLayout>

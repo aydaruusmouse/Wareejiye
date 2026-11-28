@@ -1,0 +1,148 @@
+package com.hage.system.ui.transactions
+
+import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.textfield.TextInputLayout
+import com.hage.system.HageApplication
+import com.hage.system.R
+import com.hage.system.data.HageRepository
+import com.hage.system.databinding.DialogFormSheetBinding
+import com.hage.system.ui.dialogs.FormDialogUi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * New order: pick an existing customer by sender number (recharge + package fill in) or type a new one
+ * (saved as a customer). "Save" keeps it Pending without sending; "Send now" processes it right away.
+ * Payment: Paid or Debit (customer pays later).
+ */
+class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
+    var onDone: () -> Unit = {}
+
+    private var _binding: DialogFormSheetBinding? = null
+    private val binding get() = _binding!!
+    private lateinit var repo: HageRepository
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NO_TITLE, R.style.HageFormDialog)
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        _binding = DialogFormSheetBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        if (savedInstanceState != null) { dismiss(); return }
+        repo = HageRepository((requireActivity().application as HageApplication).db)
+
+        binding.dialogTitle.text = "New order"
+        binding.dialogSubtitle.text = "Search the sender — existing customers fill in automatically"
+        binding.dialogSubtitle.isVisible = true
+        binding.dialogIcon.setImageResource(R.drawable.ic_form_order)
+        binding.btnSave.text = "Send now"
+        binding.btnCancel.text = "Save as pending"
+        binding.btnClose.setOnClickListener { dismiss() }
+
+        viewLifecycleOwner.lifecycleScope.launch { build() }
+    }
+
+    private suspend fun build() {
+        val c = binding.fieldsContainer
+        val customers = repo.allCustomers().filter { it.status != "Inactive" }
+        val packages = repo.packageChoices()                      // label → price id
+        val labelById = packages.entries.associate { (label, id) -> id to label }
+
+        // Sender: type a number, or pick an existing customer ("634411977 — khalis").
+        val senderOptions = customers.map { cu -> cu.phone + (cu.name?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "") }
+        val sender = FormDialogUi.addDropdown(c, "Sender", senderOptions, "")
+        (sender.editText)?.inputType = InputType.TYPE_CLASS_PHONE
+        val name = FormDialogUi.addField(c, layoutInflater, "Customer name (new customers)")
+        val recharge = FormDialogUi.addField(c, layoutInflater, "Recharge", inputType = InputType.TYPE_CLASS_PHONE)
+        val pkg = FormDialogUi.addDropdown(c, "Package", packages.keys.toList(), "")
+        val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
+
+        fun senderNumber() = sender.text().substringBefore(" — ").filter { it.isDigit() }
+
+        var lookup: Job? = null
+        sender.editText?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                lookup?.cancel()
+                lookup = viewLifecycleOwner.lifecycleScope.launch {
+                    delay(250)
+                    val number = senderNumber()
+                    if (number.length < 6) { sender.helperText = null; return@launch }
+                    val (cust, cp) = repo.orderPrefill(number)
+                    if (cust != null) {
+                        sender.helperText = "Existing customer" + (cust.name?.let { " · $it" } ?: "")
+                        name.isVisible = false
+                        (name.parent as? View)?.isVisible = false
+                        if (recharge.text().isBlank() || recharge.tag == "auto") {
+                            recharge.editText?.setText(cust.recharge_number); recharge.tag = "auto"
+                        }
+                        if (cp != null) {
+                            val match = repo.allPrices().firstOrNull { it.service == cp.service && it.amount == cp.price }
+                            match?.let { labelById[it.id] }?.let { (pkg.editText as? android.widget.AutoCompleteTextView)?.setText(it, false) }
+                        }
+                    } else {
+                        sender.helperText = "New customer — will be saved"
+                        (name.parent as? View)?.isVisible = true
+                        name.isVisible = true
+                        if (recharge.tag == "auto") { recharge.editText?.setText(""); recharge.tag = null }
+                    }
+                }
+            }
+        })
+
+        fun submit(sendNow: Boolean) {
+            val number = senderNumber()
+            val priceId = packages[pkg.text()]
+            val error = when {
+                number.length < 6 -> "Enter the sender number"
+                recharge.text().filter { it.isDigit() }.length < 6 -> "Enter the recharge number"
+                priceId == null -> "Choose a package"
+                payment.text() !in listOf("Paid", "Debit") -> "Choose Paid or Debit"
+                else -> null
+            }
+            if (error != null) { Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show(); return }
+            binding.btnSave.isEnabled = false; binding.btnCancel.isEnabled = false
+            val ctx = requireContext().applicationContext
+            requireActivity().lifecycleScope.launch {
+                runCatching { repo.createNewOrder(number, recharge.text(), name.text(), priceId!!, payment.text(), sendNow) }
+                    .onSuccess {
+                        Toast.makeText(ctx, if (sendNow) "Order sent for processing" else "Order saved as Pending", Toast.LENGTH_SHORT).show()
+                        onDone()
+                    }
+                    .onFailure { Toast.makeText(ctx, it.message ?: "Could not save the order", Toast.LENGTH_LONG).show() }
+                if (isAdded) dismiss()
+            }
+        }
+        binding.btnSave.setOnClickListener { submit(sendNow = true) }
+        binding.btnCancel.setOnClickListener { submit(sendNow = false) }
+    }
+
+    private fun TextInputLayout.text() = editText?.text?.toString()?.trim().orEmpty()
+
+    override fun onStart() {
+        super.onStart()
+        FormDialogUi.sizeWindow(dialog)
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        _binding = null
+    }
+}

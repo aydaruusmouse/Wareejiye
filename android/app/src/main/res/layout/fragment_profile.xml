@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Business profile: details from the Hage cloud account (cached, so it shows offline too). -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hage_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingBottom="24dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_header_orange"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="24dp"
+            android:paddingBottom="28dp">
+
+            <TextView
+                android:id="@+id/textAvatar"
+                android:layout_width="76dp"
+                android:layout_height="76dp"
+                android:background="@drawable/bg_login_logo"
+                android:gravity="center"
+                android:textColor="@android:color/white"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/textName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@android:color/white"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/textOwner"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#FFE3CC"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/textStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_chip"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="4dp"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Subscription summary strip -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="-18dp"
+            android:background="@drawable/bg_card"
+            android:elevation="2dp"
+            android:orientation="horizontal"
+            android:paddingVertical="14dp">
+
+            <LinearLayout style="@style/ProfileStat"><TextView android:id="@+id/statDays" style="@style/ProfileStatValue" /><TextView style="@style/ProfileStatLabel" android:text="Days left" /></LinearLayout>
+            <LinearLayout style="@style/ProfileStat"><TextView android:id="@+id/statPlan" style="@style/ProfileStatValue" /><TextView style="@style/ProfileStatLabel" android:text="Plan" /></LinearLayout>
+            <LinearLayout style="@style/ProfileStat"><TextView android:id="@+id/statPhones" style="@style/ProfileStatValue" /><TextView style="@style/ProfileStatLabel" android:text="Phones allowed" /></LinearLayout>
+        </LinearLayout>
+
+        <TextView style="@style/ProfileSection" android:text="Account details" />
+        <LinearLayout android:id="@+id/boxBusiness" style="@style/ProfileCard" />
+
+        <TextView style="@style/ProfileSection" android:text="Subscription" />
+        <LinearLayout android:id="@+id/boxSubscription" style="@style/ProfileCard" />
+
+        <TextView style="@style/ProfileSection" android:text="Cloud sync" />
+        <LinearLayout android:id="@+id/boxSync" style="@style/ProfileCard" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSync"
+            style="@style/HageButton"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="16dp"
+            android:text="Sync now" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnLogout"
+            style="@style/HageButton.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="8dp"
+            android:text="Log out"
+            android:textColor="@color/status_failed" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

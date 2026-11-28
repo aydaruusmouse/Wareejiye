@@ -1,0 +1,416 @@
+// Hage Admin Portal — manage businesses, their app credentials, yearly payments and activity.
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const S = { token: localStorage.getItem("hage_admin_token"), user: localStorage.getItem("hage_admin_user"), page: "overview", biz: null, sub: "summary", payFilter: "all", plans: [], businesses: [] };
+
+const money = (n, cur = "USD") => (cur === "SLSH" ? "SLSH " + Number(n || 0).toLocaleString() : "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const num = (n) => Number(n || 0).toLocaleString();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const when = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "—");
+const ymd = (d) => d.toISOString().slice(0, 10);
+const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const stateBadge = (s) => `<span class="state st-${esc(s)}">${esc(s)}</span>`;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", Authorization: "Bearer " + S.token } });
+  if (res.status === 401) { logout(); throw new Error("Signed out"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+const post = (p, b) => api(p, { method: "POST", body: JSON.stringify(b || {}) });
+
+// ---------------- Login ----------------
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("#loginError").textContent = "";
+  const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("#username").value, password: $("#password").value }) });
+  if (!res.ok) { $("#loginError").textContent = "Wrong username or password"; return; }
+  const r = await res.json();
+  S.token = r.token; S.user = `${r.name} · ${r.role}`;
+  localStorage.setItem("hage_admin_token", S.token); localStorage.setItem("hage_admin_user", S.user);
+  start();
+});
+function logout() { localStorage.removeItem("hage_admin_token"); S.token = null; $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
+$("#logout").onclick = logout;
+
+// ---------------- Navigation ----------------
+function show(page) {
+  S.page = page;
+  $$(".sidebar nav button").forEach((b) => b.classList.toggle("active", b.dataset.page === page || (page === "business" && b.dataset.page === "businesses")));
+  const title = TITLES[page] || page; $("#pageTitle").textContent = title; $("#crumb").textContent = title;
+  $$("[data-for]").forEach((b) => (b.dataset.for === page ? $("#headActions") : $("#actionPool")).appendChild(b));
+  $$(".page").forEach((p) => p.classList.add("hidden"));
+  $("#page-" + page).classList.remove("hidden");
+  load();
+}
+const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", plans: "Plans", activity: "Activity log" };
+$$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)));
+$$("[data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
+$("#globalSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { $("#bizSearch").value = e.target.value; show("businesses"); } });
+$("#bell").onclick = () => { S.payFilter = "unassigned"; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x.dataset.pay === "unassigned")); show("payments"); };
+document.addEventListener("click", (e) => { $$("details.menu[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".menu-list")) d.removeAttribute("open"); }); });
+
+// Icon KPI card: label, value, sub text, colour, icon name, optional tag
+const ICONS = {
+  biz: '<path d="M4 21V7l8-4 8 4v14M9 21v-5h6v5"/>', money: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  send: '<path d="M4 12l16-8-6 16-3-7z"/>', alert: '<path d="M12 3l10 18H2zM12 10v4M12 17v.5"/>',
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>', x: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.5 4 2.5 4 6"/>', box: '<path d="M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/>',
+};
+const kpiCard = (label, value, sub, color, icon, tag) => `<div class="kpi"><div class="top"><div class="ico" style="background:${color}1a;color:${color}"><svg viewBox="0 0 24 24">${ICONS[icon] || ICONS.box}</svg></div>
+  <div class="label">${label}</div>${tag ? `<span class="tag" style="background:${color}1a;color:${color}">${tag}</span>` : ""}</div><div class="value">${value}</div><div class="sub">${sub || "&nbsp;"}</div></div>`;
+$("#backToList").onclick = () => show("businesses");
+
+async function load() {
+  try {
+    if (S.page === "overview") await loadOverview();
+    if (S.page === "businesses") await loadBusinesses();
+    if (S.page === "business") await loadBusiness();
+    if (S.page === "payments") await loadPayments();
+    if (S.page === "plans") await loadPlans();
+    if (S.page === "activity") await loadActivity();
+  } catch (e) { console.error(e); }
+}
+
+// ---------------- Confirmation dialog (replaces the browser's confirm/prompt/alert) ----------------
+// ask({ title, message, ok, danger, typeToConfirm }) → Promise<boolean>
+function ask({ title, message, ok = "Confirm", danger = false, typeToConfirm = "", cancel = "Cancel" }) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement("div");
+    wrap.className = "modal";
+    wrap.innerHTML = `<div class="modal-card confirm-card">
+      <div class="confirm-body">
+        <div class="confirm-ico ${danger ? "bad" : ""}"><svg viewBox="0 0 24 24">${danger ? '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/>'}</svg></div>
+        <div><h3>${esc(title)}</h3><p class="muted">${message}</p>
+        ${typeToConfirm ? `<label class="field"><span>Type <b>${esc(typeToConfirm)}</b> to confirm</span><input id="askText" autocomplete="off" /></label>` : ""}</div>
+      </div>
+      <div class="modal-actions">${cancel ? `<button type="button" class="btn ghost" data-a="no">${esc(cancel)}</button>` : ""}
+        <button type="button" class="btn ${danger ? "danger-solid" : ""}" data-a="yes">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(wrap);
+    const yes = wrap.querySelector('[data-a="yes"]'), input = wrap.querySelector("#askText");
+    const done = (v) => { wrap.remove(); document.removeEventListener("keydown", key); resolve(v); };
+    const key = (e) => { if (e.key === "Escape") done(false); if (e.key === "Enter" && !yes.disabled) done(true); };
+    document.addEventListener("keydown", key);
+    if (input) { yes.disabled = true; input.oninput = () => (yes.disabled = input.value.trim() !== typeToConfirm); setTimeout(() => input.focus(), 30); }
+    yes.onclick = () => done(true);
+    wrap.querySelector('[data-a="no"]')?.addEventListener("click", () => done(false));
+    wrap.onclick = (e) => { if (e.target === wrap) done(false); };
+  });
+}
+const notify = (title, message) => ask({ title, message: esc(message), ok: "OK", cancel: "" });
+
+// ---------------- Modal helper ----------------
+function modal(title, fields, onOk, okLabel = "Save") {
+  $("#modalTitle").textContent = title; $("#modalError").textContent = ""; $("#modalOk").textContent = okLabel;
+  $("#modalOk").classList.toggle("hidden", !onOk); $("#modalCancel").textContent = onOk ? "Cancel" : "Close";
+  $("#modalBody").innerHTML = fields.map((f) => {
+    if (f.html) return f.html;
+    if (f.options) return `<label>${esc(f.label)}<select name="${f.name}">${f.options.map((o) => `<option value="${esc(o.value)}" ${o.value === f.value ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>`;
+    return `<label>${esc(f.label)}<input name="${f.name}" type="${f.type || "text"}" value="${esc(f.value ?? "")}" ${f.required ? "required" : ""} ${f.step ? `step="${f.step}"` : ""} placeholder="${esc(f.placeholder || "")}"/></label>`;
+  }).join("");
+  $("#modal").classList.remove("hidden");
+  $("#modalForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData($("#modalForm")));
+    try { await onOk(data); } catch (err) { $("#modalError").textContent = err.message; }
+  };
+}
+const closeModal = () => $("#modal").classList.add("hidden");
+$("#modalCancel").onclick = closeModal;
+function showCredentials(title, c, extra = "") {
+  modal(title, [{ html: `<div class="creds">${extra}<p>Give these to the business. The password is shown only now.</p>
+    <p>Username: <b>${esc(c.username)}</b></p><p>Password: <b>${esc(c.password)}</b></p></div>` }], null);
+  $("#modalCancel").textContent = "Done";
+}
+
+// ---------------- Overview ----------------
+// Income per month for the last 12 months (USD; SLSH converted at 8,500 per $1)
+async function incomeChart() {
+  const pays = await api("/api/admin/payments");
+  const now = new Date(), months = [];
+  for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ key: d.getFullYear() + "-" + d.getMonth(), label: d.toLocaleString(undefined, { month: "short" }), v: 0 }); }
+  pays.forEach((p) => { if (!p.business_id) return; const d = new Date(p.paid_at); const m = months.find((x) => x.key === d.getFullYear() + "-" + d.getMonth());
+    if (m) m.v += p.currency === "SLSH" ? p.amount / 8500 : p.amount; });
+  const max = Math.max(10, ...months.map((m) => m.v)), top = Math.ceil(max / 4) * 4, total = months.reduce((t, m) => t + m.v, 0);
+  $("#incTotals").textContent = money(total) + " in 12 months";
+  $("#incChart").innerHTML = [0, 1, 2, 3, 4].map((i) => `<span class="yl" style="bottom:calc(26px + ${i * 25}% - ${i * 32 / 4}px)">$${num((top * i) / 4)}</span>`).join("") +
+    months.map((m) => `<div class="col" title="${m.label}: ${money(m.v)}"><i style="height:${(m.v / top) * 100}%"></i><span>${m.label}</span></div>`).join("");
+}
+// Sales of every business in the chosen period
+S.salesRange = "month";
+function periodOf(kind) {
+  const t = new Date(); let f = new Date();
+  if (kind === "7") f.setDate(t.getDate() - 6);
+  if (kind === "month") f = new Date(t.getFullYear(), t.getMonth(), 1);
+  if (kind === "year") f = new Date(t.getFullYear(), 0, 1);
+  return `from=${ymd(f)}&to=${ymd(t)}`;
+}
+const counts = (ok, bad, pen) => `<td class="n-ok">${ok}</td><td class="n-bad">${bad}</td><td class="n-pen">${pen}</td>`;
+async function loadSales() {
+  const rows = await api(`/api/admin/sales?${periodOf(S.salesRange)}`);
+  const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
+  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Total sales</th><th>Transfers</th><th>Customers</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th></tr>` +
+    (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${num(r.sales)}</b></td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
+      (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${num(sum("sales"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
+      `<tr><td colspan="8" class="empty">No businesses yet</td></tr>`);
+  bindBizClicks();
+}
+$$("[data-sr]").forEach((b) => (b.onclick = () => { S.salesRange = b.dataset.sr; $$("[data-sr]").forEach((x) => x.classList.toggle("active", x === b)); loadSales(); }));
+
+function renderCustStats() {
+  const q = $("#custStatSearch").value.toLowerCase();
+  const rows = (S.custStats || []).filter((c) => !q || [c.sender, c.recharge, c.bundles].join(" ").toLowerCase().includes(q));
+  $("#sCust").innerHTML = `<tr><th>Sender</th><th>Recharge</th><th>Bundles</th><th>Transfers</th><th>Total sales</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th><th>Last</th></tr>` +
+    (rows.map((c) => `<tr><td><b>${esc(c.sender)}</b></td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.bundles) || "—"}</td><td>${c.count}</td><td><b>${num(c.total)}</b></td>${counts(c.successful, c.unsuccessful, c.pending)}<td>${when(c.last_at)}</td></tr>`).join("") ||
+      `<tr><td colspan="9" class="empty">No customers in this period</td></tr>`);
+}
+$("#custStatSearch").oninput = renderCustStats;
+
+async function loadOverview() {
+  const o = await api("/api/admin/overview");
+  $("#ovKpis").innerHTML =
+    kpiCard("Businesses", o.businesses, `${o.active} active · ${o.suspended} suspended`, "#4A1D4F", "biz", o.phones_online + " online") +
+    kpiCard("Income this month", money(o.income_month), `${money(o.income_year)} this year`, "#F47B20", "money") +
+    kpiCard("Transfers today", num(o.transfers_today), "bundles sent by all businesses", "#059669", "send", o.success_rate_today + "% ok") +
+    kpiCard("Needs attention", o.pending + o.expiring + o.expired, `${o.pending} pending · ${o.expiring} expiring · ${o.expired} expired`, "#DC2626", "alert", o.pending ? o.pending + " to approve" : "");
+  const st = [["Active", o.active, "#059669"], ["Expiring", o.expiring, "#D97706"], ["Expired", o.expired, "#DC2626"], ["Suspended", o.suspended, "#6B7280"], ["Pending", o.pending || 0, "#2F6FEB"]];
+  const tot = st.reduce((t, x) => t + x[1], 0); let acc = 0;
+  const grad = tot ? st.map(([, v, c]) => { const a0 = acc; acc += (v / tot) * 360; return `${c} ${a0}deg ${acc}deg`; }).join(",") : "#EEF0F5 0deg 360deg";
+  $("#stateDonut").innerHTML = `<div class="donut-wrap"><div class="donut" data-label="${tot}" style="background:conic-gradient(${grad})"></div>
+    <div class="legend">${st.map(([n, v, c]) => `<div><i style="background:${c}"></i>${n}<b>${v}</b></div>`).join("")}</div></div>`;
+  $("#ovMini").innerHTML = `<div>Phones online<b>${o.phones_online}</b></div><div>Unassigned payments<b>${o.unassigned_payments}</b></div>`;
+  incomeChart().catch(() => {});
+  loadSales().catch(() => {});
+  const left = (d, st) => (st === "pending" ? `<span style="color:#2F6FEB;font-weight:600">Approve</span>` : d < 0 ? `<span class="n-bad">${-d}d ago</span>` : `<span class="n-pen">${d}d left</span>`);
+  $("#ovExpiring").innerHTML = `<tr><th>Business</th><th>Status</th><th class="num">Expires</th></tr>` +
+    (o.expiring_soon.map((b) => `<tr class="click" data-biz="${b.id}"><td><b>${esc(b.name)}</b></td><td>${stateBadge(b.state)}</td><td class="num">${left(b.days_left, b.state)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Nothing expiring soon</td></tr>`);
+  $("#ovPayments").innerHTML = `<tr><th>Business</th><th>Method</th><th class="num">Amount</th></tr>` +
+    (o.recent_payments.map((p) => `<tr><td><b>${p.business_name ? esc(p.business_name) : '<span class="n-bad">Unassigned</span>'}</b><br><small class="muted">${day(p.paid_at)}</small></td><td>${esc(p.method)}</td><td class="num"><b>${money(p.amount, p.currency)}</b></td></tr>`).join("") || `<tr><td colspan="3" class="empty">No payments yet</td></tr>`);
+  bindBizClicks();
+  S.collectorKey = o.collector_key;
+  $("#unassignedBadge").textContent = o.unassigned_payments; $("#unassignedBadge").classList.toggle("hidden", !o.unassigned_payments);
+  $("#bellDot").classList.toggle("hidden", !o.unassigned_payments);
+}
+$("#showKey").onclick = () => { $("#collectorKey").textContent = $("#collectorKey").textContent.startsWith("•") ? S.collectorKey : "••••••••"; };
+
+function bindBizClicks() { $$("[data-biz]").forEach((tr) => (tr.onclick = () => openBusiness(tr.dataset.biz))); }
+
+// ---------------- Businesses ----------------
+async function loadBusinesses() {
+  S.businesses = await api("/api/admin/businesses");
+  renderBusinesses();
+}
+function renderBusinesses() {
+  const q = $("#bizSearch").value.toLowerCase(), st = $("#bizState").value;
+  const rows = S.businesses.filter((b) => (!st || b.state === st) && (!q || [b.name, b.owner_name, b.phone, b.username].join(" ").toLowerCase().includes(q)));
+  $("#bizTable").innerHTML = `<tr><th>Name</th><th>Phone</th><th>Plan</th><th>Status</th><th>Expires</th><th>App user</th><th>Phone app</th></tr>` +
+    (rows.map((b) => `<tr class="click" data-biz="${b.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(b.name))}</div><div><b>${esc(b.name)}</b><small>${esc(b.email) || ""}</small></div></div></td><td>${esc(b.phone) || "—"}</td>
+      <td>${esc(b.plan_name)} · ${money(b.yearly_price)}/yr</td><td>${stateBadge(b.state)}</td><td>${day(b.expires_at)} <span class="muted">(${b.days_left}d)</span></td>
+      <td>${esc(b.username)}</td><td><span class="${b.online ? "dot-on" : "dot-off"}"></span>${b.last_sync ? when(b.last_sync) : "never synced"}</td></tr>`).join("") ||
+      `<tr><td colspan="8" class="empty">No accounts yet — click “+ Add business”.</td></tr>`);
+  bindBizClicks();
+}
+$("#bizSearch").oninput = renderBusinesses; $("#bizState").onchange = renderBusinesses;
+
+const planOptions = () => S.plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.yearly_price)}/year, ${p.max_devices} phone(s)` }));
+async function ensurePlans() { if (!S.plans.length) S.plans = await api("/api/admin/plans"); }
+
+$("#addBiz").onclick = async () => {
+  await ensurePlans();
+  modal("Add business", [
+    { name: "name", label: "Full name", required: true },
+    { name: "phone", label: "Contact phone" },
+    { name: "email", label: "Email (can sign in with it)", type: "email" },
+    { name: "plan_id", label: "Plan", options: planOptions(), value: S.plans[0]?.id },
+    { name: "username", label: "App username (blank = from name)" },
+    { name: "trial_days", label: "Free trial days", type: "number", value: 7 },
+    { name: "notes", label: "Notes" },
+  ], async (d) => {
+    const r = await post("/api/admin/businesses", { ...d, trial_days: Number(d.trial_days || 0) });
+    S.biz = r.business.id;
+    showCredentials("Business created", r.credentials, `<p><b>${esc(r.business.name)}</b> — sign in on their Hage app with:</p>`);
+    loadBusinesses();
+  });
+};
+
+// ---------------- Business detail ----------------
+function openBusiness(id) { S.biz = id; S.sub = "summary"; setRange("month", false); show("business"); }
+
+async function loadBusiness() {
+  const b = await api(`/api/admin/businesses/${S.biz}`);
+  S.current = b;
+  $("#bName").textContent = b.name; $("#bAvatar").textContent = initials(b.name);
+  $("#crumb").textContent = "Businesses / " + b.name;
+  $("#bState").innerHTML = `${stateBadge(b.state)}<span><span class="${b.online ? "dot-on" : "dot-off"}"></span>${b.online ? "Phone online" : "Phone offline"}</span>`;
+  const fact = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
+  $("#bMeta").innerHTML = fact("Contact", esc(b.phone) || "—") + fact("App username", esc(b.username)) +
+    fact("Plan", `${esc(b.plan_name)} · ${money(b.yearly_price)}/yr`) +
+    fact("Expires", `${day(b.expires_at)} <span class="muted">(${b.days_left} days)</span>`);
+  $("#bToggle").textContent = b.status === "suspended" ? "Activate business" : b.status === "pending" ? "Reject (suspend)" : "Suspend business";
+  $("#bApprove").classList.toggle("hidden", b.status !== "pending");
+  $$("#subtabs button").forEach((x) => x.classList.toggle("active", x.dataset.sub === S.sub));
+  $$(".sub").forEach((s) => s.classList.add("hidden"));
+  $("#sub-" + S.sub).classList.remove("hidden");
+  $("#periodBar").classList.toggle("hidden", !["summary", "transactions"].includes(S.sub));
+  await loadSub();
+}
+$$("#subtabs button").forEach((b) => (b.onclick = () => { S.sub = b.dataset.sub; loadBusiness(); }));
+
+function setRange(kind, reload = true) {
+  const t = new Date(); let f = new Date();
+  if (kind === "7") f.setDate(t.getDate() - 6);
+  if (kind === "month") f = new Date(t.getFullYear(), t.getMonth(), 1);
+  if (kind === "year") f = new Date(t.getFullYear(), 0, 1);
+  $("#from").value = ymd(f); $("#to").value = ymd(t);
+  $$("[data-range]").forEach((x) => x.classList.toggle("active", x.dataset.range === kind));
+  if (reload) loadSub();
+}
+$$("[data-range]").forEach((b) => (b.onclick = () => setRange(b.dataset.range)));
+$("#from").onchange = $("#to").onchange = () => { $$("[data-range]").forEach((x) => x.classList.remove("active")); loadSub(); };
+const range = () => `from=${$("#from").value}&to=${$("#to").value}`;
+
+async function loadSub() {
+  const base = `/api/admin/businesses/${S.biz}`;
+  if (S.sub === "summary") {
+    const s = await api(`${base}/summary?${range()}`);
+    $("#sBalance").textContent = money(s.reseller_balance);
+    $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${money(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
+    $("#sKpis").innerHTML = kpiCard("Sales", num(s.sales), "in this period", "#F47B20", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} ordered in this period`, "#4A1D4F", "users") +
+      [["Successful", "#059669", "ok"], ["Unsuccessful", "#DC2626", "x"], ["Pending", "#D97706", "clock"], ["Invalid", "#7C3AED", "alert"]].map(([n, c, i]) => kpiCard(n, s.counts[n] || 0, "amount " + num((s.status_amounts || {})[n] || 0), c, i)).join("");
+    S.custStats = s.customer_stats || []; renderCustStats();
+    const top = Math.max(4, Math.ceil(Math.max(0, ...s.daily_sales.map((d) => d.amount)) / 4) * 4);
+    $("#sChart").innerHTML = s.daily_sales.length
+      ? [0, 1, 2, 3, 4].map((i) => `<span class="yl" style="bottom:calc(26px + ${i * 25}% - ${i * 32 / 4}px)">${num((top * i) / 4)}</span>`).join("") +
+        s.daily_sales.map((d) => `<div class="col" title="${d.day}: ${num(d.amount)} (${d.count} transfers)"><i style="height:${(d.amount / top) * 100}%"></i><span>${d.day.slice(8)}</span></div>`).join("")
+      : `<div class="empty">No sales in this period</div>`;
+    $("#sTop").innerHTML = `<tr><th>Package</th><th>Sent</th><th class="num">Amount</th></tr>` + (s.top_packages.map((p) => `<tr><td><b>${esc(p.day)}</b></td><td>${p.count}</td><td class="num">${num(p.amount)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">—</td></tr>`);
+  }
+  if (S.sub === "transactions") {
+    const rows = await api(`${base}/transactions?${range()}&status=${encodeURIComponent($("#txStatus").value)}&q=${encodeURIComponent($("#txSearch").value.trim())}`);
+    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Recharge</th><th>Service</th><th>Price</th><th>SIM</th><th>Reason</th></tr>` +
+      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(t.status)}">${esc(t.status)}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td>
+        <td>${esc(t.service) || "—"}</td><td>${num(t.price)}</td><td>${esc(t.sim_no) || "—"}</td><td class="muted">${esc(t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">No records</td></tr>`);
+  }
+  if (S.sub === "customers") {
+    const rows = await api(`${base}/customers`);
+    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package</th><th>Price</th><th>SIM</th><th>Status</th></tr>` +
+      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${c.price ? num(c.price) : "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No customers synced yet</td></tr>`);
+  }
+  if (S.sub === "bpayments") $("#bPayTable").innerHTML = payRows(await api(`${base}/payments`), false);
+  if (S.sub === "devices") {
+    const rows = await api(`${base}/devices`);
+    $("#devTable").innerHTML = `<tr><th>Phone</th><th>Signed in</th><th>Last sync</th><th>App</th><th>Status</th><th></th></tr>` +
+      (rows.map((d) => `<tr><td>${esc(d.name)}</td><td>${when(d.created_at)}</td><td>${when(d.last_sync)}</td><td>${esc(d.app_version) || "—"}</td>
+        <td>${d.revoked ? "Signed out" : "Active"}</td><td>${d.revoked ? "" : `<button class="btn small danger" data-revoke="${d.id}">Sign out</button>`}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No phone has signed in yet</td></tr>`);
+    $$("[data-revoke]").forEach((b) => (b.onclick = async () => { if (await ask({ title: "Sign this phone out?", message: "The phone must sign in again before it can sync.", ok: "Sign out", danger: true })) { await post(`${base}/devices/${b.dataset.revoke}/revoke`); loadSub(); } }));
+  }
+  if (S.sub === "bactivity") $("#bAuditTable").innerHTML = auditRows(await api(`${base}/audit`));
+}
+$("#txStatus").onchange = () => loadSub();
+let txTimer; $("#txSearch").oninput = () => { clearTimeout(txTimer); txTimer = setTimeout(loadSub, 300); };
+
+$("#bEdit").onclick = async () => {
+  await ensurePlans(); const b = S.current;
+  modal("Edit business", [
+    { name: "name", label: "Full name", value: b.name, required: true },
+    { name: "phone", label: "Contact phone", value: b.phone },
+    { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
+    { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
+    { name: "notes", label: "Notes", value: b.notes },
+  ], async (d) => { await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
+};
+$("#bReset").onclick = async () => {
+  if (!(await ask({ title: "Reset app password?", message: "A new password is created. The business's phone is signed out and must sign in with the new one.", ok: "Reset password" }))) return;
+  showCredentials("New app password", await post(`/api/admin/businesses/${S.biz}/reset-password`));
+};
+$("#bToggle").onclick = async () => {
+  const suspend = S.current.status !== "suspended";
+  if (suspend && !(await ask({ title: `Suspend ${S.current.name}?`, message: "Their app stops sending bundles until you activate them again.", ok: "Suspend", danger: true }))) return;
+  await post(`/api/admin/businesses/${S.biz}/${suspend ? "suspend" : "activate"}`); loadBusiness();
+};
+$("#bDelete").onclick = async () => {
+  if (!(await ask({ title: `Delete ${S.current.name}?`, message: "This permanently removes the business, its app login, phones, payments and all synced sales and customers. This cannot be undone.", ok: "Delete business", danger: true, typeToConfirm: "DELETE" }))) return;
+  await api(`/api/admin/businesses/${S.biz}`, { method: "DELETE" }); show("businesses");
+};
+$("#bPay").onclick = () => paymentModal(S.biz);
+$("#bApprove").onclick = async () => {
+  if (!(await ask({ title: `Approve ${S.current.name}?`, message: "Their app can start sending bundles and the free trial starts today.", ok: "Approve" }))) return;
+  await post(`/api/admin/businesses/${S.biz}/activate`); loadBusiness();
+};
+
+// ---------------- Payments ----------------
+function payRows(rows, assign) {
+  return `<tr><th>Date</th><th>Business</th><th>Amount</th><th>Method</th><th>From</th><th>Ref</th><th>+Days</th><th>By</th>${assign ? "<th></th>" : ""}</tr>` +
+    (rows.map((p) => `<tr><td>${when(p.paid_at)}</td><td>${p.business_name ? esc(p.business_name) : '<span style="color:#DC2626">Unassigned</span>'}</td>
+      <td><b>${money(p.amount, p.currency)}</b></td><td>${esc(p.method)} <span class="muted">(${p.source === "sms" ? "auto SMS" : "manual"})</span></td>
+      <td>${esc(p.payer_phone) || "—"}</td><td>${esc(p.reference) || "—"}</td><td>${p.days_added}</td><td>${esc(p.recorded_by)}</td>
+      ${assign ? `<td>${!p.business_id ? `<button class="btn small" data-assign="${p.id}">Assign</button>` : ""} <button class="btn small danger" data-delpay="${p.id}">Delete</button></td>` : ""}</tr>`).join("") ||
+      `<tr><td colspan="${assign ? 9 : 8}" class="empty">No payments</td></tr>`);
+}
+async function loadPayments() {
+  const rows = await api(`/api/admin/payments${S.payFilter === "unassigned" ? "?unassigned=1" : ""}`);
+  $("#payTable").innerHTML = payRows(rows, true);
+  $$("[data-assign]").forEach((b) => (b.onclick = async () => {
+    if (!S.businesses.length) S.businesses = await api("/api/admin/businesses");
+    modal("Assign payment to business", [{ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: x.name })) }],
+      async (d) => { await post(`/api/admin/payments/${b.dataset.assign}/assign`, d); closeModal(); loadPayments(); }, "Assign");
+  }));
+  $$("[data-delpay]").forEach((b) => (b.onclick = async () => {
+    if (!(await ask({ title: "Delete this payment?", message: "Any subscription days it added are removed from the business.", ok: "Delete payment", danger: true }))) return;
+    try { await api(`/api/admin/payments/${b.dataset.delpay}`, { method: "DELETE" }); loadPayments(); } catch (e) { notify("Could not delete", e.message); }
+  }));
+}
+$$("[data-pay]").forEach((b) => (b.onclick = () => { S.payFilter = b.dataset.pay; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x === b)); loadPayments(); }));
+$("#addPayment").onclick = () => paymentModal(null);
+
+async function paymentModal(bizId) {
+  if (!S.businesses.length) S.businesses = await api("/api/admin/businesses");
+  const fields = [];
+  if (!bizId) fields.push({ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: x.name })) });
+  fields.push(
+    { name: "amount", label: "Amount", type: "number", step: "0.01", required: true },
+    { name: "currency", label: "Currency", options: [{ value: "USD", label: "USD ($)" }, { value: "SLSH", label: "SLSH" }], value: "USD" },
+    { name: "method", label: "Method", options: ["Cash", "ZAAD", "EVC", "Bank"].map((m) => ({ value: m, label: m })), value: "Cash" },
+    { name: "reference", label: "Reference / receipt no." },
+    { name: "days_added", label: "Days to add (blank = from yearly price)", type: "number" },
+    { name: "note", label: "Note" },
+  );
+  modal("Record payment", fields, async (d) => {
+    await post("/api/admin/payments", { ...d, business_id: bizId || d.business_id, amount: Number(d.amount), days_added: d.days_added ? Number(d.days_added) : null });
+    closeModal(); load();
+  });
+}
+
+// ---------------- Plans ----------------
+async function loadPlans() {
+  S.plans = await api("/api/admin/plans");
+  $("#planTable").innerHTML = `<tr><th>Plan</th><th>Yearly price</th><th>Phones</th><th></th></tr>` +
+    S.plans.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td>${money(p.yearly_price)}</td><td>${p.max_devices}</td><td><button class="btn small outline" data-plan="${p.id}">Edit</button></td></tr>`).join("");
+  $$("[data-plan]").forEach((b) => (b.onclick = () => planModal(S.plans.find((p) => p.id === b.dataset.plan))));
+}
+function planModal(p) {
+  modal(p ? "Edit plan" : "Add plan", [
+    { name: "name", label: "Plan name", value: p?.name, required: true },
+    { name: "yearly_price", label: "Yearly price (USD)", type: "number", step: "0.01", value: p?.yearly_price, required: true },
+    { name: "max_devices", label: "Phones allowed", type: "number", value: p?.max_devices ?? 1 },
+  ], async (d) => { await post("/api/admin/plans", { id: p?.id || "", name: d.name, yearly_price: Number(d.yearly_price), max_devices: Number(d.max_devices || 1) }); closeModal(); loadPlans(); });
+}
+$("#addPlan").onclick = () => planModal(null);
+
+// ---------------- Activity ----------------
+const auditRows = (rows) => `<tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr>` +
+  (rows.map((a) => `<tr><td>${when(a.at)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td><td class="muted">${esc(a.detail)}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">No activity</td></tr>`);
+async function loadActivity() { $("#auditTable").innerHTML = auditRows(await api("/api/admin/audit")); }
+
+// ---------------- Start ----------------
+async function start() {
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  const [nm, role] = (S.user || "Admin · owner").split(" · ");
+  $("#whoName").textContent = nm; $("#who").textContent = role ? role[0].toUpperCase() + role.slice(1) : "";
+  $$(".avatar.sm, .side-foot .avatar").forEach((a) => (a.textContent = initials(nm)));
+  await ensurePlans().catch(() => {});
+  show("overview");
+  clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden")) load(); }, 20_000);
+}
+S.token ? start() : logout();

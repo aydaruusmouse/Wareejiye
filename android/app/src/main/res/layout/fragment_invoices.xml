@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hage_bg"
+    android:orientation="vertical">
+
+    <TextView
+        style="@style/HageScreenTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="@dimen/space_lg"
+        android:text="Invoices &amp; Billing" />
+
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabInvoices"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/hage_surface"
+        app:tabMode="fixed" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/HageTextInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/space_lg"
+        android:layout_marginTop="@dimen/space_sm"
+        android:hint="Search invoices"
+        app:startIconDrawable="@android:drawable/ic_menu_search">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/inputSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerInvoices"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:padding="@dimen/space_lg"
+        android:paddingBottom="80dp" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabAdd"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_margin="@dimen/space_lg"
+        app:backgroundTint="@color/hage_primary"
+        app:shapeAppearanceOverlay="@style/HageFabShape"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="@android:color/white" />
+</LinearLayout>

@@ -1,0 +1,152 @@
+package com.hage.system.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "transactions")
+data class TransactionEntity(
+    @PrimaryKey val id: String,
+    val business: String,
+    val provider: String,
+    val service: String,
+    val sender: String,
+    val recharge: String,
+    val price: Double,
+    val data: Double,
+    val profit: Double,
+    val channel: String,
+    val account_no: String,
+    val sim_no: String,
+    val seller: String,
+    val status: String,
+    val process_time: String?,
+    val created_at: String,
+    val scheduled_at: String?,
+    val activity_json: String,
+    val audit_json: String,
+    val sms_fingerprint: String?,
+    val failure_reason: String?,
+    /** Non-null keeps a Pending record out of Module B: [HOLD_AWAITING_ASSIGNMENT] or [HOLD_AUTO_SEND_OFF]. */
+    val hold_reason: String? = null,
+    /** Created as a pre-order (scheduled recharge) — kept after it executes so Pre-Orders can report outcomes. */
+    @ColumnInfo(defaultValue = "0") val is_preorder: Boolean = false,
+    /** Currency the customer paid in: "USD" or "SLSH" (from the payment SMS). */
+    @ColumnInfo(defaultValue = "USD") val currency: String = "USD"
+)
+
+const val HOLD_AWAITING_ASSIGNMENT = "awaiting_assignment"
+const val HOLD_AUTO_SEND_OFF = "auto_send_off"
+
+/** Operator must assign recharge number + bundle (new customer) or pick a service matching the amount (Invalid). */
+fun TransactionEntity.needsAssignment() =
+    status == "Invalid" || (status == "Pending" && hold_reason == HOLD_AWAITING_ASSIGNMENT)
+
+@Entity(tableName = "customers")
+data class CustomerEntity(
+    @PrimaryKey val id: String,
+    val phone: String,
+    val recharge_number: String,
+    val preferred_service: String,
+    val preferred_provider: String,
+    val name: String?,
+    val created_at: String,
+    val transaction_count: Int,
+    @ColumnInfo(defaultValue = "Active") val status: String = "Active",
+    @ColumnInfo(defaultValue = "") val notes: String = ""
+)
+
+@Entity(tableName = "sim_routes")
+data class SimRouteEntity(
+    @PrimaryKey val id: String,
+    val sim_no: String,
+    val account_no: String,
+    val network: String,
+    val service: String,
+    val balance: Double,
+    val enabled: Boolean,
+    val sim_pin: String,
+    val device_id: String,
+    val min_balance: Double,
+    val subscription_id: Int = -1
+)
+
+@Entity(tableName = "sms_messages")
+data class SmsMessageEntity(
+    @PrimaryKey val id: String,
+    val phone: String,
+    val body: String,
+    val direction: String,
+    val sim_type: String,
+    val timestamp: String,
+    val processed: Boolean
+)
+
+@Entity(tableName = "sms_fingerprints")
+data class SmsFingerprintEntity(
+    @PrimaryKey val fingerprint: String,
+    val created_at: String
+)
+
+@Entity(tableName = "blocked_customers")
+data class BlockedCustomerEntity(
+    @PrimaryKey val id: String,
+    val phone: String,
+    val reason: String,
+    val blocked_at: String,
+    val blocked_by: String
+)
+
+@Entity(tableName = "price_table")
+data class PriceEntryEntity(
+    @PrimaryKey val id: String,
+    val amount: Double,
+    val service: String,
+    val provider: String,
+    val data_cost: Double,
+    val ussd_service_code: String = "",
+    val enabled: Boolean = true,
+    val auto_send: Boolean = true,
+    @ColumnInfo(defaultValue = "smartlink") val business: String = "smartlink",
+    /** Bundle value in USD taken from the reseller balance when this package is sent (cost = value ÷ reseller rate). */
+    @ColumnInfo(defaultValue = "0") val bundle_value: Double = 0.0
+)
+
+@Entity(tableName = "customer_packages")
+data class CustomerPackageEntity(
+    @PrimaryKey val id: String,
+    val business: String,
+    val provider: String,
+    val service: String,
+    val sender: String,
+    val enabled: Boolean,
+    val auto_send: Boolean,
+    val price: Double,
+    val data_cost: Double,
+    val created_at: String
+)
+
+@Entity(tableName = "devices")
+data class DeviceEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val subtitle: String,
+    val password: String,
+    val device_type: String,
+    val battery_percent: Int,
+    val online: Boolean,
+    val sim1: String,
+    val sim2: String
+)
+
+@Entity(tableName = "invoices")
+data class InvoiceEntity(
+    @PrimaryKey val id: String,
+    val reference: String,
+    val title: String,
+    val amount: Double,
+    val status: String,
+    val created_at: String,
+    val due_date: String?,
+    val paid_date: String?
+)

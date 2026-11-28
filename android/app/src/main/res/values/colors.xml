@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base - clean light theme -->
+    <color name="hage_bg">#F6F3FA</color>
+    <color name="hage_bg_elevated">#FFFFFF</color>
+    <color name="hage_surface">#FFFFFF</color>
+    <color name="hage_card">#FFFFFF</color>
+    <color name="hage_card_stroke">#ECE6F2</color>
+
+    <!-- Brand -->
+    <color name="hage_primary">#F47B20</color>
+    <color name="hage_primary_dark">#4A1D4F</color>
+    <color name="hage_primary_light">#FF9A4D</color>
+    <color name="hage_accent">#4A1D4F</color>
+    <color name="hage_primary_container">#FDEBDD</color>
+
+    <!-- Text -->
+    <color name="hage_on_surface">#111827</color>
+    <color name="hage_on_surface_variant">#374151</color>
+    <color name="hage_muted">#6B7280</color>
+    <color name="hage_hint">#9CA3AF</color>
+
+    <!-- Status -->
+    <color name="status_pending">#D97706</color>
+    <color name="status_pending_bg">#FEF3C7</color>
+    <color name="status_processing">#2563EB</color>
+    <color name="status_processing_bg">#DBEAFE</color>
+    <color name="status_success">#059669</color>
+    <color name="status_success_bg">#D1FAE5</color>
+    <color name="status_failed">#DC2626</color>
+    <color name="status_failed_bg">#FEE2E2</color>
+    <color name="status_invalid">#EA580C</color>
+    <color name="status_invalid_bg">#FFEDD5</color>
+    <color name="status_scheduled">#7C3AED</color>
+    <color name="status_scheduled_bg">#EDE9FE</color>
+    <color name="status_blocked">#4B5563</color>
+    <color name="status_blocked_bg">#F3F4F6</color>
+
+    <!-- KPI tints -->
+    <color name="kpi_customers">#4A1D4F</color>
+    <color name="kpi_customers_bg">#BFDBFE</color>
+    <color name="kpi_sales">#059669</color>
+    <color name="kpi_sales_bg">#D1FAE5</color>
+    <color name="kpi_failed">#DC2626</color>
+    <color name="kpi_failed_bg">#FEE2E2</color>
+    <color name="kpi_processing">#2563EB</color>
+    <color name="kpi_processing_bg">#DBEAFE</color>
+    <color name="kpi_invalid">#7C3AED</color>
+    <color name="kpi_invalid_bg">#EDE9FE</color>
+    <color name="kpi_pending">#D97706</color>
+    <color name="kpi_pending_bg">#FEF3C7</color>
+    <color name="kpi_blocked">#4B5563</color>
+    <color name="kpi_blocked_bg">#F3F4F6</color>
+    <color name="kpi_preorders">#0891B2</color>
+    <color name="kpi_preorders_bg">#CFFAFE</color>
+
+    <!-- Hero (balance card) -->
+    <color name="hero_start">#4A1D4F</color>
+    <color name="hero_end">#35123A</color>
+    <color name="hero_text_muted">#E9D5F5</color>
+    <color name="hero_pill">#26FFFFFF</color>
+
+    <!-- Nav -->
+    <color name="nav_selected">#F47B20</color>
+    <color name="nav_unselected">#9CA3AF</color>
+    <color name="toolbar_bg">#FFFFFF</color>
+
+    <!-- Shell (header, drawer, footer) -->
+    <color name="header_bar">#F47B20</color>
+    <color name="header_bar_dark">#F5F6F8</color>
+    <color name="header_gold">#F47B20</color>
+    <color name="drawer_bg">#FFFFFF</color>
+    <color name="drawer_section">#9CA3AF</color>
+    <color name="drawer_text">#374151</color>
+    <color name="btn_refresh">#F3F4F6</color>
+    <color name="btn_filter">#F3F4F6</color>
+    <!-- KPI gradients -->
+    <color name="g_customers_a">#0F6E7A</color><color name="g_customers_b">#0B3B5C</color>
+    <color name="g_sales_a">#2E7D4F</color><color name="g_sales_b">#1B4D33</color>
+    <color name="g_failed_a">#C62828</color><color name="g_failed_b">#7F1D1D</color>
+    <color name="g_processing_a">#1E88E5</color><color name="g_processing_b">#1452A8</color>
+    <color name="g_invalid_a">#6A3FB5</color><color name="g_invalid_b">#3E1F78</color>
+    <color name="g_pending_a">#C0841A</color><color name="g_pending_b">#7A4A10</color>
+    <color name="g_blocked_a">#4B5A66</color><color name="g_blocked_b">#2A3540</color>
+    <color name="g_preorders_a">#0E7490</color><color name="g_preorders_b">#0B3B5C</color>
+    <color name="form_input_bg">#FFFFFF</color>
+    <color name="brand_plum">#4A1D4F</color>
+    <color name="brand_lavender">#C9A7E8</color>
+</resources>

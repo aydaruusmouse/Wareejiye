@@ -1,0 +1,243 @@
+package com.hage.system.data
+
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+
+/**
+ * Connection to the Hage admin portal.
+ *  - Business login (username/password issued by the admin) → device token.
+ *  - Every 20 s: upload this phone's data, receive the account status (active / suspended / expiry).
+ *  - The account status is cached, so the phone keeps working offline and still stops sending
+ *    when the subscription runs out.
+ *  - Payment-collector mode (admin's own phone): forwards ZAAD/EVC "received money" SMS.
+ * SIM PINs are never sent.
+ */
+object BackendSync {
+    private const val TAG = "HageSync"
+    private const val PREFS = "hage_backend"
+    private const val KEY_URL = "url"
+    private const val KEY_TOKEN = "token"
+    private const val KEY_ACCOUNT = "account"
+    private const val KEY_LAST_OK = "last_ok"
+    private const val KEY_LAST_ERROR = "last_error"
+    private const val KEY_COLLECTOR_ON = "collector_on"
+    private const val KEY_COLLECTOR_KEY = "collector_key"
+    private const val KEY_COLLECTOR_QUEUE = "collector_queue"
+    private const val MIN_INTERVAL_MS = 20_000L
+
+    private var lastRun = 0L
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // ---------------------------------------------------------------- state
+
+    /** Built-in cloud address (set in app/build.gradle.kts); a custom one can still be saved for testing. */
+    fun serverUrl(ctx: Context) = prefs(ctx).getString(KEY_URL, "").orEmpty().ifBlank { com.hage.system.BuildConfig.DEFAULT_SERVER }
+    fun isSignedIn(ctx: Context) = prefs(ctx).getString(KEY_TOKEN, null) != null
+    fun lastOk(ctx: Context) = prefs(ctx).getString(KEY_LAST_OK, null)
+    fun lastError(ctx: Context) = prefs(ctx).getString(KEY_LAST_ERROR, null)
+
+    data class Account(
+        val businessName: String,
+        val status: String,
+        val expiresAt: String,
+        val plan: String,
+        val allowedByServer: Boolean,
+        val message: String,
+        val ownerName: String = "",
+        val phone: String = "",
+        val username: String = "",
+        val payerPhones: String = "",
+        val yearlyPrice: Double = 0.0,
+        val maxDevices: Int = 1
+    ) {
+        /** Days until expiry, computed on the phone so it stays right offline. */
+        val daysLeft: Long
+            get() = runCatching { java.time.Duration.between(Instant.now(), Instant.parse(expiresAt)).toDays() }.getOrDefault(0)
+
+        /** Allowed if the server said so AND the cached expiry has not passed (works offline). */
+        val allowed: Boolean
+            get() = allowedByServer && runCatching { Instant.parse(expiresAt).isAfter(Instant.now()) }.getOrDefault(false)
+    }
+
+    fun account(ctx: Context): Account? = prefs(ctx).getString(KEY_ACCOUNT, null)?.let { raw ->
+        runCatching {
+            val o = JSONObject(raw)
+            Account(o.optString("business_name"), o.optString("status"), o.optString("expires_at"),
+                o.optString("plan"), o.optBoolean("allowed"), o.optString("message"),
+                o.optString("owner_name"), o.optString("phone"), o.optString("username"),
+                o.optString("payer_phones"), o.optDouble("yearly_price", 0.0), o.optInt("max_devices", 1))
+        }.getOrNull()
+    }
+
+    /** True when bundles may be sent. Not signed in → false (the app requires a business login). */
+    /** Offline-first: a phone that never signed in works fully; a signed-in one follows its (cached) subscription. */
+    fun sendingAllowed(ctx: Context): Boolean = account(ctx)?.allowed ?: true
+
+    fun blockedReason(ctx: Context): String {
+        val a = account(ctx) ?: return "Not signed in to a business account"
+        if (a.status == "suspended") return "Account suspended — contact Hage admin"
+        if (a.status == "pending") return "Account waiting for Hage admin approval — sending starts once approved"
+        return if (!a.allowed) "Subscription expired — renew to continue sending" else ""
+    }
+
+    // ---------------------------------------------------------------- login
+
+    /** Returns null on success, else an error message. */
+    suspend fun login(ctx: Context, url: String, username: String, password: String): String? =
+        authenticate(ctx, url, "/api/app/login", JSONObject().put("username", username.trim()).put("password", password))
+
+    /** Creates a new business account (free trial) and signs this phone in. */
+    suspend fun signup(ctx: Context, url: String, businessName: String, ownerName: String, phone: String, email: String, password: String): String? =
+        authenticate(ctx, url, "/api/app/signup", JSONObject().put("business_name", businessName.trim()).put("owner_name", ownerName.trim())
+            .put("phone", phone.trim()).put("email", email.trim()).put("password", password))
+
+    private suspend fun authenticate(ctx: Context, url: String, path: String, body: JSONObject): String? = withContext(Dispatchers.IO) {
+        try {
+            val base = url.trim().trimEnd('/').ifBlank { com.hage.system.BuildConfig.DEFAULT_SERVER }
+            body.put("device_name", "${Build.MANUFACTURER} ${Build.MODEL}")
+            val (code, text) = post("$base$path", body, emptyMap())
+            if (code !in 200..299) return@withContext runCatching { JSONObject(text).optString("error") }.getOrNull()
+                ?.ifBlank { null } ?: "Request failed ($code)"
+            val r = JSONObject(text)
+            prefs(ctx).edit()
+                .putString(KEY_URL, base)
+                .putString(KEY_TOKEN, r.getString("token"))
+                .putString(KEY_ACCOUNT, r.getJSONObject("account").toString())
+                .remove(KEY_LAST_ERROR)
+                .apply()
+            null
+        } catch (e: Exception) {
+            "No connection to the Hage cloud — check your internet and try again"
+        }
+    }
+
+    fun signOut(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_TOKEN).remove(KEY_ACCOUNT).remove(KEY_LAST_OK).apply()
+    }
+
+    // ---------------------------------------------------------------- sync
+
+    suspend fun syncIfDue(ctx: Context, db: HageRoomDatabase) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRun < MIN_INTERVAL_MS) return
+        lastRun = now
+        flushCollectorQueue(ctx)
+        if (isSignedIn(ctx)) sync(ctx, db)
+    }
+
+    /** One full sync. Returns null on success, else the error message. */
+    suspend fun sync(ctx: Context, db: HageRoomDatabase): String? = withContext(Dispatchers.IO) {
+        val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext "Not signed in"
+        try {
+            val (code, text) = post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token"))
+            if (code == 401) {
+                // Password was reset or the phone was signed out by the admin.
+                signOut(ctx)
+                error("Signed out by admin — log in again")
+            }
+            if (code !in 200..299) error("Server error $code")
+            JSONObject(text).optJSONObject("account")?.let { prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply() }
+            prefs(ctx).edit().putString(KEY_LAST_OK, Instant.now().toString()).remove(KEY_LAST_ERROR).apply()
+            null
+        } catch (e: Exception) {
+            val msg = e.message ?: e.javaClass.simpleName
+            Log.w(TAG, "Sync failed: $msg")
+            prefs(ctx).edit().putString(KEY_LAST_ERROR, msg).apply()
+            msg
+        }
+    }
+
+    private suspend fun buildPayload(ctx: Context, db: HageRoomDatabase): JSONObject {
+        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+        return JSONObject()
+            .put("app_version", version)
+            .put("transactions", JSONArray(db.transactionDao().getAll().map { t ->
+                JSONObject().put("id", t.id).put("sender", t.sender).put("recharge", t.recharge)
+                    .put("service", t.service).put("price", t.price).put("data", t.data).put("status", t.status)
+                    .put("provider", t.provider).put("sim_no", t.sim_no).put("failure_reason", t.failure_reason)
+                    .put("created_at", t.created_at).put("process_time", t.process_time)
+            }))
+            .put("customers", JSONArray(db.customerDao().getAll().map { c ->
+                JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)
+                    .put("recharge_number", c.recharge_number).put("status", c.status).put("notes", c.notes)
+                    .put("created_at", c.created_at)
+            }))
+            .put("customer_packages", JSONArray(db.customerPackageDao().getAll().map { p ->
+                JSONObject().put("id", p.id).put("sender", p.sender).put("service", p.service).put("provider", p.provider)
+                    .put("price", p.price).put("data_cost", p.data_cost).put("enabled", p.enabled).put("auto_send", p.auto_send)
+            }))
+            .put("packages", JSONArray(db.priceDao().getAll().map { p ->
+                JSONObject().put("id", p.id).put("service", p.service).put("provider", p.provider).put("amount", p.amount)
+                    .put("data_cost", p.data_cost).put("ussd_service_code", p.ussd_service_code)
+                    .put("enabled", p.enabled).put("auto_send", p.auto_send)
+            }))
+            // SIM routes WITHOUT the PIN.
+            .put("sims", JSONArray(db.simRouteDao().getAll().map { s ->
+                JSONObject().put("id", s.id).put("sim_no", s.sim_no).put("service", s.service)
+                    .put("balance", s.balance).put("enabled", s.enabled)
+            }))
+    }
+
+    // ---------------------------------------------------------------- payment collector (admin phone)
+
+    fun collectorEnabled(ctx: Context) = prefs(ctx).getBoolean(KEY_COLLECTOR_ON, false)
+    fun collectorKey(ctx: Context) = prefs(ctx).getString(KEY_COLLECTOR_KEY, "").orEmpty()
+
+    fun saveCollector(ctx: Context, enabled: Boolean, url: String, key: String) {
+        prefs(ctx).edit().putBoolean(KEY_COLLECTOR_ON, enabled).putString(KEY_COLLECTOR_KEY, key.trim())
+            .apply { if (url.isNotBlank()) putString(KEY_URL, url.trim().trimEnd('/')) }.apply()
+    }
+
+    /** Queues a received-money SMS for the portal; sent now if possible, otherwise on the next sync. */
+    suspend fun forwardPaymentSms(ctx: Context, from: String, body: String) {
+        if (!collectorEnabled(ctx)) return
+        val q = JSONArray(prefs(ctx).getString(KEY_COLLECTOR_QUEUE, "[]"))
+        q.put(JSONObject().put("from", from).put("body", body).put("received_at", Instant.now().toString()))
+        prefs(ctx).edit().putString(KEY_COLLECTOR_QUEUE, q.toString()).apply()
+        flushCollectorQueue(ctx)
+    }
+
+    private suspend fun flushCollectorQueue(ctx: Context) = withContext(Dispatchers.IO) {
+        if (!collectorEnabled(ctx) || serverUrl(ctx).isBlank()) return@withContext
+        val q = JSONArray(prefs(ctx).getString(KEY_COLLECTOR_QUEUE, "[]"))
+        if (q.length() == 0) return@withContext
+        val left = JSONArray()
+        for (i in 0 until q.length()) {
+            val item = q.getJSONObject(i)
+            val sent = runCatching {
+                val (code, text) = post(serverUrl(ctx) + "/api/collector/sms", item, mapOf("X-Collector-Key" to collectorKey(ctx)))
+                Log.i(TAG, "Collector SMS → $code $text")
+                code in 200..299 || code == 401   // 401 = wrong key; drop rather than retry forever
+            }.getOrDefault(false)
+            if (!sent) left.put(item)
+        }
+        prefs(ctx).edit().putString(KEY_COLLECTOR_QUEUE, left.toString()).apply()
+    }
+
+    // ---------------------------------------------------------------- http
+
+    private fun post(url: String, body: JSONObject, headers: Map<String, String>): Pair<Int, String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+        }
+        conn.outputStream.use { it.write(body.toString().toByteArray()) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+        conn.disconnect()
+        return code to text
+    }
+}

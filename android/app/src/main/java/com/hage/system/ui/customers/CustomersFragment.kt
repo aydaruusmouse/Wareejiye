@@ -1,0 +1,172 @@
+package com.hage.system.ui.customers
+
+import com.hage.system.ui.common.ListHeader
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.hage.system.HageApplication
+import com.hage.system.R
+import com.hage.system.data.CustomerEntity
+import com.hage.system.data.HageRepository
+import com.hage.system.databinding.FragmentCustomersBinding
+import com.hage.system.ui.common.DetailRow
+import com.hage.system.ui.common.DetailSheet
+import com.hage.system.ui.dialogs.DialogForms
+import com.hage.system.ui.formatTime
+import com.hage.system.ussd.OperatorPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class CustomersFragment : Fragment(R.layout.layout_fab_host) {
+    private lateinit var adapter: CustomerAdapter
+    private lateinit var repo: HageRepository
+    private var query = ""
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        repo = HageRepository((requireActivity().application as HageApplication).db)
+        adapter = CustomerAdapter(
+            onClick = { c -> showDetail(c) },
+            onLongPress = { c -> showOptions(c) },
+            onAutoSend = { pkg, on ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repo.saveCustomerPackage(pkg.copy(auto_send = on)); refresh()
+                }
+            }
+        )
+        val recycler = androidx.recyclerview.widget.RecyclerView(requireContext()).apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = this@CustomersFragment.adapter
+            setPadding(30, 12, 30, 120)
+            clipToPadding = false
+        }
+        view.findViewById<ViewGroup>(R.id.contentContainer).addView(recycler)
+        ListHeader.attach(this, view, "CUSTOMERS",
+            onRefresh = { viewLifecycleOwner.lifecycleScope.launch { refresh() } },
+            onQuery = { q -> query = q; viewLifecycleOwner.lifecycleScope.launch { refresh() } })
+        view.findViewById<FloatingActionButton>(R.id.fab).setOnClickListener {
+            viewLifecycleOwner.lifecycleScope.launch {
+                DialogForms.addCustomer(repo, packageChoices(), providerChoices()) {
+                    viewLifecycleOwner.lifecycleScope.launch { refresh() }
+                }.show(parentFragmentManager, "add_customer")
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                refresh()
+                delay(3000)
+            }
+        }
+    }
+
+    /** Customer detail sheet: Sender, Recharge, Status, Notes, Date & Time, with Edit (and Deactivate). */
+    private fun showDetail(c: CustomerEntity) {
+        DetailSheet.newInstance(
+            title = c.name?.takeIf { it.isNotBlank() } ?: OperatorPrefs.DEFAULT_BUSINESS,
+            status = c.status,
+            rows = listOf(
+                DetailRow("Sender", c.phone, copyable = true),
+                DetailRow("Recharge", c.recharge_number, copyable = true),
+                DetailRow("Package", adapter.packageFor(c.phone)?.let { "${it.service} · ${com.hage.system.ui.formatMoney(it.data_cost)} · price ${"%,.0f".format(it.price)}" } ?: "Not assigned"),
+                DetailRow("Provider", adapter.packageFor(c.phone)?.provider?.ifBlank { null } ?: "—"),
+                DetailRow("Status", c.status),
+                DetailRow("Notes", c.notes),
+                DetailRow("Date & Time", formatTime(c.created_at))
+            ),
+            // Customers can't be deleted from the app — only blocked (and unblocked from the Blocked tab).
+            actions = listOf("Block", "Edit"),
+            destructive = setOf(0)
+        ).apply {
+            onAction = { which ->
+                val host = this@CustomersFragment
+                when (which) {
+                    0 -> host.confirmDeactivate(c)
+                    else -> host.viewLifecycleOwner.lifecycleScope.launch {
+                        // Scope to this screen, not the (already dismissed) detail sheet.
+                        val pkg = adapter.packageFor(c.phone)
+                        val choices = packageChoices()
+                        // Pre-select the exact package the customer has (same service + price).
+                        val current = repo.allPrices().firstOrNull { pkg != null && it.service == pkg.service && it.amount == pkg.price }
+                            ?.let { repo.packageLabel(it) }.orEmpty()
+                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), choices, providerChoices()) {
+                            host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
+                        }.show(host.parentFragmentManager, "edit_customer")
+                    }
+                }
+            }
+        }.show(parentFragmentManager, "customer_detail")
+    }
+
+    private fun confirmDeactivate(c: CustomerEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Block ${c.phone}?")
+            .setMessage("The customer moves to Blocked Customers. Their next payment becomes a Blocked transaction and no bundle is sent.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Block") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        repo.deactivateCustomer(c.id, OperatorPrefs(requireContext()).displayName)
+                    }
+                    refresh()
+                }
+            }
+            .show()
+    }
+
+    /** Every enabled package price point: label -> price entry id. */
+    private suspend fun packageChoices(): Map<String, String> =
+        repo.allPrices().filter { it.enabled && it.service.isNotBlank() }
+            .sortedWith(compareBy({ it.service }, { it.data_cost }))
+            .associate { repo.packageLabel(it) to it.id }
+
+    /** Providers are the registered SIM numbers. */
+    private suspend fun providerChoices(): List<String> =
+        repo.allSimRoutes().map { it.sim_no }.filter { it.isNotBlank() }.distinct()
+
+    private fun confirmDelete(c: CustomerEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Delete ${c.phone}?")
+            .setMessage("The customer and their package are removed. Their next payment will need manual assignment.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        adapter.packageFor(c.phone)?.let { repo.deleteCustomerPackage(it.id) }
+                        repo.deleteCustomer(c.id)
+                    }
+                    refresh()
+                }
+            }
+            .show()
+    }
+
+    private fun showOptions(c: CustomerEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(c.name ?: c.phone)
+            .setItems(arrayOf("Block (move to Blocked)")) { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        repo.deactivateCustomer(c.id, OperatorPrefs(requireContext()).displayName)
+                    }
+                    refresh()
+                }
+            }
+            .show()
+    }
+
+    // Inactive customers live on the Blocked Customers tab.
+    private suspend fun refresh() {
+        val rows = repo.customerRows().filter { (c, p) -> ListHeader.matches(c, query) || (p != null && ListHeader.matches(p, query)) }
+        adapter.packages = rows.mapNotNull { (c, p) -> p?.let { c.phone to it } }.toMap()
+        adapter.submitList(rows.map { it.first })
+    }
+}

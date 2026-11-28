@@ -1,0 +1,37 @@
+node_modules
+dist
+.DS_Store
+*.local
+.env
+.env.*
+android/local.properties
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/*.log
+*.apk
+*.aab
+*.jks
+*.keystore
+.idea/
+*.iml
+*.tsbuildinfo
+
+# Private data — never commit
+backups/
+backend/data/
+*.db
+*.mv.db
+*.trace.db
+admin.password
+collector.key
+jwt.secret
+
+# Backend build
+backend/build/
+backend/.gradle/
+backend/.kotlin/
+android/.kotlin/

@@ -1,0 +1,583 @@
+package com.hage.backend
+
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import org.jetbrains.exposed.sql.upsert
+import org.mindrot.jbcrypt.BCrypt
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+private fun newId() = UUID.randomUUID().toString()
+private fun now() = Instant.now().toString()
+internal fun localDate(iso: String?): LocalDate? =
+    iso?.let { runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull() }
+
+/** Short readable password: 10 chars, no look-alike letters. */
+private fun newPassword(): String {
+    val chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    val r = java.security.SecureRandom()
+    return (1..10).map { chars[r.nextInt(chars.length)] }.joinToString("")
+}
+
+class PortalError(message: String) : RuntimeException(message)
+
+object Portal {
+    const val EXPIRING_DAYS = 14L
+    private const val ONLINE_MINUTES = 3L
+
+    // ------------------------------------------------------------------ bootstrap
+
+    fun bootstrap(cfg: Config) = transaction {
+        if (Admins.selectAll().empty()) {
+            Admins.insert {
+                it[id] = newId(); it[username] = cfg.ownerUser.lowercase()
+                it[passwordHash] = BCrypt.hashpw(cfg.ownerPassword, BCrypt.gensalt()); it[role] = "owner"; it[createdAt] = now()
+            }
+        }
+        if (Plans.selectAll().empty()) {
+            Plans.insert { it[id] = newId(); it[name] = "Standard"; it[yearlyPrice] = 120.0; it[maxDevices] = 1 }
+        }
+        Settings.upsert { it[key] = "collector_key"; it[value] = cfg.collectorKey }
+    }
+
+    fun audit(actor: String, action: String, businessId: String?, detail: String) = transaction {
+        AuditLog.insert {
+            it[id] = newId(); it[AuditLog.actor] = actor; it[AuditLog.action] = action
+            it[AuditLog.businessId] = businessId; it[AuditLog.detail] = detail; it[at] = now()
+        }
+    }
+
+    // ------------------------------------------------------------------ admin login
+
+    fun adminLogin(username: String, password: String): Pair<String, String>? = transaction {
+        val row = Admins.selectAll().where { Admins.username eq username.trim().lowercase() }.firstOrNull() ?: return@transaction null
+        if (!BCrypt.checkpw(password, row[Admins.passwordHash])) null else row[Admins.username] to row[Admins.role]
+    }
+
+    // ------------------------------------------------------------------ plans
+
+    fun plans(): List<PlanDto> = transaction {
+        Plans.selectAll().orderBy(Plans.yearlyPrice).map { PlanDto(it[Plans.id], it[Plans.name], it[Plans.yearlyPrice], it[Plans.maxDevices]) }
+    }
+
+    fun savePlan(p: PlanDto, actor: String): PlanDto = transaction {
+        require(p.name.isNotBlank() && p.yearlyPrice > 0) { "Name and a yearly price above 0 are required" }
+        val pid = p.id.ifBlank { newId() }
+        Plans.upsert { it[id] = pid; it[name] = p.name.trim(); it[yearlyPrice] = p.yearlyPrice; it[maxDevices] = p.maxDevices.coerceAtLeast(1) }
+        audit(actor, "plan.save", null, "${p.name} ${p.yearlyPrice}/year, ${p.maxDevices} phone(s)")
+        p.copy(id = pid)
+    }
+
+    // ------------------------------------------------------------------ businesses
+
+    private fun state(status: String, expiresAt: String): String {
+        if (status == "suspended") return "suspended"
+        if (status == "pending") return "pending"
+        val exp = runCatching { Instant.parse(expiresAt) }.getOrNull() ?: return "expired"
+        val now = Instant.now()
+        return when {
+            exp.isBefore(now) -> "expired"
+            Duration.between(now, exp).toDays() <= EXPIRING_DAYS -> "expiring"
+            else -> "active"
+        }
+    }
+
+    private fun daysLeft(expiresAt: String): Long =
+        runCatching { ChronoUnit.DAYS.between(Instant.now(), Instant.parse(expiresAt)) }.getOrDefault(0)
+
+    private fun ResultRow.toBusiness(): BusinessRow {
+        val bid = this[Businesses.id]
+        val plan = Plans.selectAll().where { Plans.id eq this@toBusiness[Businesses.planId] }.firstOrNull()
+        val user = AppUsers.selectAll().where { AppUsers.businessId eq bid }.firstOrNull()
+        val devices = Devices.selectAll().where { (Devices.businessId eq bid) and (Devices.revoked eq false) }.toList()
+        val lastSync = devices.mapNotNull { it[Devices.lastSync] }.maxOrNull()
+        val online = lastSync?.let { Duration.between(Instant.parse(it), Instant.now()).toMinutes() < ONLINE_MINUTES } ?: false
+        return BusinessRow(
+            id = bid, name = this[Businesses.name], ownerName = this[Businesses.ownerName], phone = this[Businesses.phone],
+            payerPhones = this[Businesses.payerPhones], planId = this[Businesses.planId], email = this[Businesses.email],
+            planName = plan?.get(Plans.name) ?: "—", yearlyPrice = plan?.get(Plans.yearlyPrice) ?: 0.0,
+            status = this[Businesses.status], state = state(this[Businesses.status], this[Businesses.expiresAt]),
+            expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
+            username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
+            notes = this[Businesses.notes], createdAt = this[Businesses.createdAt]
+        )
+    }
+
+    fun businesses(): List<BusinessRow> = transaction {
+        Businesses.selectAll().orderBy(Businesses.name).map { it.toBusiness() }
+    }
+
+    fun business(id: String): BusinessRow = transaction {
+        Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.toBusiness() ?: throw PortalError("Business not found")
+    }
+
+    private fun normalizePhones(s: String) =
+        s.split(',', ' ', ';').map { it.filter(Char::isDigit).takeLast(9) }.filter { it.length >= 6 }.distinct().joinToString(",")
+
+    fun createBusiness(r: BusinessRequest, actor: String): CreatedBusiness = transaction {
+        require(r.name.isNotBlank()) { "Business name is required" }
+        Plans.selectAll().where { Plans.id eq r.planId }.firstOrNull() ?: throw PortalError("Choose a plan")
+        val username = r.username.trim().lowercase().ifBlank { r.name.lowercase().filter(Char::isLetterOrDigit).take(16) }
+        if (username.isBlank()) throw PortalError("Username is required")
+        if (!AppUsers.selectAll().where { AppUsers.username eq username }.empty()) throw PortalError("Username \"$username\" is taken")
+        val bid = newId()
+        val password = newPassword()
+        Businesses.insert {
+            it[id] = bid; it[name] = r.name.trim(); it[ownerName] = r.ownerName.trim().ifBlank { r.name.trim() }; it[phone] = r.phone.trim()
+            it[payerPhones] = normalizePhones(listOf(r.payerPhones, r.phone).joinToString(","))
+            it[planId] = r.planId; it[status] = "active"; it[email] = r.email.trim().lowercase()
+            // New business starts with its trial days (0 = must pay before sending).
+            it[expiresAt] = Instant.now().plus(r.trialDays.toLong().coerceAtLeast(0), ChronoUnit.DAYS).toString()
+            it[notes] = r.notes; it[createdAt] = now()
+        }
+        AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[AppUsers.username] = username; it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()) }
+        audit(actor, "business.create", bid, "${r.name} (user $username, trial ${r.trialDays} days)")
+        CreatedBusiness(business(bid), Credentials(username, password))
+    }
+
+    fun updateBusiness(id: String, r: BusinessRequest, actor: String): BusinessRow = transaction {
+        val old = business(id)
+        Businesses.update({ Businesses.id eq id }) {
+            it[name] = r.name.trim(); it[ownerName] = r.ownerName.trim().ifBlank { r.name.trim() }; it[phone] = r.phone.trim()
+            // Payments are matched on the contact phone plus payer numbers remembered when assigning payments.
+            it[payerPhones] = normalizePhones(listOf(old.payerPhones, r.payerPhones, r.phone).joinToString(","))
+            it[planId] = r.planId; it[notes] = r.notes; it[email] = r.email.trim().lowercase()
+        }
+        audit(actor, "business.update", id, r.name)
+        business(id)
+    }
+
+    fun setStatus(id: String, status: String, actor: String): BusinessRow = transaction {
+        require(status == "active" || status == "suspended") { "Bad status" }
+        val before = business(id)
+        val approving = before.status == "pending" && status == "active"
+        Businesses.update({ Businesses.id eq id }) {
+            it[Businesses.status] = status
+            if (approving) it[expiresAt] = Instant.now().plus(SIGNUP_TRIAL_DAYS.toLong(), ChronoUnit.DAYS).toString()
+        }
+        audit(actor, if (approving) "business.approved" else "business.$status", id, if (approving) "trial $SIGNUP_TRIAL_DAYS days" else "")
+        business(id)
+    }
+
+    fun resetPassword(id: String, actor: String): Credentials = transaction {
+        val user = AppUsers.selectAll().where { AppUsers.businessId eq id }.firstOrNull() ?: throw PortalError("No app user")
+        val password = newPassword()
+        AppUsers.update({ AppUsers.businessId eq id }) { it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()) }
+        // Old sessions stop working: the phone must sign in again with the new password.
+        Devices.update({ Devices.businessId eq id }) { it[revoked] = true }
+        audit(actor, "business.reset_password", id, "phones signed out")
+        Credentials(user[AppUsers.username], password)
+    }
+
+    fun devices(id: String): List<DeviceRow> = transaction {
+        Devices.selectAll().where { Devices.businessId eq id }.orderBy(Devices.createdAt, SortOrder.DESC).map {
+            DeviceRow(it[Devices.id], it[Devices.name], it[Devices.appVersion], it[Devices.lastSync], it[Devices.revoked], it[Devices.createdAt])
+        }
+    }
+
+    fun revokeDevice(businessId: String, deviceId: String, actor: String) = transaction {
+        Devices.update({ (Devices.id eq deviceId) and (Devices.businessId eq businessId) }) { it[revoked] = true }
+        audit(actor, "device.revoke", businessId, deviceId)
+    }
+
+    fun deleteBusiness(id: String, actor: String) = transaction {
+        val b = business(id)
+        Transactions.deleteWhere { businessId eq id }
+        Customers.deleteWhere { businessId eq id }
+        CustomerPackages.deleteWhere { businessId eq id }
+        Packages.deleteWhere { businessId eq id }
+        Sims.deleteWhere { businessId eq id }
+        Payments.deleteWhere { businessId eq id }
+        Devices.deleteWhere { businessId eq id }
+        AppUsers.deleteWhere { businessId eq id }
+        Businesses.deleteWhere { Businesses.id eq id }
+        audit(actor, "business.delete", id, b.name)
+    }
+
+    // ------------------------------------------------------------------ phone login / sync
+
+    fun account(businessId: String): AccountDto = transaction {
+        val b = business(businessId)
+        val allowed = b.state == "active" || b.state == "expiring"
+        AccountDto(
+            businessId = b.id, businessName = b.name, status = b.status, expiresAt = b.expiresAt, plan = b.planName,
+            allowed = allowed,
+            ownerName = b.ownerName, phone = b.phone, username = b.username, payerPhones = b.payerPhones,
+            yearlyPrice = b.yearlyPrice,
+            maxDevices = Plans.selectAll().where { Plans.id eq b.planId }.firstOrNull()?.get(Plans.maxDevices) ?: 1,
+            message = when (b.state) {
+                "suspended" -> "Account suspended — contact Hage admin"
+                "pending" -> "Waiting for Hage admin approval"
+                "expired" -> "Subscription expired — pay ${b.yearlyPrice} to renew"
+                "expiring" -> "Subscription ends in ${b.daysLeft} days"
+                else -> "Active until ${localDate(b.expiresAt)}"
+            }
+        )
+    }
+
+    fun appLogin(username: String, password: String, deviceName: String): AppLoginResponse = transaction {
+        val raw = username.trim().lowercase()
+        val login = if (raw.isNotEmpty() && raw.all { it.isDigit() || it == '+' || it == ' ' }) raw.filter(Char::isDigit).takeLast(9) else raw
+        val user = AppUsers.selectAll().where { AppUsers.username eq login }.firstOrNull()
+            ?: (Businesses.selectAll().where { Businesses.email eq login }.firstOrNull()
+                ?: login.takeIf { it.length >= 7 && it.all(Char::isDigit) }?.let { digits ->
+                    // Phone sign-in for any business: match its contact phone (last 9 digits).
+                    Businesses.selectAll().firstOrNull { it[Businesses.phone].filter(Char::isDigit).takeLast(9) == digits }
+                })?.let { b ->
+                AppUsers.selectAll().where { AppUsers.businessId eq b[Businesses.id] }.firstOrNull()
+            }
+            ?: throw PortalError("Wrong username/email or password")
+        if (!BCrypt.checkpw(password, user[AppUsers.passwordHash])) throw PortalError("Wrong username or password")
+        val bid = user[AppUsers.businessId]
+        val b = business(bid)
+        val plan = Plans.selectAll().where { Plans.id eq b.planId }.firstOrNull()
+        val max = plan?.get(Plans.maxDevices) ?: 1
+        val active = Devices.selectAll().where { (Devices.businessId eq bid) and (Devices.revoked eq false) }.toList()
+        // Over the phone limit: the oldest phone is signed out so the newest can work.
+        if (active.size >= max) {
+            active.sortedBy { it[Devices.createdAt] }.take(active.size - max + 1).forEach { d ->
+                Devices.update({ Devices.id eq d[Devices.id] }) { it[revoked] = true }
+            }
+        }
+        val token = Config.secret(32)
+        val did = newId()
+        Devices.insert {
+            it[id] = did; it[businessId] = bid; it[tokenHash] = sha256(token); it[name] = deviceName.ifBlank { "Phone" }
+            it[appVersion] = ""; it[lastSync] = null; it[revoked] = false; it[createdAt] = now()
+        }
+        audit(user[AppUsers.username], "app.login", bid, deviceName)
+        AppLoginResponse("$did.$token", account(bid))
+    }
+
+    /** Free trial for businesses that sign up themselves in the app. */
+    const val SIGNUP_TRIAL_DAYS = 7
+
+    /** Self sign-up from the app: creates the business (default plan, free trial) and signs the phone in. */
+    fun signup(r: SignupRequest): AppLoginResponse {
+        val email = r.email.trim().lowercase()
+        val phone = r.phone.filter(Char::isDigit).takeLast(9)
+        val name = r.ownerName.trim().ifBlank { r.businessName.trim() }
+        if (name.isBlank()) throw PortalError("Enter your full name")
+        if (phone.length < 7) throw PortalError("Enter a valid phone number")
+        if (email.isNotEmpty() && !Regex("""^[^@\s]+@[^@\s]+\.[^@\s]+$""").matches(email)) throw PortalError("Enter a valid email")
+        if (email.length > 64) throw PortalError("Email is too long")
+        if (r.password.length < 6) throw PortalError("Password must be at least 6 characters")
+        transaction {
+            // The phone number is the sign-in name; the email (optional) also works for sign-in.
+            if (!AppUsers.selectAll().where { AppUsers.username eq phone }.empty()) throw PortalError("This phone number already has an account — sign in instead")
+            if (email.isNotEmpty() && (!Businesses.selectAll().where { Businesses.email eq email }.empty() ||
+                    !AppUsers.selectAll().where { AppUsers.username eq email }.empty())) throw PortalError("This email already has an account — sign in instead")
+            val plan = Plans.selectAll().orderBy(Plans.yearlyPrice).firstOrNull() ?: throw PortalError("No plan available")
+            val bid = newId()
+            Businesses.insert {
+                it[id] = bid; it[Businesses.name] = r.businessName.trim().ifBlank { name }; it[ownerName] = name; it[Businesses.phone] = phone
+                it[Businesses.email] = email; it[payerPhones] = normalizePhones(phone)
+                it[planId] = plan[Plans.id]; it[status] = "pending"
+                // Trial days are given when the admin approves the account.
+                it[expiresAt] = Instant.now().toString()
+                it[notes] = "Signed up in the app"; it[createdAt] = now()
+            }
+            AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[username] = phone; it[passwordHash] = BCrypt.hashpw(r.password, BCrypt.gensalt()) }
+            audit(phone, "app.signup", bid, "$name — waiting for approval")
+        }
+        return appLogin(phone, r.password, r.deviceName)
+    }
+
+    /** "deviceId.token" → businessId, or null if unknown / revoked. */
+    fun deviceBusiness(bearer: String): Pair<String, String>? = transaction {
+        val did = bearer.substringBefore('.', "")
+        val token = bearer.substringAfter('.', "")
+        if (did.isBlank() || token.isBlank()) return@transaction null
+        val d = Devices.selectAll().where { Devices.id eq did }.firstOrNull() ?: return@transaction null
+        if (d[Devices.revoked] || d[Devices.tokenHash] != sha256(token)) null else d[Devices.businessId] to did
+    }
+
+    fun sync(businessId: String, deviceId: String, req: SyncRequest): SyncResponse = transaction {
+        req.transactions.forEach { t ->
+            Transactions.upsert {
+                it[id] = t.id; it[Transactions.businessId] = businessId; it[sender] = t.sender; it[recharge] = t.recharge
+                it[service] = t.service; it[price] = t.price; it[data] = t.data; it[status] = t.status; it[provider] = t.provider
+                it[simNo] = t.simNo; it[failureReason] = t.failureReason; it[createdAt] = t.createdAt; it[processTime] = t.processTime
+            }
+        }
+        req.customers.forEach { c ->
+            Customers.upsert {
+                it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
+                it[recharge] = c.recharge; it[status] = c.status; it[notes] = c.notes; it[createdAt] = c.createdAt
+            }
+        }
+        req.customerPackages.forEach { p ->
+            CustomerPackages.upsert {
+                it[id] = p.id; it[CustomerPackages.businessId] = businessId; it[sender] = p.sender; it[service] = p.service
+                it[provider] = p.provider; it[price] = p.price; it[dataCost] = p.dataCost; it[enabled] = p.enabled; it[autoSend] = p.autoSend
+            }
+        }
+        req.packages.forEach { p ->
+            Packages.upsert {
+                it[id] = p.id; it[Packages.businessId] = businessId; it[service] = p.service; it[provider] = p.provider
+                it[amount] = p.amount; it[dataCost] = p.dataCost; it[ussd] = p.ussd; it[enabled] = p.enabled; it[autoSend] = p.autoSend
+            }
+        }
+        val ts = now()
+        req.sims.forEach { s ->
+            Sims.upsert {
+                it[id] = s.id; it[Sims.businessId] = businessId; it[simNo] = s.simNo; it[service] = s.service
+                it[balance] = s.balance; it[enabled] = s.enabled; it[updatedAt] = ts
+            }
+        }
+        Devices.update({ Devices.id eq deviceId }) { it[lastSync] = ts; it[appVersion] = req.appVersion }
+        SyncResponse(true, account(businessId))
+    }
+
+    // ------------------------------------------------------------------ payments
+
+    private fun ResultRow.toPayment(): PaymentRow {
+        val bid = this[Payments.businessId]
+        val bname = bid?.let { id -> Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.get(Businesses.name) }
+        return PaymentRow(
+            this[Payments.id], bid, bname, this[Payments.amount], this[Payments.currency], this[Payments.method],
+            this[Payments.paySource], this[Payments.payerPhone], this[Payments.reference], this[Payments.daysAdded],
+            this[Payments.note], this[Payments.recordedBy], this[Payments.paidAt]
+        )
+    }
+
+    fun payments(businessId: String? = null, unassignedOnly: Boolean = false): List<PaymentRow> = transaction {
+        val q = when {
+            unassignedOnly -> Payments.selectAll().where { Payments.businessId.isNull() }
+            businessId != null -> Payments.selectAll().where { Payments.businessId eq businessId }
+            else -> Payments.selectAll()
+        }
+        q.orderBy(Payments.paidAt, SortOrder.DESC).limit(500).map { it.toPayment() }
+    }
+
+    /** Days bought: amount / yearly price × 365 (USD). SLSH is converted at [SLSH_PER_USD]. */
+    private fun daysFor(businessId: String, amount: Double, currency: String): Int {
+        val b = business(businessId)
+        if (b.yearlyPrice <= 0) return 0
+        val usd = if (currency == "SLSH") amount / SLSH_PER_USD else amount
+        return Math.round(usd / b.yearlyPrice * 365).toInt()
+    }
+
+    /** Extends expiry from today or from the current expiry, whichever is later. */
+    private fun extend(businessId: String, days: Int) {
+        if (days <= 0) return
+        val b = business(businessId)
+        val base = maxOf(Instant.now(), runCatching { Instant.parse(b.expiresAt) }.getOrDefault(Instant.now()))
+        Businesses.update({ Businesses.id eq businessId }) { it[expiresAt] = base.plus(days.toLong(), ChronoUnit.DAYS).toString() }
+    }
+
+    fun addPayment(r: PaymentRequest, actor: String): PaymentRow = transaction {
+        require(r.amount > 0) { "Amount must be above 0" }
+        business(r.businessId)
+        val days = r.daysAdded ?: daysFor(r.businessId, r.amount, r.currency)
+        val pid = newId()
+        Payments.insert {
+            it[id] = pid; it[businessId] = r.businessId; it[amount] = r.amount; it[currency] = r.currency
+            it[method] = r.method; it[paySource] = "manual"; it[payerPhone] = ""; it[reference] = r.reference
+            it[daysAdded] = days; it[note] = r.note; it[recordedBy] = actor; it[paidAt] = now()
+        }
+        extend(r.businessId, days)
+        audit(actor, "payment.manual", r.businessId, "${r.amount} ${r.currency} ${r.method} → +$days days")
+        Payments.selectAll().where { Payments.id eq pid }.first().toPayment()
+    }
+
+    fun assignPayment(paymentId: String, businessId: String, actor: String): PaymentRow = transaction {
+        val p = Payments.selectAll().where { Payments.id eq paymentId }.firstOrNull() ?: throw PortalError("Payment not found")
+        if (p[Payments.businessId] != null) throw PortalError("Payment already assigned")
+        val days = daysFor(businessId, p[Payments.amount], p[Payments.currency])
+        Payments.update({ Payments.id eq paymentId }) { it[Payments.businessId] = businessId; it[daysAdded] = days }
+        extend(businessId, days)
+        // Remember this payer number for next time.
+        val payer = p[Payments.payerPhone]
+        if (payer.isNotBlank()) {
+            val b = business(businessId)
+            Businesses.update({ Businesses.id eq businessId }) { it[payerPhones] = normalizePhones(b.payerPhones + "," + payer) }
+        }
+        audit(actor, "payment.assign", businessId, "${p[Payments.amount]} ${p[Payments.currency]} → +$days days")
+        Payments.selectAll().where { Payments.id eq paymentId }.first().toPayment()
+    }
+
+    fun deletePayment(paymentId: String, actor: String) = transaction {
+        val p = Payments.selectAll().where { Payments.id eq paymentId }.firstOrNull() ?: throw PortalError("Payment not found")
+        val bid = p[Payments.businessId]
+        val exists = bid != null && !Businesses.selectAll().where { Businesses.id eq bid }.empty()
+        if (exists && p[Payments.daysAdded] > 0) {
+            // Undo the extension this payment gave.
+            val b = business(bid!!)
+            val exp = Instant.parse(b.expiresAt).minus(p[Payments.daysAdded].toLong(), ChronoUnit.DAYS)
+            Businesses.update({ Businesses.id eq bid }) { it[expiresAt] = exp.toString() }
+        }
+        Payments.deleteWhere { id eq paymentId }
+        audit(actor, "payment.delete", bid, "${p[Payments.amount]} ${p[Payments.currency]} ${p[Payments.reference]}")
+    }
+
+    // ZAAD / EVC "received money" SMS, e.g.
+    // "[-ZAAD SERVICES-] Tix: 16318184191, Waxaad $100 ka heshay NAME (634411977) Tar: ..."
+    private val RECEIVED = Regex("""(?i)Waxaad\s+(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ka\s+heshay[^(]*\((\d{6,})\)""")
+    private val REF = Regex("""(?i)(?:Tix|Tixraac|Ref|Transaction)\s*:?\s*(\w{6,})""")
+    const val SLSH_PER_USD = 8500.0
+
+    fun collectorSms(r: CollectorSmsRequest): CollectorSmsResponse = transaction {
+        val m = RECEIVED.find(r.body) ?: return@transaction CollectorSmsResponse(false, false, "Not a received-money SMS")
+        val currency = if (m.groupValues[1].uppercase().startsWith("SL")) "SLSH" else "USD"
+        val amount = m.groupValues[2].replace(",", "").toDoubleOrNull() ?: 0.0
+        val payer = m.groupValues[3].takeLast(9)
+        val ref = REF.find(r.body)?.groupValues?.get(1).orEmpty()
+        if (ref.isNotBlank() && !Payments.selectAll().where { Payments.reference eq ref }.empty()) {
+            return@transaction CollectorSmsResponse(false, false, "Already recorded ($ref)")
+        }
+        val method = when {
+            r.body.contains("ZAAD", true) || r.from.endsWith("222") || r.from.endsWith("898") -> "ZAAD"
+            r.body.contains("EVC", true) -> "EVC"
+            else -> "Mobile"
+        }
+        val match = Businesses.selectAll().firstOrNull { row -> row[Businesses.payerPhones].split(',').any { it == payer } }
+        val bid = match?.get(Businesses.id)
+        val days = bid?.let { daysFor(it, amount, currency) } ?: 0
+        Payments.insert {
+            it[id] = newId(); it[businessId] = bid; it[Payments.amount] = amount; it[Payments.currency] = currency
+            it[Payments.method] = method; it[paySource] = "sms"; it[payerPhone] = payer; it[reference] = ref
+            it[daysAdded] = days; it[note] = r.body.take(300); it[recordedBy] = "collector"; it[paidAt] = now()
+        }
+        if (bid != null) extend(bid, days)
+        audit("collector", "payment.sms", bid, "$amount $currency from $payer ${if (bid == null) "(unassigned)" else "→ +$days days"}")
+        CollectorSmsResponse(true, bid != null, if (bid != null) "Payment added to ${match[Businesses.name]}" else "Saved as unassigned payment")
+    }
+
+    // ------------------------------------------------------------------ summaries
+
+    fun overview(): Overview = transaction {
+        val list = businesses()
+        val month = LocalDate.now().withDayOfMonth(1)
+        val year = LocalDate.now().withDayOfYear(1)
+        val pays = payments()
+        fun usd(p: PaymentRow) = if (p.currency == "SLSH") p.amount / SLSH_PER_USD else p.amount
+        val today = LocalDate.now()
+        val txToday = Transactions.selectAll().map { it[Transactions.status] to it[Transactions.createdAt] }
+            .filter { localDate(it.second) == today }
+        val done = txToday.count { it.first == "Successful" || it.first == "Unsuccessful" }
+        Overview(
+            businesses = list.size,
+            active = list.count { it.state == "active" },
+            expiring = list.count { it.state == "expiring" },
+            expired = list.count { it.state == "expired" },
+            suspended = list.count { it.state == "suspended" },
+            pending = list.count { it.state == "pending" },
+            phonesOnline = list.count { it.online },
+            incomeMonth = pays.filter { it.businessId != null && (localDate(it.paidAt) ?: today) >= month }.sumOf { usd(it) },
+            incomeYear = pays.filter { it.businessId != null && (localDate(it.paidAt) ?: today) >= year }.sumOf { usd(it) },
+            unassignedPayments = pays.count { it.businessId == null },
+            transfersToday = txToday.size,
+            successRateToday = if (done == 0) 0 else txToday.count { it.first == "Successful" } * 100 / done,
+            expiringSoon = list.filter { it.state == "pending" || it.state == "expiring" || it.state == "expired" }.sortedBy { it.daysLeft }.take(8),
+            recentPayments = pays.take(8),
+            collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty()
+        )
+    }
+
+    private fun ResultRow.toTx() = TxDto(
+        this[Transactions.id], this[Transactions.sender], this[Transactions.recharge], this[Transactions.service],
+        this[Transactions.price], this[Transactions.data], this[Transactions.status], this[Transactions.provider],
+        this[Transactions.simNo], this[Transactions.failureReason], this[Transactions.createdAt], this[Transactions.processTime]
+    )
+
+    private fun txIn(businessId: String, from: LocalDate, to: LocalDate): List<TxDto> =
+        Transactions.selectAll().where { Transactions.businessId eq businessId }
+            .orderBy(Transactions.createdAt, SortOrder.DESC).map { it.toTx() }
+            .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
+
+    fun summary(businessId: String, from: LocalDate, to: LocalDate): BusinessSummary = transaction {
+        val txs = txIn(businessId, from, to)
+        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" }
+        val sims = Sims.selectAll().where { Sims.businessId eq businessId }
+            .map { SimDto(it[Sims.id], it[Sims.simNo], it[Sims.service], it[Sims.balance], it[Sims.enabled]) }
+        BusinessSummary(
+            from = from.toString(), to = to.toString(),
+            sales = paid.sumOf { it.price },
+            // Registered customers (same list as the Customers tab); senders in the period are reported separately.
+            customers = Customers.selectAll().where { Customers.businessId eq businessId }.count().toInt(),
+            activeCustomers = txs.map { it.sender }.distinct().size,
+            counts = txs.groupingBy { it.status }.eachCount(),
+            resellerBalance = sims.filter { it.enabled }.sumOf { it.balance },
+            sims = sims,
+            dailySales = paid.groupBy { localDate(it.createdAt).toString() }.toSortedMap()
+                .map { (d, l) -> DayAmount(d, l.sumOf { it.price }, l.size) },
+            topPackages = paid.filter { it.status == "Successful" }.groupBy { it.service.ifBlank { "—" } }
+                .map { (s, l) -> DayAmount(s, l.sumOf { it.price }, l.size) }.sortedByDescending { it.count }.take(6),
+            statusAmounts = txs.groupBy { it.status }.mapValues { (_, l) -> l.sumOf { it.price } },
+            customerStats = txs.groupBy { it.sender }.map { (sender, l) ->
+                CustomerStat(
+                    sender = sender,
+                    recharge = l.map { it.recharge }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+                    bundles = l.map { it.service }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+                    count = l.size,
+                    total = l.filter { it.status == "Successful" }.sumOf { it.price },
+                    successful = l.count { it.status == "Successful" },
+                    unsuccessful = l.count { it.status == "Unsuccessful" || it.status == "TimedOut" },
+                    pending = l.count { it.status in setOf("Pending", "Processing", "Scheduled", "PreOrder") },
+                    lastAt = l.maxOf { it.createdAt }
+                )
+            }.sortedByDescending { it.total }
+        )
+    }
+
+    /** Sales of every business in a period, best first. */
+    fun salesByBusiness(from: LocalDate, to: LocalDate): List<BusinessSales> {
+        val list = businesses()
+        return transaction {
+            list.map { b ->
+                val txs = txIn(b.id, from, to)
+                BusinessSales(
+                    id = b.id, name = b.name, state = b.state,
+                    sales = txs.filter { it.status == "Successful" }.sumOf { it.price },
+                    transfers = txs.size,
+                    customers = txs.map { it.sender }.distinct().size,
+                    successful = txs.count { it.status == "Successful" },
+                    unsuccessful = txs.count { it.status == "Unsuccessful" || it.status == "TimedOut" },
+                    pending = txs.count { it.status in setOf("Pending", "Processing", "Scheduled", "PreOrder") }
+                )
+            }.sortedByDescending { it.sales }
+        }
+    }
+
+    fun transactions(businessId: String, from: LocalDate, to: LocalDate, status: String?, q: String?): List<TxDto> = transaction {
+        txIn(businessId, from, to)
+            .filter { status.isNullOrBlank() || status == "All" || it.status == status }
+            .filter { t -> q.isNullOrBlank() || listOf(t.sender, t.recharge, t.service).any { it.contains(q, true) } }
+            .take(1000)
+    }
+
+    fun customers(businessId: String): List<Map<String, String?>> = transaction {
+        val pkgs = CustomerPackages.selectAll().where { CustomerPackages.businessId eq businessId }.associateBy { it[CustomerPackages.sender] }
+        Customers.selectAll().where { Customers.businessId eq businessId }.orderBy(Customers.createdAt, SortOrder.DESC).map { c ->
+            val p = pkgs[c[Customers.phone]]
+            mapOf(
+                "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge],
+                "status" to c[Customers.status],
+                "package" to p?.let { "${it[CustomerPackages.service]} · ${it[CustomerPackages.dataCost]}" },
+                "price" to p?.get(CustomerPackages.price)?.toString(), "provider" to p?.get(CustomerPackages.provider)
+            )
+        }
+    }
+
+    fun auditLog(businessId: String?): List<AuditRow> = transaction {
+        val q = if (businessId != null) AuditLog.selectAll().where { AuditLog.businessId eq businessId } else AuditLog.selectAll()
+        q.orderBy(AuditLog.at, SortOrder.DESC).limit(200).map {
+            AuditRow(it[AuditLog.actor], it[AuditLog.action], it[AuditLog.businessId], it[AuditLog.detail], it[AuditLog.at])
+        }
+    }
+
+    private fun sha256(s: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+}

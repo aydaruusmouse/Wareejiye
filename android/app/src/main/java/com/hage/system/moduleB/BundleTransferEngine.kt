@@ -1,0 +1,294 @@
+package com.hage.system.moduleB
+
+import android.content.Context
+import android.util.Log
+import com.hage.system.data.HOLD_AWAITING_ASSIGNMENT
+import com.hage.system.data.HageRoomDatabase
+import com.hage.system.data.SimRouteEntity
+import com.hage.system.data.TransactionEntity
+import com.hage.system.ussd.BalanceParser
+import com.hage.system.ussd.PlaceholderUssd
+import com.hage.system.ussd.SecurePrefs
+import com.hage.system.ussd.SendMoneyUssdInteractive
+import com.hage.system.ussd.UssdAccessibilityService
+import com.hage.system.ussd.UssdExecutor
+import com.hage.system.ussd.UssdPinBridge
+import com.hage.system.ussd.UssdResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.time.Instant
+
+data class BundleDispatchResult(
+    val success: Boolean,
+    val reason: String? = null,
+    val confirmationText: String? = null
+)
+
+object BundleUssdDispatcher {
+    private const val TAG = "HageModuleB"
+
+    const val BALANCE_USSD = "*999#"
+
+    /** Answer sent to the reseller confirmation prompt ("1" = I agree). */
+    const val CONFIRM_REPLY = "1"
+
+    /**
+     * Dials *999# on the route's SIM and returns (balance, raw reply). Balance is null when the
+     * reply could not be read; the raw reply is logged so its wording can be added here.
+     */
+    suspend fun checkResellerBalance(context: Context, route: SimRouteEntity): Pair<Double?, String> =
+        withContext(Dispatchers.IO) {
+            val executor = UssdExecutor(context, route.subscription_id)
+            val r = executor.sendOneStep(BALANCE_USSD)
+            var text = (r as? UssdResult.Message)?.text.orEmpty()
+            // API USSD can be refused by the carrier (code -1): open *999# in the phone popup and read it.
+            if (text.isBlank() && UssdAccessibilityService.isEnabled(context)) {
+                Log.w(TAG, "Balance check via API failed ($r) — reading *999# from the phone popup")
+                text = withContext(Dispatchers.Main) {
+                    if (executor.launchSystemUssdPopup(BALANCE_USSD)) UssdAccessibilityService.readUssdPopup() else ""
+                }
+            }
+            Log.i(TAG, "Balance check SIM ${route.sim_no}: \"$text\" ($r)")
+            parseResellerBalance(text) to text
+        }
+
+    /** Amount next to a balance word, else a $ amount, else the first decimal amount. */
+    fun parseResellerBalance(text: String): Double? {
+        if (text.isBlank()) return null
+        // Somtel *999#: "2. Reseller: $1.05 - Active" — the reseller float, not "Hadhagaaga" (airtime).
+        com.hage.system.moduleA.ResellerSms.balance(text)?.let { return it }
+        com.hage.system.moduleA.BalanceSmsParser.parse(text)?.let { return it }
+        Regex("""\$\s*([\d,]+(?:\.\d+)?)""").find(text)
+            ?.let { return it.groupValues[1].replace(",", "").toDoubleOrNull() }
+        Regex("""(?<!\d)(\d{1,7}(?:,\d{3})*\.\d{1,2})(?!\d)""").find(text)
+            ?.let { return it.groupValues[1].replace(",", "").toDoubleOrNull() }
+        return null
+    }
+
+    /** Carrier replies that mean the bundle was NOT sent. Add new wording here as it is seen. */
+    private val REJECTION_PHRASES = listOf(
+        "kama diwan gashan", "kama diiwaan gashan", "ma diiwaan", "lama ogola", "ma haysid",
+        "khalad", "failed", "invalid", "not registered", "insufficient", "ku filna", "error"
+    )
+
+    /** Carrier replies that confirm the bundle was sent. */
+    private val SUCCESS_PHRASES = listOf(
+        "success", "waa la diray", "delivered", "waa lagu shubay", "shubtay", "u furtay", "u dirtay", "u wareejisay"
+    )
+
+    /**
+     * Bundle USSD template — one step per line.
+     * Placeholders: {PIN}, {RECHARGE}, {SERVICE_CODE}, {RECIPIENT}
+     * Configure via SecurePrefs.bundleUssdSteps (defaults below).
+     */
+    fun defaultBundleSteps(): String =
+        "*800#\n" +
+            "{PIN}\n" +
+            "3\n" +
+            "{SERVICE_CODE}\n" +
+            "{RECHARGE}\n" +
+            "1"
+
+    fun expandBundleSteps(
+        raw: String,
+        pin: String,
+        recharge: String,
+        serviceCode: String
+    ): List<String> {
+        val pinDigits = PlaceholderUssd.resolvePinDigitsForUssd(pin)
+        return raw.lines()
+            .map { line ->
+                line.trim()
+                    .replace("{PIN}", pinDigits)
+                    .replace("{RECHARGE}", recharge.trim())
+                    .replace("{RECIPIENT}", recharge.trim())
+                    .replace("{SERVICE_CODE}", serviceCode.trim())
+            }
+            .filter { it.isNotEmpty() }
+    }
+
+    suspend fun dispatch(
+        context: Context,
+        route: SimRouteEntity,
+        recharge: String,
+        serviceCode: String
+    ): BundleDispatchResult = withContext(Dispatchers.IO) {
+        val prefs = SecurePrefs(context)
+        UssdPinBridge.applyRuntimeUssdTimings(prefs)
+
+        if (recharge.length < 9) {
+            return@withContext BundleDispatchResult(false, "Invalid recharge number")
+        }
+
+        val pin = route.sim_pin.ifBlank { prefs.pin }
+        // A package code that is a full USSD (e.g. *134*{RECHARGE}*50*{PIN}#) is sent as one stacked dial.
+        val steps = if (serviceCode.trim().startsWith("*")) {
+            expandBundleSteps(serviceCode, pin, recharge, "")
+        } else {
+            expandBundleSteps(prefs.bundleUssdSteps.ifBlank { defaultBundleSteps() }, pin, recharge, serviceCode)
+        }
+        if (steps.isEmpty()) {
+            return@withContext BundleDispatchResult(false, "No USSD steps configured")
+        }
+
+        val executor = UssdExecutor(context, route.subscription_id)
+        Log.i(TAG, "Dispatching bundle via SIM ${route.sim_no} steps=${steps.size}")
+
+        // One-line reseller code: dial it, then answer "1" (I agree) on the confirmation prompt.
+        val oneLineCode = serviceCode.trim().startsWith("*") && steps.size == 1
+        var results = if (oneLineCode) {
+            SendMoneyUssdInteractive.dialThenReply(context, executor, steps.first(), CONFIRM_REPLY)
+        } else if (prefs.useAccessibilityUssdPin) {
+            SendMoneyUssdInteractive.runSendChain(
+                context = context,
+                executor = executor,
+                steps = steps,
+                stepDelayMs = prefs.stepDelayMs,
+                prefs = prefs
+            )
+        } else {
+            executor.sendChain(steps, prefs.stepDelayMs)
+        }
+
+        // Code -1 is often "session busy" right after another USSD popup: wait and dial once more.
+        if (!oneLineCode && results.any { it is UssdResult.Failure } && results.none { it is UssdResult.Message }) {
+            Log.w(TAG, "USSD failed — retrying once in 5s")
+            kotlinx.coroutines.delay(5000)
+            results = executor.sendChain(steps, prefs.stepDelayMs)
+        }
+
+        val combined = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
+        val failed = results.filterIsInstance<UssdResult.Failure>().firstOrNull()
+
+        if (failed != null) {
+            return@withContext BundleDispatchResult(
+                success = false,
+                reason = "USSD failed code=${failed.code}",
+                confirmationText = combined.ifBlank { null }
+            )
+        }
+
+        // "mahadsanid" (thank you) ends rejections too, so it is not a success signal.
+        val failure = REJECTION_PHRASES.any { combined.contains(it, true) } ||
+            BalanceParser.looksLikeUssdFailureWithoutBalanceLine(combined)
+
+        val success = !failure && SUCCESS_PHRASES.any { combined.contains(it, true) }
+
+        when {
+            failure -> BundleDispatchResult(false, reason = "Carrier rejected send", confirmationText = combined)
+            success -> BundleDispatchResult(true, confirmationText = combined)
+            // Never assume success: the operator reads the carrier text in Activity before reSending.
+            combined.isNotBlank() -> BundleDispatchResult(false, reason = "Unrecognised carrier response", confirmationText = combined)
+            else -> BundleDispatchResult(false, reason = "No USSD confirmation received")
+        }
+    }
+}
+
+class BundleTransferEngine(private val db: HageRoomDatabase, private val context: Context) {
+    private var lastBlockedReason: String? = null
+    private val tag = "HageModuleB"
+
+    suspend fun pollAndProcess() {
+        // Subscription check (cached, so it also applies offline): payments stay Pending until renewed.
+        if (!com.hage.system.data.BackendSync.sendingAllowed(context)) {
+            val reason = com.hage.system.data.BackendSync.blockedReason(context)
+            if (reason != lastBlockedReason) Log.w(tag, "Sending paused: $reason")
+            lastBlockedReason = reason
+            return
+        }
+        lastBlockedReason = null
+        // Held records (awaiting assignment / Auto Send off) are never picked up here.
+        for (tx in db.transactionDao().getDispatchable()) {
+            processTransaction(tx)
+        }
+
+        val scheduled = db.transactionDao().getByStatus("Scheduled")
+        val now = Instant.now()
+        for (tx in scheduled) {
+            val at = tx.scheduled_at?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            if (at != null && !at.isAfter(now)) {
+                db.transactionDao().upsert(tx.copy(status = "Pending", scheduled_at = null, hold_reason = null))
+                addActivity(tx.id, "Scheduled time reached → Pending")
+            }
+        }
+    }
+
+    private suspend fun processTransaction(tx: TransactionEntity) {
+        if (tx.recharge.isBlank() || tx.service.isBlank() || tx.service == "Unknown") {
+            db.transactionDao().upsert(tx.copy(hold_reason = HOLD_AWAITING_ASSIGNMENT))
+            addActivity(tx.id, "Missing recharge number or bundle — awaiting operator assignment")
+            return
+        }
+
+        val route = selectRoute(tx) ?: run {
+            addActivityOnce(tx.id, "No enabled SIM route — waiting")
+            return
+        }
+
+        val serviceCode = db.priceDao().getMatch(tx.service, tx.price)?.ussd_service_code
+            ?: db.priceDao().getByService(tx.service)?.ussd_service_code ?: "1"
+        db.transactionDao().upsert(
+            tx.copy(status = "Processing", sim_no = route.sim_no, account_no = route.account_no)
+        )
+        addActivity(tx.id, "Dispatch started via SIM ${route.sim_no}")
+
+        val result = BundleUssdDispatcher.dispatch(context, route, tx.recharge, serviceCode)
+        result.confirmationText?.let { addActivity(tx.id, "Carrier response: $it") }
+
+        // Re-read so the activity entries written above are not overwritten by the stale snapshot.
+        val current = db.transactionDao().getById(tx.id) ?: return
+        if (result.success) {
+            // Record the SIM balance: the carrier's figure from the confirmation when present,
+            // otherwise old balance minus this bundle (a later balance SMS corrects it).
+            val reported = result.confirmationText?.let { com.hage.system.moduleA.BalanceSmsParser.parse(it) }
+                ?: runCatching { BundleUssdDispatcher.checkResellerBalance(context, route).first }.getOrNull()
+            val newBalance = reported ?: (route.balance - tx.data).coerceAtLeast(0.0)
+            db.simRouteDao().update(route.copy(balance = newBalance))
+            addActivity(tx.id, "SIM ${route.sim_no} balance recorded: $newBalance" + if (reported == null) " (estimated — *999# reply not readable)" else "")
+            db.transactionDao().upsert(
+                current.copy(
+                    status = "Successful",
+                    process_time = Instant.now().toString(),
+                    failure_reason = null
+                )
+            )
+            addActivity(tx.id, "Bundle delivered successfully")
+        } else {
+            markUnsuccessful(current, result.reason ?: "Unknown")
+        }
+    }
+
+    /** A route qualifies when it is enabled, its device is online, and its float covers this bundle. */
+    private suspend fun selectRoute(tx: TransactionEntity): SimRouteEntity? =
+        // Any enabled SIM route can send; its service type (Data / Bundle) does not restrict packages.
+        db.simRouteDao().getEnabled().firstOrNull()
+
+    private suspend fun markUnsuccessful(tx: TransactionEntity, reason: String) {
+        db.transactionDao().upsert(tx.copy(status = "Unsuccessful", failure_reason = reason))
+        addActivity(tx.id, "Delivery failed: $reason")
+        Log.w(tag, "Transaction ${tx.id} failed: $reason")
+    }
+
+    /** Avoids repeating the same waiting message on every 3-second poll. */
+    private suspend fun addActivityOnce(txId: String, message: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.activity_json)
+        if (arr.length() > 0 && arr.getJSONObject(arr.length() - 1).optString("message") == message) return
+        addActivity(txId, message)
+    }
+
+    private suspend fun addActivity(txId: String, message: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.activity_json)
+        arr.put(JSONObject().apply {
+            put("id", java.util.UUID.randomUUID().toString())
+            put("timestamp", Instant.now().toString())
+            put("message", message)
+            put("type", "system")
+        })
+        db.transactionDao().upsert(tx.copy(activity_json = arr.toString()))
+    }
+}

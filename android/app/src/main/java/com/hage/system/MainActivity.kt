@@ -1,0 +1,323 @@
+package com.hage.system
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.ActionBarDrawerToggle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.commit
+import com.hage.system.databinding.ActivityMainBinding
+import com.hage.system.ui.customers.CustomersHubFragment
+import com.hage.system.ui.dashboard.DashboardFragment
+import com.hage.system.ui.devices.DevicesHubFragment
+import com.hage.system.ui.invoices.InvoicesFragment
+import com.hage.system.ui.lookup.CustomerLookupFragment
+import com.hage.system.ui.messaging.MessagingHubFragment
+import com.hage.system.ui.packages.ManagePackagesFragment
+import com.hage.system.ui.reports.ReportsFragment
+import com.hage.system.ui.more.SettingsFragment
+import com.hage.system.ui.more.SupportFragment
+import com.hage.system.ui.preorders.PreOrdersFragment
+import com.hage.system.ui.profile.ProfileFragment
+import com.hage.system.ui.transactions.TransactionsFragment
+import com.hage.system.ussd.AccessibilityPermissionHelper
+import com.hage.system.ussd.OperatorPrefs
+import com.hage.system.ussd.UssdAccessibilityService
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var drawerToggle: ActionBarDrawerToggle
+
+    private val permissions = arrayOf(
+        Manifest.permission.READ_PHONE_STATE,
+        Manifest.permission.CALL_PHONE,
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.READ_SMS,
+        Manifest.permission.POST_NOTIFICATIONS,
+    )
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        if (results.values.any { !it }) {
+            Toast.makeText(this, R.string.toast_permissions, Toast.LENGTH_LONG).show()
+        } else {
+            startServices()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        applyLanguage(OperatorPrefs(this).language)
+        super.onCreate(savedInstanceState)
+        // First launch only: connect this phone to its business in the cloud. After that it works offline.
+        if (!com.hage.system.data.BackendSync.isSignedIn(this) && !com.hage.system.data.BackendSync.collectorEnabled(this)) {
+            val first = if (OnboardingActivity.seen(this)) LoginActivity::class.java else OnboardingActivity::class.java
+            startActivity(android.content.Intent(this, first))
+            finish()
+            return
+        }
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        setSupportActionBar(binding.toolbar)
+
+        drawerToggle = ActionBarDrawerToggle(
+            this, binding.drawerLayout, binding.toolbar,
+            R.string.nav_open, R.string.nav_close
+        )
+        binding.drawerLayout.addDrawerListener(drawerToggle)
+        drawerToggle.syncState()
+        drawerToggle.drawerArrowDrawable.color = android.graphics.Color.WHITE
+        supportActionBar?.setDisplayShowTitleEnabled(false)
+
+        binding.navView.setNavigationItemSelectedListener { item ->
+            if (item.itemId == R.id.nav_logout) {
+                confirmLogout()
+                return@setNavigationItemSelectedListener true
+            }
+            val (fragment, title, crumb) = when (item.itemId) {
+                R.id.nav_dashboard -> Triple(DashboardFragment(), "Dashboard", "Home / Dashboard")
+                R.id.nav_transactions -> Triple(TransactionsFragment(), "All Transactions", "Home / All")
+                R.id.nav_preorders -> Triple(PreOrdersFragment(), "Pre-Orders", "Home / Pre-Orders")
+                R.id.nav_lookup -> Triple(CustomerLookupFragment.newInstance(), "Customer Lookup", "Home / Customer Lookup")
+                R.id.nav_customers -> Triple(CustomersHubFragment(), "Customers", "Home / Customers")
+                R.id.nav_packages -> Triple(ManagePackagesFragment(), "Packages", "Packages")
+                R.id.nav_devices -> Triple(DevicesHubFragment(), "Devices & SIMs", "Devices & SIMs")
+                R.id.nav_invoices -> Triple(InvoicesFragment(), "Invoices", "Home / Invoices")
+                R.id.nav_messaging -> Triple(MessagingHubFragment(), "Messaging", "Home / Messaging")
+                R.id.nav_reports -> Triple(ReportsFragment(), "Reports", "Home / Reports")
+                R.id.nav_profile -> Triple(ProfileFragment(), "Profile", "Home / Profile")
+                R.id.nav_settings -> Triple(SettingsFragment(), "Settings", "Home / Settings")
+                R.id.nav_support -> Triple(SupportFragment(), "Support", "Home / Support")
+                else -> Triple(DashboardFragment(), "Dashboard", "Home / Dashboard")
+            }
+            navigateTo(fragment, title, crumb)
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+            true
+        }
+
+        if (savedInstanceState == null) {
+            navigateTo(DashboardFragment(), "Home", "Home")
+            binding.navView.setCheckedItem(R.id.nav_dashboard)
+        }
+
+        setupHeader()
+        setupBottomNav()
+        // Somali: translate menus, the shell and every page/form as it appears.
+        com.hage.system.ui.SomaliText.translateMenu(binding.bottomNav.menu, this)
+        com.hage.system.ui.SomaliText.translateMenu(binding.navView.menu, this)
+        com.hage.system.ui.SomaliText.keepTranslated(binding.root)
+        supportFragmentManager.registerFragmentLifecycleCallbacks(object :
+            androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentViewCreated(
+                fm: androidx.fragment.app.FragmentManager, f: Fragment, v: android.view.View, savedInstanceState: Bundle?
+            ) {
+                com.hage.system.ui.SomaliText.keepTranslated(v)
+            }
+        }, true)
+        // Back to an earlier page: restore its title and bottom tab.
+        supportFragmentManager.addOnBackStackChangedListener {
+            supportFragmentManager.findFragmentById(R.id.fragmentContainer)?.let { f ->
+                binding.textBreadcrumb.text = pageTitle(f)
+                syncBottomTab(f)
+            }
+        }
+        requestPermissionsIfNeeded()
+    }
+
+    /** Bottom tabs for the main pages; "More" opens the drawer with everything else. */
+    private fun setupBottomNav() {
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.tab_home -> navigateTo(DashboardFragment(), "Home", "Home")
+                R.id.tab_orders -> navigateTo(TransactionsFragment(), "Transactions", "Transactions")
+                R.id.tab_customers -> navigateTo(CustomersHubFragment(), "Customers", "Customers")
+                R.id.tab_more -> {
+                    binding.drawerLayout.openDrawer(GravityCompat.START)
+                    return@setOnItemSelectedListener false
+                }
+            }
+            true
+        }
+    }
+
+    private fun pageTitle(f: Fragment): String = when (f) {
+        is DashboardFragment -> "Home"
+        is TransactionsFragment -> "Transactions"
+        is CustomersHubFragment -> "Customers"
+        is DevicesHubFragment -> "Devices & SIMs"
+        is PreOrdersFragment -> "Pre-Orders"
+        is ManagePackagesFragment -> "Packages"
+        is InvoicesFragment -> "Invoices"
+        is ReportsFragment -> "Reports"
+        is SettingsFragment -> "Settings"
+        is ProfileFragment -> "Profile"
+        else -> binding.textBreadcrumb.text.toString()
+    }
+
+    /** Keeps the bottom tab highlighted for pages opened from elsewhere (drawer, dashboard). */
+    private fun syncBottomTab(fragment: Fragment) {
+        val id = when (fragment) {
+            is DashboardFragment -> R.id.tab_home
+            is TransactionsFragment -> R.id.tab_orders
+            is CustomersHubFragment -> R.id.tab_customers
+            else -> return
+        }
+        val item = binding.bottomNav.menu.findItem(id)
+        if (!item.isChecked) item.isChecked = true
+    }
+
+    /** Header actions: settings, language toggle, profile avatar menu. */
+    private fun setupHeader() {
+        val op = OperatorPrefs(this)
+        binding.btnHeaderAvatar.text = op.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "H"
+        // Settings is in the bottom bar now; the left menu (☰) holds everything else.
+        binding.btnHeaderSettings.visibility = android.view.View.GONE
+        binding.btnHeaderLanguage.setOnClickListener {
+            val next = if (op.language == "so") "en" else "so"
+            Toast.makeText(this, if (next == "so") "Af-Soomaali" else "English", Toast.LENGTH_SHORT).show()
+            applyLanguageAndRecreate(next)
+        }
+        binding.btnHeaderAvatar.setOnClickListener { anchor ->
+            val popup = android.widget.PopupMenu(this, anchor)
+            popup.menu.add(0, 2, 1, "My Profile")
+            popup.menu.add(0, 3, 2, "Settings")
+            popup.menu.add(0, 4, 3, "Logout")
+            com.hage.system.ui.SomaliText.translateMenu(popup.menu, this)
+            popup.setOnMenuItemClickListener {
+                when (it.itemId) {
+                    2 -> openPage(R.id.nav_profile)
+                    3 -> openPage(R.id.nav_settings)
+                    4 -> confirmLogout()
+                }
+                true
+            }
+            popup.show()
+        }
+    }
+
+    private fun openPage(id: Int) {
+        when (id) {
+            R.id.nav_profile -> navigateTo(ProfileFragment(), "Profile", "Profile")
+            R.id.nav_settings -> navigateTo(SettingsFragment(), "Settings", "Settings")
+            R.id.nav_support -> navigateTo(SupportFragment(), "Support", "Support")
+            else -> binding.navView.menu.performIdentifierAction(id, 0)
+        }
+    }
+
+    fun confirmLogout() {
+        binding.drawerLayout.closeDrawer(GravityCompat.START)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Sign out?")
+            .setMessage("You will need to sign in to the cloud again (internet needed) before using the app.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign out") { _, _ ->
+                com.hage.system.data.BackendSync.signOut(this)
+                com.hage.system.data.BackendSync.saveCollector(this, false, "", "")
+                startActivity(android.content.Intent(this, LoginActivity::class.java))
+                finish()
+            }
+            .show()
+    }
+
+    fun openDashboard() {
+        navigateTo(DashboardFragment(), "Home", "Home")
+        binding.navView.setCheckedItem(R.id.nav_dashboard)
+    }
+
+    /** Dashboard KPI cards drill into the transaction list filtered by [status]. */
+    fun openTransactions(status: String) {
+        navigateTo(TransactionsFragment.newInstance(status), "Transactions", "Transactions · $status")
+        binding.navView.setCheckedItem(R.id.nav_transactions)
+    }
+
+    fun openPreOrders() {
+        navigateTo(PreOrdersFragment(), "Pre-Orders", "Home / Pre-Orders")
+        binding.navView.setCheckedItem(R.id.nav_preorders)
+    }
+
+    fun openDevices(tab: Int = 0) {
+        navigateTo(DevicesHubFragment.newInstance(tab), "Devices & SIMs", "Devices & SIMs")
+        binding.navView.setCheckedItem(R.id.nav_devices)
+    }
+
+    fun openSupport() {
+        navigateTo(SupportFragment(), "Support", "Support")
+    }
+
+    fun openManagePackages() {
+        navigateTo(ManagePackagesFragment(), "Manage Packages", "Home / Manage Packages")
+        binding.navView.setCheckedItem(R.id.nav_packages)
+    }
+
+    fun applyLanguageAndRecreate(code: String) {
+        OperatorPrefs(this).language = code
+        applyLanguage(code)
+        recreate()
+    }
+
+    private fun navigateTo(fragment: Fragment, title: String, crumb: String) {
+        binding.toolbar.title = ""
+        syncBottomTab(fragment)
+        binding.textBreadcrumb.text = crumb.substringAfterLast("/").trim().ifEmpty { title }
+        binding.breadcrumbIcon.setImageResource(
+            when (fragment) {
+                is TransactionsFragment -> R.drawable.ic_nav_transactions
+                is PreOrdersFragment -> R.drawable.ic_form_order
+                is CustomersHubFragment -> R.drawable.ic_nav_customers
+                is DevicesHubFragment -> R.drawable.ic_nav_devices
+                is ManagePackagesFragment -> R.drawable.ic_form_package
+                is InvoicesFragment -> R.drawable.ic_form_invoice
+                is ProfileFragment, is CustomerLookupFragment -> R.drawable.ic_form_person
+                is SettingsFragment -> R.drawable.ic_settings
+                else -> R.drawable.ic_nav_dashboard
+            }
+        )
+        supportFragmentManager.commit {
+            replace(R.id.fragmentContainer, fragment)
+            // Drill-downs from the dashboard return to it with Back.
+            if (supportFragmentManager.findFragmentById(R.id.fragmentContainer) is DashboardFragment &&
+                fragment !is DashboardFragment
+            ) addToBackStack(null)
+        }
+    }
+
+    private fun applyLanguage(code: String) {
+        val locale = if (code == "so") Locale("so") else Locale.ENGLISH
+        Locale.setDefault(locale)
+        val config = Configuration(resources.configuration)
+        config.setLocale(locale)
+        resources.updateConfiguration(config, resources.displayMetrics)
+    }
+
+    private fun requestPermissionsIfNeeded() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) startServices()
+        else permissionLauncher.launch(missing.toTypedArray())
+    }
+
+    private fun startServices() {
+        HageMonitorService.start(this)
+        if (!UssdAccessibilityService.isEnabled(this)) {
+            Toast.makeText(this, R.string.toast_enable_accessibility, Toast.LENGTH_LONG).show()
+            AccessibilityPermissionHelper.openAccessibilitySettings(this)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            binding.drawerLayout.closeDrawer(GravityCompat.START)
+        } else {
+            super.onBackPressed()
+        }
+    }
+}

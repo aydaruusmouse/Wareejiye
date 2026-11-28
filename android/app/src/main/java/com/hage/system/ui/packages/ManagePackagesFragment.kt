@@ -1,0 +1,228 @@
+package com.hage.system.ui.packages
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.hage.system.HageApplication
+import com.hage.system.R
+import com.hage.system.data.HageRepository
+import com.hage.system.data.PriceEntryEntity
+import com.hage.system.data.SeedData
+import com.hage.system.databinding.ItemPackageBinding
+import com.hage.system.databinding.LayoutSectionHeaderBinding
+import com.hage.system.ui.StatusColors
+import com.hage.system.ui.common.DetailRow
+import com.hage.system.ui.common.DetailSheet
+import com.hage.system.ui.formatMoney
+import com.hage.system.ussd.OperatorPrefs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Manage Packages (admin setup, done before operations): every bundle the system can send and the exact
+ * price a customer must pay for it. Module A validates payments against the enabled entries here.
+ */
+class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
+    private lateinit var repo: HageRepository
+    private val adapter = Adapter()
+    private var serviceFilter: String? = null
+    private lateinit var header: LayoutSectionHeaderBinding
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        repo = HageRepository((requireActivity().application as HageApplication).db)
+
+        val column = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
+        header = LayoutSectionHeaderBinding.inflate(layoutInflater, column, true)
+        header.sectionTitle.text = "MANAGE PACKAGES"
+        header.btnRefresh.setOnClickListener { reload() }
+        header.btnFilter.setOnClickListener { showFilter() }
+        column.addView(RecyclerView(requireContext()).apply {
+            layoutManager = LinearLayoutManager(context)
+            adapter = this@ManagePackagesFragment.adapter
+            setPadding(48, 0, 48, 240)
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        })
+        view.findViewById<ViewGroup>(R.id.contentContainer).addView(column)
+        view.findViewById<FloatingActionButton>(R.id.fab).setOnClickListener { showForm(null) }
+
+        adapter.onToggle = { pkg, enabled ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                repo.togglePrice(pkg.id, enabled)
+                refresh()
+            }
+        }
+        adapter.onClick = { showDetail(it) }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                refresh()
+                delay(3000)
+            }
+        }
+    }
+
+    private fun reload() {
+        viewLifecycleOwner.lifecycleScope.launch { refresh() }
+    }
+
+    private suspend fun refresh() {
+        val all = repo.allPrices()
+        adapter.items = serviceFilter?.let { f -> all.filter { it.service == f } } ?: all
+        adapter.notifyDataSetChanged()
+        header.sectionTitle.text = serviceFilter?.let { "MANAGE PACKAGES · $it" } ?: "MANAGE PACKAGES"
+    }
+
+    private fun showFilter() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val services = listOf("All services") + repo.allPrices().map { it.service }.distinct().sorted()
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Filter by service")
+                .setItems(services.toTypedArray()) { _, which ->
+                    serviceFilter = if (which == 0) null else services[which]
+                    reload()
+                }
+                .show()
+        }
+    }
+
+    private fun showDetail(pkg: PriceEntryEntity) {
+        DetailSheet.newInstance(
+            title = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS,
+            status = if (pkg.enabled) "Active" else "Disabled",
+            rows = listOf(
+                DetailRow("Provider", pkg.provider),
+                DetailRow("Service", pkg.service),
+                DetailRow("Price", formatMoney(pkg.amount)),
+                DetailRow("Data", formatMoney(pkg.data_cost)),
+                DetailRow("Auto Send", if (pkg.auto_send) "Yes" else "No — operator sends manually"),
+                DetailRow("USSD service code", pkg.ussd_service_code)
+            ),
+            actions = listOf("Delete", "Edit"),
+            destructive = setOf(0)
+        ).apply {
+            onAction = { which -> if (which == 0) confirmDelete(pkg) else showForm(pkg) }
+        }.show(parentFragmentManager, "package_detail")
+    }
+
+    private fun confirmDelete(pkg: PriceEntryEntity) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Delete package?")
+            .setMessage(
+                "${pkg.service} at ${formatMoney(pkg.amount)} will be removed. Payments of this amount for " +
+                    "${pkg.service} will no longer match a package and will become Invalid."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    repo.deletePrice(pkg.id)
+                    refresh()
+                }
+            }
+            .show()
+    }
+
+    private fun showForm(existing: PriceEntryEntity?) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val prices = repo.allPrices()
+            val businesses = (listOf(OperatorPrefs(requireContext()).business) + prices.map { it.business })
+                .filter { it.isNotBlank() }.distinct()
+            // Providers are the registered SIMs.
+            val providers = repo.allSimRoutes().map { it.sim_no }.filter { it.isNotBlank() }.distinct()
+            // Categories configured in Settings, plus any service already used by a package.
+            val services = (OperatorPrefs(requireContext()).serviceCategories + prices.map { it.service })
+                .filter { it.isNotBlank() }.distinct()
+
+            PackageFormDialog.newInstance(
+                existing = existing?.let {
+                    PackageInput(it.business, it.provider, it.service, it.auto_send, it.amount, it.data_cost, it.ussd_service_code, it.bundle_value)
+                },
+                businesses = businesses,
+                providers = providers,
+                services = services
+            ).apply {
+                onSave = { input -> save(existing, input) }
+            }.show(parentFragmentManager, "package_form")
+        }
+    }
+
+    private fun save(existing: PriceEntryEntity?, input: PackageInput) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            // Each price point is its own package; two entries with the same service + price would make matching ambiguous.
+            val clash = repo.allPrices().any {
+                it.id != existing?.id && it.service.equals(input.service, true) &&
+                    it.provider.equals(input.provider, true) && it.amount == input.price
+            }
+            if (clash) {
+                Toast.makeText(requireContext(), "${input.service} at ${formatMoney(input.price)} already exists", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            // Reuse the USSD code of the same service when none was entered.
+            val ussd = input.ussdCode.ifBlank {
+                repo.allPrices().firstOrNull { it.service == input.service }?.ussd_service_code.orEmpty()
+            }
+            repo.savePrice(
+                PriceEntryEntity(
+                    id = existing?.id ?: SeedData.newId(),
+                    amount = input.price,
+                    service = input.service,
+                    provider = input.provider,
+                    data_cost = input.data,
+                    bundle_value = input.bundleValue,
+                    ussd_service_code = ussd,
+                    enabled = existing?.enabled ?: true,
+                    auto_send = input.autoSend,
+                    business = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+                )
+            )
+            Toast.makeText(requireContext(), if (existing == null) "Package added" else "Package updated", Toast.LENGTH_SHORT).show()
+            refresh()
+        }
+    }
+
+    private class Adapter : RecyclerView.Adapter<Adapter.VH>() {
+        var items = listOf<PriceEntryEntity>()
+        var onToggle: (PriceEntryEntity, Boolean) -> Unit = { _, _ -> }
+        var onClick: (PriceEntryEntity) -> Unit = {}
+
+        class VH(val binding: ItemPackageBinding) : RecyclerView.ViewHolder(binding.root)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            VH(ItemPackageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val p = items[position]
+            val b = holder.binding
+            b.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+            b.textProvider.text = p.provider
+            b.textService.text = p.service
+            b.textPrice.text = formatMoney(p.amount)
+            b.textData.text = formatMoney(p.data_cost)
+            setPill(b.textAutoSend, p.auto_send)
+            b.switchEnabled.setOnCheckedChangeListener(null)
+            b.switchEnabled.isChecked = p.enabled
+            b.switchEnabled.setOnCheckedChangeListener { _, checked -> onToggle(p, checked) }
+            b.root.alpha = if (p.enabled) 1f else 0.6f
+            b.root.setOnClickListener { onClick(p) }
+        }
+
+        private fun setPill(view: TextView, autoSend: Boolean) {
+            view.text = if (autoSend) "AUTO" else "MANUAL"
+            StatusColors.applyChip(view, if (autoSend) "Successful" else "Pending")
+        }
+    }
+}

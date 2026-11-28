@@ -1,0 +1,262 @@
+package com.hage.system.moduleA
+
+import android.util.Log
+import com.hage.system.data.HOLD_AUTO_SEND_OFF
+import com.hage.system.data.HOLD_AWAITING_ASSIGNMENT
+import com.hage.system.data.HageRoomDatabase
+import com.hage.system.data.SeedData
+import com.hage.system.data.SmsFingerprintEntity
+import com.hage.system.data.SmsMessageEntity
+import com.hage.system.data.TransactionEntity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.regex.Pattern
+
+/** Only the payer and the amount come from the payment SMS — recharge number and bundle never do. */
+data class ParsedPayment(
+    val senderNumber: String,
+    val amount: Double,
+    /** "USD" or "SLSH" — read from the SMS ("$1" / "SLSH1,000"), guessed from the amount otherwise. */
+    val currency: String = "USD",
+    val channel: String,
+    val transactionId: String?
+)
+
+object SmsPaymentParser {
+    private val sender = Pattern.compile("Adeegsadaha:\\s*(\\d+)", Pattern.CASE_INSENSITIVE)
+    private val amount = Pattern.compile("Lacagta:\\s*\\$?([\\d,]+\\.?\\d*)", Pattern.CASE_INSENSITIVE)
+    private val txnId = Pattern.compile("Transaction:\\s*(\\S+)", Pattern.CASE_INSENSITIVE)
+
+    // ZAAD (222): "Tix: 16318080183, Waxaad SLSH1,000 ka heshay NAME (634411977) Tar: ..."
+    private val zaadReceived = Pattern.compile(
+        """Waxaad\s+(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ka\s+heshay[^(]*\((\d{6,})\)""",
+        Pattern.CASE_INSENSITIVE
+    )
+    private val zaadTxn = Pattern.compile("""Tix:\s*(\d+)""", Pattern.CASE_INSENSITIVE)
+
+    fun parse(body: String, shortCode: String = "eMoney"): ParsedPayment {
+        fun m(p: Pattern) = p.matcher(body).let { if (it.find()) it.group(1) else null }
+        zaadReceived.matcher(body).let { z ->
+            if (z.find()) {
+                val amt = z.group(2)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+                val cur = when (z.group(1)?.uppercase()) {
+                    "SLSH", "SLS" -> "SLSH"
+                    "USD", "$" -> "USD"
+                    else -> Currency.guess(amt)
+                }
+                return ParsedPayment(
+                    senderNumber = z.group(3).orEmpty(),
+                    amount = amt,
+                    currency = cur,
+                    channel = "ZAAD",
+                    transactionId = m(zaadTxn)
+                )
+            }
+        }
+        val amountStr = m(amount)?.replace(",", "") ?: "0"
+        val amt = amountStr.toDoubleOrNull() ?: 0.0
+        return ParsedPayment(
+            senderNumber = m(sender).orEmpty(),
+            amount = amt,
+            currency = if (Regex("""Lacagta:\s*\$""", RegexOption.IGNORE_CASE).containsMatchIn(body)) "USD" else Currency.guess(amt),
+            channel = shortCode,
+            transactionId = m(txnId)
+        )
+    }
+
+    fun fingerprint(sender: String, amount: Double, txnId: String?, timestamp: String): String {
+        if (!txnId.isNullOrBlank()) return "txn:$txnId"
+        return "sha:$sender:$amount:${timestamp.take(16)}"
+    }
+}
+
+/**
+ * Balance-update SMS the carrier sends to our Provider B SIM after each dispatch.
+ * Carrier wording is unconfirmed — extend [balance] once the real format is known.
+ */
+object BalanceSmsParser {
+    private val balance = Pattern.compile(
+        "(haraag\\w*|baaqi\\w*|balance)\\D{0,25}?([\\d,]+(?:\\.\\d+)?)",
+        Pattern.CASE_INSENSITIVE
+    )
+
+    fun parse(body: String): Double? {
+        val m = balance.matcher(body)
+        return if (m.find()) m.group(2)?.replace(",", "")?.toDoubleOrNull() else null
+    }
+}
+
+/** Only payment SMS from these mobile-money short codes are accepted. */
+val PAYMENT_SENDERS = setOf("222", "898")
+
+fun isPaymentSender(from: String): Boolean = from.filter { it.isDigit() } in PAYMENT_SENDERS
+
+class SmsPaymentReader(private val db: HageRoomDatabase) {
+    private val tag = "HageModuleA"
+
+    suspend fun processSms(sms: SmsMessageEntity): String? {
+        if (sms.processed || sms.sim_type != "provider_a") return null
+
+        if (!isPaymentSender(sms.phone)) {
+            Log.w(tag, "SMS from ${sms.phone} is not a payment short code $PAYMENT_SENDERS — ignored")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
+
+        val parsed = SmsPaymentParser.parse(sms.body)
+        if (parsed.senderNumber.isBlank() || parsed.amount <= 0) {
+            Log.w(tag, "Not a payment SMS (from=${sms.phone}): payer='${parsed.senderNumber}' amount=${parsed.amount} — ignored")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
+
+        val fp = SmsPaymentParser.fingerprint(
+            parsed.senderNumber, parsed.amount, parsed.transactionId, sms.timestamp
+        )
+        if (db.fingerprintDao().exists(fp) != null) {
+            Log.i(tag, "Duplicate payment $fp — ignored")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
+        db.fingerprintDao().insert(SmsFingerprintEntity(fp, Instant.now().toString()))
+
+        Log.i(tag, "Payment parsed: payer=${parsed.senderNumber} amount=${parsed.amount} txn=${parsed.transactionId}")
+        val id = createFromPayment(parsed, fp)
+        Log.i(tag, "Transaction created/updated id=$id")
+        db.smsDao().markProcessed(sms.id)
+        return id
+    }
+
+    private suspend fun createFromPayment(parsed: ParsedPayment, fp: String): String {
+        val now = Instant.now()
+
+        // A pre-order is confirmed by its payment arriving within 10 minutes; it then waits for its scheduled time.
+        db.transactionDao().findOpenPreOrder(
+            parsed.senderNumber, parsed.amount, now.minus(10, ChronoUnit.MINUTES).toString()
+        )?.let { pre ->
+            db.transactionDao().upsert(
+                pre.copy(
+                    status = "Scheduled",
+                    scheduled_at = pre.scheduled_at ?: now.toString(),
+                    sms_fingerprint = fp,
+                    activity_json = appendEvent(pre.activity_json, "Payment received — pre-order confirmed")
+                )
+            )
+            return pre.id
+        }
+
+        val customer = db.customerDao().getByPhone(parsed.senderNumber)
+        if (db.blockedDao().getByPhone(parsed.senderNumber) != null || (customer != null && customer.status != "Active")) {
+            return createTx(parsed, "Blocked", null, "", "", "", 0.0, fp, null)
+        }
+
+        val pkg = db.customerPackageDao().getEnabledBySender(parsed.senderNumber)
+        val recharge = customer?.recharge_number.orEmpty()
+        val service = pkg?.service.orEmpty()
+        val provider = pkg?.provider ?: customer?.preferred_provider ?: (db.simRouteDao().getEnabled().firstOrNull()?.sim_no ?: "")
+
+        val id = if (recharge.isBlank() || service.isBlank()) {
+            // New customer (or no enabled package): operator assigns recharge number + bundle in Module C.
+            val hint = db.priceDao().getByAmount(parsed.amount)
+            createTx(parsed, "Pending", HOLD_AWAITING_ASSIGNMENT, recharge, service, provider, hint?.data_cost ?: 0.0, fp, null)
+        } else {
+            val match = db.priceDao().getMatch(service, parsed.amount)
+            if (match == null) {
+                createTx(
+                    parsed, "Invalid", null, recharge, service, provider, 0.0, fp,
+                    "Amount ${parsed.amount} does not match any $service package price"
+                )
+            } else {
+                val hold = if (match.auto_send && pkg?.auto_send != false) null else HOLD_AUTO_SEND_OFF
+                createTx(parsed, "Pending", hold, recharge, service, match.provider, match.data_cost, fp, null)
+            }
+        }
+
+        if (customer != null) {
+            db.customerDao().upsert(customer.copy(transaction_count = customer.transaction_count + 1))
+        }
+        return id
+    }
+
+    /** Updates the SIM route balance from a Provider B balance SMS; returns true if a balance was read. */
+    suspend fun processProviderBSms(sms: SmsMessageEntity, subscriptionId: Int): Boolean {
+        val balance = BalanceSmsParser.parse(sms.body)
+        val route = db.simRouteDao().getAll().firstOrNull { it.subscription_id == subscriptionId }
+        if (balance != null && route != null) {
+            db.simRouteDao().update(route.copy(balance = balance))
+            Log.i(tag, "SIM ${route.sim_no} balance updated to $balance from SMS")
+        }
+        db.smsDao().markProcessed(sms.id)
+        return balance != null && route != null
+    }
+
+    suspend fun pollUnprocessed() {
+        db.smsDao().getUnprocessedProviderA().forEach { processSms(it) }
+    }
+
+    private suspend fun createTx(
+        parsed: ParsedPayment,
+        status: String,
+        hold: String?,
+        recharge: String,
+        service: String,
+        provider: String,
+        data: Double,
+        fp: String,
+        reason: String?
+    ): String {
+        val id = SeedData.newId()
+        val now = Instant.now().toString()
+        val message = when (hold) {
+            HOLD_AWAITING_ASSIGNMENT -> "Transaction created — awaiting recharge number + bundle assignment"
+            HOLD_AUTO_SEND_OFF -> "Transaction created — Auto Send is off, waiting for operator to send"
+            else -> reason?.let { "Transaction created with status $status: $it" } ?: "Transaction created with status $status"
+        }
+        val audit = JSONArray().put(JSONObject().apply {
+            put("id", SeedData.newId())
+            put("timestamp", now)
+            put("actor", "System")
+            put("action", "create")
+            put("details", "Status: $status")
+        })
+        db.transactionDao().upsert(
+            TransactionEntity(
+                id = id,
+                business = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS,
+                provider = provider,
+                service = service,
+                sender = parsed.senderNumber,
+                recharge = recharge,
+                price = parsed.amount,
+                currency = parsed.currency,
+                data = data,
+                profit = parsed.amount - data,
+                channel = parsed.channel,
+                account_no = "SIM_638860066",
+                sim_no = "",
+                seller = "System",
+                status = status,
+                process_time = null,
+                created_at = now,
+                scheduled_at = null,
+                activity_json = appendEvent("[]", message, "status"),
+                audit_json = audit.toString(),
+                sms_fingerprint = fp,
+                failure_reason = reason,
+                hold_reason = hold
+            )
+        )
+        Log.i(tag, "Created transaction $id status=$status hold=$hold sender=${parsed.senderNumber}")
+        return id
+    }
+
+    private fun appendEvent(json: String, message: String, type: String = "system"): String =
+        JSONArray(json).put(JSONObject().apply {
+            put("id", SeedData.newId())
+            put("timestamp", Instant.now().toString())
+            put("message", message)
+            put("type", type)
+        }).toString()
+}

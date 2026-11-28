@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: inject fake incoming SMS via adb for testing Module A. -->
+        <receiver
+            android:name=".debug.TestSmsReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.hage.system.TEST_SMS" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

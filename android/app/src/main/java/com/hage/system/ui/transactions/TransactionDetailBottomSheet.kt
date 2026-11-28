@@ -1,0 +1,197 @@
+package com.hage.system.ui.transactions
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.hage.system.HageApplication
+import com.hage.system.R
+import com.hage.system.data.HOLD_AUTO_SEND_OFF
+import com.hage.system.data.HageRepository
+import com.hage.system.data.needsAssignment
+import com.hage.system.databinding.BottomSheetTransactionBinding
+import com.hage.system.ui.StatusColors
+import com.hage.system.ui.copyToClipboard
+import com.hage.system.ui.formatMoney
+import com.hage.system.ui.formatTime
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
+    private var _binding: BottomSheetTransactionBinding? = null
+    private val binding get() = _binding!!
+    private lateinit var repo: HageRepository
+    private var txId: String = ""
+    private var panelMode = PanelMode.NONE
+
+    enum class PanelMode { NONE, ACTIVITY, AUDIT }
+
+    override fun onCreateView(inflater: LayoutInflater, container: android.view.ViewGroup?, savedInstanceState: Bundle?): View {
+        _binding = BottomSheetTransactionBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    /** Package dropdown: names whose price equals the amount paid come first, marked with ✓. */
+    private fun loadPackageChoices(paid: Double) {
+        lifecycleScope.launch {
+            val prices = repo.allPrices().filter { it.enabled }
+            val matching = prices.filter { it.amount == paid }.map { it.service }.distinct()
+            val others = prices.map { it.service }.distinct().filter { it !in matching }.sorted()
+            val labels = matching + others
+            binding.inputService.setAdapter(
+                android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, labels)
+            )
+            binding.layoutService.helperText = if (matching.isEmpty())
+                "No package costs ${com.hage.system.ui.formatMoney(paid)} — this payment will become Invalid"
+            else "Matches the amount paid: ${matching.joinToString()}"
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        txId = requireArguments().getString(ARG_ID).orEmpty()
+        repo = HageRepository((requireActivity().application as HageApplication).db)
+
+        binding.btnActivity.setOnClickListener {
+            panelMode = if (panelMode == PanelMode.ACTIVITY) PanelMode.NONE else PanelMode.ACTIVITY
+            load()
+        }
+        binding.btnAudit.setOnClickListener {
+            panelMode = if (panelMode == PanelMode.AUDIT) PanelMode.NONE else PanelMode.AUDIT
+            load()
+        }
+        binding.btnResolve.setOnClickListener {
+            val recharge = binding.inputRecharge.text?.toString().orEmpty()
+            val service = binding.inputService.text?.toString().orEmpty()
+            lifecycleScope.launch {
+                repo.assignCustomer(txId, recharge, service)
+                load()
+            }
+        }
+        binding.btnResend.setOnClickListener {
+            lifecycleScope.launch {
+                val tx = repo.transaction(txId) ?: return@launch
+                if (tx.status == "Pending") repo.sendNow(txId) else repo.resend(txId)
+                load()
+            }
+        }
+        binding.btnSchedule.setOnClickListener { pickScheduleTime() }
+        binding.btnCancel.setOnClickListener {
+            lifecycleScope.launch { repo.cancel(txId); load() }
+        }
+        load()
+    }
+
+    private fun load() {
+        lifecycleScope.launch {
+            val tx = repo.transaction(txId) ?: return@launch
+            binding.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+            binding.textStatus.text = tx.status
+            StatusColors.applyChip(binding.textStatus, tx.status)
+
+            val rows = binding.detailRows
+            rows.removeAllViews()
+            addRow(rows, "Sender", tx.sender, copyable = true)
+            addRow(rows, "Recharge", tx.recharge, copyable = true)
+            addRow(rows, "Price", com.hage.system.data.Profit.priceLabel(requireContext(), tx))
+            addRow(rows, "Service", tx.service)
+            addRow(rows, "Data", formatMoney(tx.data))
+            addRow(rows, "Channel", tx.channel)
+            addRow(rows, "Profit", "$" + "%,.3f".format(com.hage.system.data.Profit.orderProfit(requireContext(), tx)))
+            addRow(rows, "Seller", tx.seller)
+            addRow(rows, "Account No", tx.account_no)
+            addRow(rows, "SIM No", tx.sim_no)
+            addRow(rows, "Status", tx.status)
+            addRow(rows, "Process Time", formatTime(tx.process_time ?: tx.created_at))
+
+            tx.failure_reason?.let { addRow(rows, "Reason", it) }
+
+            val assign = tx.needsAssignment()
+            val manualSend = tx.status == "Pending" && tx.hold_reason == HOLD_AUTO_SEND_OFF
+            binding.layoutManage.isVisible = assign || manualSend || tx.status == "Unsuccessful" || tx.status == "Successful"
+            binding.layoutRecharge.isVisible = assign
+            binding.layoutService.isVisible = assign
+            binding.btnResolve.isVisible = assign
+            if (assign && binding.inputRecharge.text.isNullOrEmpty()) {
+                binding.inputRecharge.setText(tx.recharge)
+                binding.inputService.setText(tx.service.takeUnless { it == "Unknown" }.orEmpty(), false)
+            }
+            if (assign) loadPackageChoices(tx.price)
+            binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend
+            binding.btnResend.text = if (manualSend) "Send now" else "Re-send"
+            binding.btnSchedule.isVisible = tx.status == "Unsuccessful"
+            binding.btnCancel.isVisible = assign || manualSend || tx.status == "Unsuccessful" || tx.status == "Successful"
+
+            when (panelMode) {
+                PanelMode.ACTIVITY -> {
+                    binding.textPanel.isVisible = true
+                    binding.textPanel.text = readActivity(tx.activity_json)
+                }
+                PanelMode.AUDIT -> {
+                    binding.textPanel.isVisible = true
+                    binding.textPanel.text = repo.formatAuditLog(tx.audit_json)
+                }
+                PanelMode.NONE -> binding.textPanel.isVisible = false
+            }
+        }
+    }
+
+    private fun pickScheduleTime() {
+        val now = LocalDateTime.now()
+        DatePickerDialog(requireContext(), { _, y, m, d ->
+            TimePickerDialog(requireContext(), { _, h, min ->
+                val at = LocalDateTime.of(y, m + 1, d, h, min).atZone(ZoneId.systemDefault()).toInstant()
+                lifecycleScope.launch { repo.schedule(txId, at); load() }
+            }, now.hour, now.minute, true).show()
+        }, now.year, now.monthValue - 1, now.dayOfMonth).show()
+    }
+
+    private fun addRow(parent: LinearLayout, label: String, value: String, copyable: Boolean = false) {
+        val row = layoutInflater.inflate(R.layout.item_detail_row, parent, false)
+        row.findViewById<TextView>(R.id.textLabel).text = label
+        val valueView = row.findViewById<TextView>(R.id.textValue)
+        valueView.text = value.ifBlank { "—" }
+        val copyBtn = row.findViewById<View>(R.id.btnCopy)
+        if (copyable) {
+            copyBtn.isVisible = true
+            copyBtn.setOnClickListener { copyToClipboard(requireContext(), label, value) }
+        } else {
+            copyBtn.isVisible = false
+        }
+        parent.addView(row)
+    }
+
+    private fun readActivity(json: String): String {
+        return try {
+            val arr = JSONArray(json)
+            buildString {
+                for (i in arr.length() - 1 downTo 0) {
+                    appendLine(arr.getJSONObject(i).getString("message"))
+                }
+            }.ifBlank { "No activity" }
+        } catch (_: Exception) {
+            "No activity"
+        }
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
+    }
+
+    companion object {
+        private const val ARG_ID = "id"
+        fun newInstance(id: String) = TransactionDetailBottomSheet().apply {
+            arguments = bundleOf(ARG_ID to id)
+        }
+    }
+}

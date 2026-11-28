@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pages reached from the header (not listed in the side menu) -->
+    <item name="nav_profile" type="id" />
+    <item name="nav_settings" type="id" />
+    <item name="nav_support" type="id" />
+    <item name="nav_logout" type="id" />
+    <item name="nav_customers" type="id" />
+    <item name="nav_lookup" type="id" />
+    <item name="nav_transactions" type="id" />
+    <item name="nav_packages" type="id" />
+</resources>
