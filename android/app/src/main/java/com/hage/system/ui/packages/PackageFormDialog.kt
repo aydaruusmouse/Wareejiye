@@ -224,7 +224,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         private const val UNLIMITED_CODE = "137"
         private const val ARG_USSD = "ussd"
         /** Matches a saved code like *134*{RECHARGE}*12*{PIN}# → (code, amount). */
-        private val USSD_TEMPLATE = Regex("""^\*(\d+)\*\{RECHARGE\}\*([\d.]+)\*\{PIN\}#$""")
+        private val USSD_TEMPLATE = Regex("""^\*(\d+)\*\{RECHARGE\}\*(\d+)\*\{PIN\}#$""")
 
         fun newInstance(
             existing: PackageInput?,

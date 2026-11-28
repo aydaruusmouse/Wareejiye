@@ -14,6 +14,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.hage.system.HageApplication
 import com.hage.system.R
 import com.hage.system.data.HOLD_AUTO_SEND_OFF
+import com.hage.system.data.HOLD_KEPT_BALANCE
+import com.hage.system.data.HOLD_TOPUP
 import com.hage.system.data.HageRepository
 import com.hage.system.data.needsAssignment
 import com.hage.system.databinding.BottomSheetTransactionBinding
@@ -80,8 +82,12 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         binding.btnResend.setOnClickListener {
             lifecycleScope.launch {
                 val tx = repo.transaction(txId) ?: return@launch
-                if (tx.status == "Pending") repo.sendNow(txId) else repo.resend(txId)
-                load()
+                when {
+                    tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE) ->
+                        askReference { ref -> lifecycleScope.launch { repo.sendNowFromBalance(txId, ref); load() } }
+                    tx.status == "Pending" -> { repo.sendNow(txId); load() }
+                    else -> { repo.resend(txId); load() }
+                }
             }
         }
         binding.btnSchedule.setOnClickListener { pickScheduleTime() }
@@ -116,7 +122,8 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             tx.failure_reason?.let { addRow(rows, "Reason", it) }
 
             val assign = tx.needsAssignment()
-            val manualSend = tx.status == "Pending" && tx.hold_reason == HOLD_AUTO_SEND_OFF
+            val manualSend = tx.status == "Pending" &&
+                (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE)
             binding.layoutManage.isVisible = assign || manualSend || tx.status == "Unsuccessful" || tx.status == "Successful"
             binding.layoutRecharge.isVisible = assign
             binding.layoutService.isVisible = assign
@@ -194,4 +201,26 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             arguments = bundleOf(ARG_ID to id)
         }
     }
+
+    /** Asks for a reference before sending an order held on the customer's balance. */
+    private fun askReference(onOk: (String) -> Unit) {
+        val ctx = requireContext()
+        val input = com.google.android.material.textfield.TextInputEditText(ctx).apply {
+            hint = "Reference (e.g. receipt no. or reason)"
+            setSingleLine()
+        }
+        val box = android.widget.FrameLayout(ctx).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Send now from balance")
+            .setMessage("The package price is taken from the customer's balance. Add a reference for this send.")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Send now") { _, _ -> onOk(input.text?.toString().orEmpty()) }
+            .show()
+    }
+
 }

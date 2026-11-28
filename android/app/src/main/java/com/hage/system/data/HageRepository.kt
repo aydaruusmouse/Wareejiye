@@ -354,6 +354,33 @@ class HageRepository(private val db: HageRoomDatabase) {
         addAudit(id, "send", "Manual send")
     }
 
+    /**
+     * Operator sends an order that was waiting for a top-up or kept as balance. The package price is taken from
+     * the customer's balance (it can go below 0 = the customer owes), other waiting top-ups from the same number
+     * are combined, and the [reference] is recorded on the order.
+     */
+    suspend fun sendNowFromBalance(id: String, reference: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        val price = db.priceDao().getAll().firstOrNull { it.service == tx.service && it.enabled && tx.service.isNotBlank() }
+            ?.let { p -> db.customerPackageDao().getAnyBySender(tx.sender)?.price?.takeIf { it > 0 } ?: p.amount } ?: 0.0
+        val customer = db.customerDao().getByPhone(tx.sender)
+        val before = customer?.balance ?: 0.0
+        val after = before - price
+        customer?.let { db.customerDao().upsert(it.copy(balance = after)) }
+        db.transactionDao().getAll()
+            .filter { it.id != id && it.sender == tx.sender && it.status == "Pending" && it.hold_reason == HOLD_TOPUP }
+            .forEach { w ->
+                db.transactionDao().upsert(w.copy(status = "Combined", hold_reason = null,
+                    failure_reason = "Combined into order ${id.take(8)} (sent manually)"))
+            }
+        val ref = reference.trim().ifBlank { "—" }
+        db.transactionDao().upsert(tx.copy(hold_reason = null,
+            failure_reason = "Sent manually · ref $ref · balance " + "%,.0f".format(before) + " → " + "%,.0f".format(after)))
+        addActivity(id, "Operator sent from balance (ref $ref): price " + "%,.0f".format(price) +
+            ", customer balance " + "%,.0f".format(before) + " → " + "%,.0f".format(after))
+        addAudit(id, "send_from_balance", "ref=$ref price=$price balance $before -> $after")
+    }
+
     suspend fun schedule(id: String, at: Instant) {
         val tx = db.transactionDao().getById(id) ?: return
         db.transactionDao().upsert(tx.copy(status = "Scheduled", scheduled_at = at.toString(), hold_reason = null))
