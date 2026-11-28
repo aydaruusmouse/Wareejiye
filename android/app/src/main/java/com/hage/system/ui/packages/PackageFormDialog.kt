@@ -99,8 +99,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        // Pairs on one row: Provider | Service, Price | Data, Min | Max.
-        FormDialogUi.pairRow(container, provider, service)
+        // Pairs on one row: Price | Data, Min | Max (Provider and Service keep their own rows).
         FormDialogUi.pairRow(container, price, data)
         FormDialogUi.pairRow(container, minAmount, maxAmount)
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
@@ -168,17 +167,21 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
     private fun addAutoSendSwitch(container: LinearLayout, checked: Boolean): SwitchMaterial {
         val ctx = container.context
-        val gap = resources.getDimensionPixelSize(R.dimen.space_md)
+        // Compact one-line switch.
+        val gap = resources.getDimensionPixelSize(R.dimen.space_sm)
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_field)
-            setPadding(gap, gap, gap, gap)
+            setPadding(gap * 2, 0, gap, 0)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = gap }
         }
         val toggle = SwitchMaterial(ctx).apply {
-            text = "Auto Send?"
+            text = "Auto Send"
+            textSize = 14f
             isChecked = checked
+            minHeight = 0
+            minimumHeight = (40 * resources.displayMetrics.density).toInt()
             setTextColor(ContextCompat.getColor(ctx, R.color.hage_on_surface))
         }
         box.addView(toggle)
