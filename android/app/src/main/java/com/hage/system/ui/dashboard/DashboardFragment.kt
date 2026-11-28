@@ -89,17 +89,26 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             "Pending" to 0, "Processing" to 0, "Successful" to 0,
             "Unsuccessful" to 0, "Invalid" to 0, "Blocked" to 0, "Scheduled" to 0, "PreOrder" to 0
         )
-        var sales = 0.0
+        var salesUsd = 0.0
+        var salesSlsh = 0.0
         txs.forEach {
             counts[it.status] = (counts[it.status] ?: 0) + 1
             // Total Sales = amount paid across every transaction today; unpaid pre-orders brought no money in.
-            if (it.status != "PreOrder" && it.status != "TimedOut")
-                sales += if (it.currency == "SLSH") it.price / com.hage.system.data.Profit.slshPerUsd(requireContext()) else it.price
+            if (it.status != "PreOrder" && it.status != "TimedOut") {
+                if (it.currency == "SLSH") salesSlsh += it.price else salesUsd += it.price
+            }
         }
 
         // Total registered customers (same list as the Customers page).
         setKpi(binding.kpiCustomers, repo.allCustomers().size.toString(), "Customers", R.color.kpi_customers)
-        setKpi(binding.kpiSales, formatMoney(sales), "Sales", R.color.kpi_sales)
+        setKpi(binding.kpiSales, formatMoney(salesUsd), "Sales", R.color.kpi_sales)
+        // Second line: shilling sales, smaller, under the dollar total.
+        binding.kpiSales.kpiValue.text = android.text.SpannableStringBuilder(formatMoney(salesUsd)).apply {
+            append("\n")
+            val start = length
+            append("SLSH " + "%,.0f".format(salesSlsh))
+            setSpan(android.text.style.RelativeSizeSpan(0.62f), start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         setKpi(binding.kpiUnsuccessful, (counts["Unsuccessful"] ?: 0).toString(), "Unsuccessful", R.color.kpi_failed)
         setKpi(binding.kpiProcessing, (counts["Processing"] ?: 0).toString(), "Processing", R.color.kpi_processing)
         setKpi(binding.kpiInvalid, (counts["Invalid"] ?: 0).toString(), "Invalid", R.color.kpi_invalid)
@@ -168,16 +177,6 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val failed = txs.count { it.status == "Unsuccessful" }
         val successRate = if (ok + failed == 0) "—" else "${ok * 100 / (ok + failed)}%"
 
-        box.addView(com.hage.system.ui.common.Cards.section(ctx, "PERFORMANCE · vs previous period"))
-        box.addView(com.hage.system.ui.common.Cards.card(ctx) {
-            val (sc, scc) = change(sales(txs), sales(prev))
-            val (pc, pcc) = change(profit(txs), profit(prev))
-            addView(insightRow(ctx, "Delivered sales", money(sales(txs)), sc, scc))
-            addView(insightRow(ctx, "Profit", money(profit(txs)), pc, pcc))
-            addView(insightRow(ctx, "Success rate", successRate, if (failed > 0) "$failed failed" else "all good",
-                if (failed > 0) R.color.status_failed else R.color.status_success))
-        })
-
         // What needs action now (not limited to the period).
         val main = requireActivity() as MainActivity
         val actions = mutableListOf<Triple<String, String, () -> Unit>>()
@@ -193,8 +192,6 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         if (owed.isNotEmpty()) actions += Triple("Customer balances to refund/use", "${owed.size} · " + "%,.0f".format(owed.sumOf { it.balance })) {
             main.findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)?.selectedItemId = R.id.tab_customers
         }
-        val resellerUsd = routes.filter { it.enabled }.sumOf { it.balance }
-        if (routes.isNotEmpty() && resellerUsd < LOW_BALANCE_USD) actions += Triple("Reseller balance low — top up", money(resellerUsd)) { main.openDevices(0) }
 
         box.addView(com.hage.system.ui.common.Cards.section(ctx, "NEEDS YOUR ACTION"))
         box.addView(com.hage.system.ui.common.Cards.card(ctx) {
@@ -244,12 +241,12 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         binding.textTotalBalance.text = if (routes.isEmpty()) "—" else formatMoney(routes.sumOf { it.balance })
         val row = binding.balanceCard
         row.removeAllViews()
-        routes.forEach { route -> row.addView(balanceChip(route.sim_no, formatMoney(route.balance))) }
+        routes.forEach { route -> row.addView(balanceChip(route.sim_no, formatMoney(route.balance), route.enabled && route.balance < LOW_BALANCE_USD)) }
         if (routes.isEmpty()) row.addView(balanceChip("No SIM yet", "Add one in SIMs"))
     }
 
     /** Chip on the balance card: SIM number with its balance below. */
-    private fun balanceChip(sim: String, amount: String): View {
+    private fun balanceChip(sim: String, amount: String, low: Boolean = false): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         return LinearLayout(ctx).apply {
@@ -270,6 +267,13 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 setPadding(0, (4 * d).toInt(), 0, 0)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(android.graphics.Color.WHITE)
+            })
+            // Low reseller balance warning, right on the top card.
+            if (low) addView(TextView(ctx).apply {
+                text = "⚠ Low balance — top up"; textSize = 12f
+                setPadding(0, (4 * d).toInt(), 0, 0)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(android.graphics.Color.parseColor("#FFC107"))
             })
         }
     }
