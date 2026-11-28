@@ -159,6 +159,21 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val service = pkg?.service.orEmpty()
         val provider = pkg?.provider ?: customer?.preferred_provider ?: (db.simRouteDao().getEnabled().firstOrNull()?.sim_no ?: "")
 
+        // Dollar payment: the amount is the bundle's dollar value (package "Data", e.g. 0.12 / 0.25 / 0.5 / 1).
+        if (parsed.currency == "USD" && recharge.isNotBlank()) {
+            val all = db.priceDao().getAll().filter { it.enabled && kotlin.math.abs(it.data_cost - parsed.amount) < 0.0001 }
+            val usdMatch = all.firstOrNull { pkg != null && it.service == pkg.service } ?: all.firstOrNull()
+            val id = if (usdMatch != null) {
+                val hold = if (usdMatch.auto_send && pkg?.auto_send != false) null else HOLD_AUTO_SEND_OFF
+                createTx(parsed, "Pending", hold, recharge, usdMatch.service, usdMatch.provider, usdMatch.data_cost, fp, null)
+            } else {
+                createTx(parsed, "Invalid", null, recharge, service, provider, 0.0, fp,
+                    "USD ${parsed.amount} does not match any bundle value (package Data)")
+            }
+            if (customer != null) db.customerDao().upsert(customer.copy(transaction_count = customer.transaction_count + 1))
+            return id
+        }
+
         // Customer with an assigned package: apply the package's min/max range and the customer balance.
         val exact = if (customer != null && pkg != null && recharge.isNotBlank())
             db.priceDao().getAll().firstOrNull { it.enabled && it.service == pkg.service && it.amount == pkg.price }

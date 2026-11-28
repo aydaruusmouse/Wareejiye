@@ -63,6 +63,14 @@ class CustomerAdapter(
             binding.switchAutoSend.setOnCheckedChangeListener { _, on -> pkg?.let { onAutoSend(it, on) } }
             binding.root.setOnClickListener { onClick(c) }
             binding.root.setOnLongClickListener { onLongPress(c); true }
+            // Tap the number → all transactions + SMS for this customer.
+            binding.textSender.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_primary))
+            binding.textSender.setOnClickListener {
+                (ctx as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager?.fragments
+                    ?.let { all -> all.flatMap { listOf(it) + it.childFragmentManager.fragments } }
+                    ?.firstOrNull { it is CustomersFragment && it.isResumed }
+                    ?.let { CustomerHistoryDialog.show(it, c.phone) }
+            }
         }
     }
 

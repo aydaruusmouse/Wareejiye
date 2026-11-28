@@ -381,6 +381,14 @@ class HageRepository(private val db: HageRoomDatabase) {
         addAudit(id, "send_from_balance", "ref=$ref price=$price balance $before -> $after")
     }
 
+    /** A scheduled order is sent right away instead of waiting for its time. */
+    suspend fun sendScheduledNow(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(status = "Pending", scheduled_at = null, hold_reason = null))
+        addActivity(id, "Operator sent the scheduled order now → Module B")
+        addAudit(id, "send_now", "Scheduled order sent now")
+    }
+
     suspend fun schedule(id: String, at: Instant) {
         val tx = db.transactionDao().getById(id) ?: return
         db.transactionDao().upsert(tx.copy(status = "Scheduled", scheduled_at = at.toString(), hold_reason = null))

@@ -86,11 +86,13 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                     tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE) ->
                         askReference { ref -> lifecycleScope.launch { repo.sendNowFromBalance(txId, ref); load() } }
                     tx.status == "Pending" -> { repo.sendNow(txId); load() }
+                    tx.status == "Scheduled" -> { repo.sendScheduledNow(txId); load() }
                     else -> { repo.resend(txId); load() }
                 }
             }
         }
         binding.btnSchedule.setOnClickListener { pickScheduleTime() }
+        binding.btnCloseSheet.setOnClickListener { dismiss() }
         binding.btnCancel.setOnClickListener {
             lifecycleScope.launch { repo.cancel(txId); load() }
         }
@@ -153,7 +155,9 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val assign = tx.needsAssignment()
             val manualSend = tx.status == "Pending" &&
                 (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE)
-            binding.layoutManage.isVisible = assign || manualSend || tx.status == "Unsuccessful" || tx.status == "Successful"
+            val scheduled = tx.status == "Scheduled"
+            // Unsuccessful: Resend · Reschedule · Cancel.  Scheduled: Send now · Reschedule · Cancel.
+            binding.layoutManage.isVisible = assign || manualSend || scheduled || tx.status == "Unsuccessful"
             binding.layoutRecharge.isVisible = assign
             binding.layoutService.isVisible = assign
             binding.btnResolve.isVisible = assign
@@ -162,10 +166,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 binding.inputService.setText(tx.service.takeUnless { it == "Unknown" }.orEmpty(), false)
             }
             if (assign) loadPackageChoices(tx.price)
-            binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend
-            binding.btnResend.text = if (manualSend) "Send now" else "Re-send"
-            binding.btnSchedule.isVisible = tx.status == "Unsuccessful"
-            binding.btnCancel.isVisible = assign || manualSend || tx.status == "Unsuccessful" || tx.status == "Successful"
+            binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend || scheduled
+            binding.btnResend.text = if (manualSend || scheduled) "Send now" else "Resend"
+            binding.btnSchedule.isVisible = tx.status == "Unsuccessful" || scheduled
+            binding.btnSchedule.text = "Reschedule"
+            binding.btnCancel.isVisible = assign || manualSend || scheduled || tx.status == "Unsuccessful"
 
             when (panelMode) {
                 PanelMode.ACTIVITY -> {

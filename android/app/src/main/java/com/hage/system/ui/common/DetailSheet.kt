@@ -74,8 +74,11 @@ class DetailSheet : BottomSheetDialogFragment() {
             })
         }
         header.addView(ImageButton(ctx).apply {
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            setImageResource(R.drawable.ic_close)
             background = null
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(6) }
             contentDescription = "Close"
             setOnClickListener { dismiss() }
         })

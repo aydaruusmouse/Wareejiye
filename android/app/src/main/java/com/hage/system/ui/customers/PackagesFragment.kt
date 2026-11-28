@@ -90,7 +90,7 @@ class PackagesFragment : Fragment() {
                 DetailRow("Provider", pkg.provider),
                 DetailRow("Service", pkg.service),
                 DetailRow("Sender", pkg.sender, copyable = true),
-                DetailRow("Price", formatMoney(pkg.price)),
+                DetailRow("Price", com.hage.system.ui.formatSlsh(pkg.price)),
                 DetailRow("Date & Time", formatTime(pkg.created_at))
             ),
             actions = listOf("Delete", "Edit"),

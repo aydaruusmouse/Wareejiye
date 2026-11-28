@@ -14,6 +14,12 @@ fun copyToClipboard(context: Context, label: String, value: String) {
 
 fun formatMoney(amount: Double): String = "$${"%,.2f".format(amount)}"
 
+/** Shilling amount without a dollar sign: "SLSH 2,000". */
+fun formatSlsh(amount: Double): String = "SLSH " + "%,.0f".format(amount)
+
+/** Amount in the currency it was paid in. */
+fun formatPaid(amount: Double, currency: String): String = if (currency == "SLSH") formatSlsh(amount) else formatMoney(amount)
+
 fun formatTime(iso: String?): String {
     if (iso.isNullOrBlank()) return "—"
     return try {

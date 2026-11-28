@@ -105,7 +105,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
             rows = listOf(
                 DetailRow("Provider", pkg.provider),
                 DetailRow("Service", pkg.service),
-                DetailRow("Price", formatMoney(pkg.amount)),
+                DetailRow("Price", com.hage.system.ui.formatSlsh(pkg.amount)),
                 DetailRow("Data", formatMoney(pkg.data_cost)),
                 DetailRow("Auto Send", if (pkg.auto_send) "Yes" else "No — operator sends manually"),
                 DetailRow("USSD service code", pkg.ussd_service_code)
@@ -121,7 +121,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("Delete package?")
             .setMessage(
-                "${pkg.service} at ${formatMoney(pkg.amount)} will be removed. Payments of this amount for " +
+                "${pkg.service} at ${com.hage.system.ui.formatSlsh(pkg.amount)} will be removed. Payments of this amount for " +
                     "${pkg.service} will no longer match a package and will become Invalid."
             )
             .setNegativeButton("Cancel", null)
@@ -166,7 +166,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
                     it.provider.equals(input.provider, true) && it.amount == input.price
             }
             if (clash) {
-                Toast.makeText(requireContext(), "${input.service} at ${formatMoney(input.price)} already exists", Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), "${input.service} at ${com.hage.system.ui.formatSlsh(input.price)} already exists", Toast.LENGTH_LONG).show()
                 return@launch
             }
             // Reuse the USSD code of the same service when none was entered.
@@ -212,7 +212,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
             b.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
             b.textProvider.text = p.provider
             b.textService.text = p.service
-            b.textPrice.text = formatMoney(p.amount)
+            b.textPrice.text = com.hage.system.ui.formatSlsh(p.amount)
             b.textData.text = formatMoney(p.data_cost)
             setPill(b.textAutoSend, p.auto_send)
             b.switchEnabled.setOnCheckedChangeListener(null)

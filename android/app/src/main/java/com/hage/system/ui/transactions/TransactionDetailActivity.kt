@@ -51,7 +51,7 @@ class TransactionDetailActivity : AppCompatActivity() {
     private fun load() {
         lifecycleScope.launch {
             val tx = repo.transaction(txId) ?: return@launch
-            binding.textAmount.text = formatMoney(tx.price)
+            binding.textAmount.text = com.hage.system.ui.formatPaid(tx.price, tx.currency)
             binding.textStatus.text = tx.status
             StatusColors.applyChip(binding.textStatus, tx.status)
             binding.textDetails.text = buildString {

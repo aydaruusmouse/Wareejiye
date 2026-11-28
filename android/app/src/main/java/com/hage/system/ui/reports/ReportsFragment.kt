@@ -87,8 +87,10 @@ class ReportsFragment : Fragment() {
         content.addView(Cards.card(ctx) {
             addView(Cards.statRow(ctx, "Orders", txs.size.toString()))
             addView(Cards.statRow(ctx, "Customers served", paid.map { it.sender }.distinct().size.toString()))
-            addView(Cards.statRow(ctx, "Sales volume (paid)", formatMoney(paid.sumOf { usd(it) })))
-            addView(Cards.statRow(ctx, "Delivered sales", formatMoney(delivered.sumOf { usd(it) })))
+            addView(Cards.statRow(ctx, "Sales in USD (paid)", formatMoney(paid.filter { it.currency != "SLSH" }.sumOf { it.price })))
+            addView(Cards.statRow(ctx, "Sales in SLSH (paid)", com.hage.system.ui.formatSlsh(paid.filter { it.currency == "SLSH" }.sumOf { it.price })))
+            addView(Cards.statRow(ctx, "Delivered in USD", formatMoney(delivered.filter { it.currency != "SLSH" }.sumOf { it.price })))
+            addView(Cards.statRow(ctx, "Delivered in SLSH", com.hage.system.ui.formatSlsh(delivered.filter { it.currency == "SLSH" }.sumOf { it.price })))
             addView(Cards.statRow(ctx, "Bundle cost", formatMoney(delivered.sumOf { it.data })))
             addView(Cards.statRow(ctx, "Profit (delivered)", formatMoney(delivered.sumOf { usd(it) - it.data }), R.color.status_success))
             addView(Cards.statRow(ctx, "Success rate", successRate, if (failed > 0) R.color.status_failed else R.color.status_success))
@@ -122,7 +124,8 @@ class ReportsFragment : Fragment() {
         byService.forEach { (service, list) ->
             content.addView(Cards.card(ctx) {
                 addView(Cards.headerRow(ctx, service, "${list.size} sent", "Successful"))
-                addView(Cards.statRow(ctx, "Sales", formatMoney(list.sumOf { usd(it) })))
+                addView(Cards.statRow(ctx, "Sales USD", formatMoney(list.filter { it.currency != "SLSH" }.sumOf { it.price })))
+                addView(Cards.statRow(ctx, "Sales SLSH", com.hage.system.ui.formatSlsh(list.filter { it.currency == "SLSH" }.sumOf { it.price })))
                 addView(Cards.statRow(ctx, "Profit", formatMoney(list.sumOf { usd(it) - it.data }), R.color.status_success))
                 val failedHere = txs.count { it.service == service && it.status == "Unsuccessful" }
                 if (failedHere > 0) addView(Cards.statRow(ctx, "Failed", failedHere.toString(), R.color.status_failed))
