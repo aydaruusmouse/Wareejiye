@@ -111,6 +111,12 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             append("SLSH " + "%,.0f".format(salesSlsh))
             setSpan(android.text.style.RelativeSizeSpan(0.62f), start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        // Customers card matches the Sales card next to it (same size).
+        binding.kpiSales.root.post {
+            if (_binding == null) return@post
+            binding.kpiCustomers.root.minimumHeight = binding.kpiSales.root.height
+            binding.kpiSales.root.minimumHeight = binding.kpiCustomers.root.height
+        }
         setKpi(binding.kpiUnsuccessful, (counts["Unsuccessful"] ?: 0).toString(), "Unsuccessful", R.color.kpi_failed)
         setKpi(binding.kpiProcessing, (counts["Processing"] ?: 0).toString(), "Processing", R.color.kpi_processing)
         setKpi(binding.kpiInvalid, (counts["Invalid"] ?: 0).toString(), "Invalid", R.color.kpi_invalid)
@@ -254,8 +260,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_hero_chip)
-            setPadding((18 * d).toInt(), (14 * d).toInt(), (18 * d).toInt(), (14 * d).toInt())
-            minimumWidth = (160 * d).toInt()
+            // Fits its content: as wide as the SIM number / balance, no fixed minimum.
+            setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = (6 * d).toInt() }
