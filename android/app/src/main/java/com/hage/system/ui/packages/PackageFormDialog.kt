@@ -94,13 +94,11 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = args.getString(ARG_MIN).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        minAmount.helperText = "Blank = price. Less → waits for top-up"
         val maxAmount = FormDialogUi.addField(
             container, layoutInflater, "Max payment",
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        maxAmount.helperText = "Blank = no limit. More → kept as balance"
         // Pairs on one row: Provider | Service, Price | Data, Min | Max.
         FormDialogUi.pairRow(container, provider, service)
         FormDialogUi.pairRow(container, price, data)
@@ -184,12 +182,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             setTextColor(ContextCompat.getColor(ctx, R.color.hage_on_surface))
         }
         box.addView(toggle)
-        box.addView(TextView(ctx).apply {
-            text = "When enabled, the system can send using this package's route automatically where applicable. " +
-                "Turn off if you send manually only."
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(ctx, R.color.hage_muted))
-        })
         container.addView(box)
         return toggle
     }
