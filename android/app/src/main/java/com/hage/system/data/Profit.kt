@@ -30,6 +30,9 @@ object Profit {
     fun orderProfit(ctx: Context, tx: TransactionEntity): Double =
         (if (tx.currency == "SLSH") tx.price / slshPerUsd(ctx) else tx.price) - tx.data
 
+    /** "$0.115" or "−$0.819" (sign before the dollar). */
+    fun usdSigned(v: Double, decimals: Int = 3): String = (if (v < 0) "−$" else "$") + "%,.${decimals}f".format(kotlin.math.abs(v))
+
     /** One order's money, all in USD. */
     data class Line(val revenue: Double, val bundleValue: Double, val cost: Double) {
         val profit get() = revenue - cost

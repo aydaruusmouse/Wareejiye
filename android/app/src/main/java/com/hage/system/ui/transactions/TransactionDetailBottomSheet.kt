@@ -100,26 +100,55 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
     private fun load() {
         lifecycleScope.launch {
             val tx = repo.transaction(txId) ?: return@launch
-            binding.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+            val ctx = requireContext()
+            binding.textTitle.text = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned order"
             binding.textStatus.text = tx.status
             StatusColors.applyChip(binding.textStatus, tx.status)
 
             val rows = binding.detailRows
             rows.removeAllViews()
+            // Big amount as paid, with the time underneath.
+            rows.addView(TextView(ctx).apply {
+                text = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
+                textSize = 28f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
+            })
+            rows.addView(TextView(ctx).apply {
+                text = formatTime(tx.created_at) + (tx.channel.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                textSize = 13f
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_muted))
+            })
+            // Why it is waiting / failed — shown first, highlighted.
+            tx.failure_reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                rows.addView(TextView(ctx).apply {
+                    text = reason
+                    textSize = 13f
+                    val pad = (10 * resources.displayMetrics.density).toInt()
+                    setPadding(pad, pad, pad, pad)
+                    setTextColor(androidx.core.content.ContextCompat.getColor(ctx, StatusColors.textRes(tx.status)))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = pad.toFloat()
+                        setColor(androidx.core.content.ContextCompat.getColor(ctx, StatusColors.bgRes(tx.status)))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { topMargin = pad }
+                })
+            }
+
+            addSection(rows, "Customer")
             addRow(rows, "Sender", tx.sender, copyable = true)
             addRow(rows, "Recharge", tx.recharge, copyable = true)
-            addRow(rows, "Price", com.hage.system.data.Profit.priceLabel(requireContext(), tx))
-            addRow(rows, "Service", tx.service)
-            addRow(rows, "Data", formatMoney(tx.data))
-            addRow(rows, "Channel", tx.channel)
-            addRow(rows, "Profit", "$" + "%,.3f".format(com.hage.system.data.Profit.orderProfit(requireContext(), tx)))
-            addRow(rows, "Seller", tx.seller)
-            addRow(rows, "Account No", tx.account_no)
-            addRow(rows, "SIM No", tx.sim_no)
-            addRow(rows, "Status", tx.status)
-            addRow(rows, "Process Time", formatTime(tx.process_time ?: tx.created_at))
 
-            tx.failure_reason?.let { addRow(rows, "Reason", it) }
+            addSection(rows, "Bundle & money")
+            addRow(rows, "Price", com.hage.system.data.Profit.priceLabel(ctx, tx))
+            addRow(rows, "Data", formatMoney(tx.data))
+            addRow(rows, "Profit", com.hage.system.data.Profit.usdSigned(com.hage.system.data.Profit.orderProfit(ctx, tx)))
+
+            addSection(rows, "Processing")
+            addRow(rows, "SIM", tx.sim_no.ifBlank { tx.provider })
+            addRow(rows, "Seller", tx.seller)
+            addRow(rows, "Processed", formatTime(tx.process_time ?: tx.created_at))
 
             val assign = tx.needsAssignment()
             val manualSend = tx.status == "Pending" &&
@@ -160,6 +189,18 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 lifecycleScope.launch { repo.schedule(txId, at); load() }
             }, now.hour, now.minute, true).show()
         }, now.year, now.monthValue - 1, now.dayOfMonth).show()
+    }
+
+    /** Small grey section header inside the detail list. */
+    private fun addSection(parent: LinearLayout, title: String) {
+        parent.addView(TextView(requireContext()).apply {
+            text = title.uppercase()
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.hage_muted))
+            setPadding(0, (18 * resources.displayMetrics.density).toInt(), 0, (2 * resources.displayMetrics.density).toInt())
+        })
     }
 
     private fun addRow(parent: LinearLayout, label: String, value: String, copyable: Boolean = false) {

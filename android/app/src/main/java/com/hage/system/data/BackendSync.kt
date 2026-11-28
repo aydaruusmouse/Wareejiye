@@ -40,7 +40,15 @@ object BackendSync {
     // ---------------------------------------------------------------- state
 
     /** Built-in cloud address (set in app/build.gradle.kts); a custom one can still be saved for testing. */
-    fun serverUrl(ctx: Context) = prefs(ctx).getString(KEY_URL, "").orEmpty().ifBlank { com.hage.system.BuildConfig.DEFAULT_SERVER }
+    fun serverUrl(ctx: Context): String {
+        val saved = prefs(ctx).getString(KEY_URL, "").orEmpty().trim().trimEnd('/')
+        // Older builds saved the built-in address at sign-in; treat those as "use the current built-in address".
+        if (saved.isBlank() || saved in LEGACY_DEFAULTS) return com.hage.system.BuildConfig.DEFAULT_SERVER
+        return saved
+    }
+
+    /** Built-in addresses used by earlier versions of the app. */
+    private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090")
     fun isSignedIn(ctx: Context) = prefs(ctx).getString(KEY_TOKEN, null) != null
     fun lastOk(ctx: Context) = prefs(ctx).getString(KEY_LAST_OK, null)
     fun lastError(ctx: Context) = prefs(ctx).getString(KEY_LAST_ERROR, null)

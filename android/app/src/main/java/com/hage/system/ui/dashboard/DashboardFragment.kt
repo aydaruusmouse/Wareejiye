@@ -103,6 +103,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiCustomers, repo.allCustomers().size.toString(), "Customers", R.color.kpi_customers)
         setKpi(binding.kpiSales, formatMoney(salesUsd), "Sales", R.color.kpi_sales)
         // Second line: shilling sales, smaller, under the dollar total.
+        binding.kpiSales.kpiValue.isSingleLine = false
+        binding.kpiSales.kpiValue.maxLines = 2
         binding.kpiSales.kpiValue.text = android.text.SpannableStringBuilder(formatMoney(salesUsd)).apply {
             append("\n")
             val start = length
@@ -117,7 +119,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiPreorders, ((counts["Scheduled"] ?: 0) + (counts["PreOrder"] ?: 0)).toString(), "Pre-Orders", R.color.kpi_preorders)
 
         renderBalance(routes)
-        renderInsights(txs, routes)
+        binding.insightsBox.visibility = View.GONE   // Home shows only the balance card and status cards.
         // Devices are managed under Devices & SIMs — not shown on Home.
         binding.textDevicesTitle.visibility = View.GONE
         binding.devicesList.visibility = View.GONE

@@ -27,20 +27,21 @@ class TransactionAdapter(
         private val onClick: (TransactionEntity) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(tx: TransactionEntity) {
-            binding.textProvider.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+            val ctx = binding.root.context
+            val service = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
+            binding.textService.text = service
+            binding.textSender.text = tx.sender + "  →  " + tx.recharge.ifBlank { "no recharge yet" }
+            binding.textMeta.text = listOfNotNull(
+                com.hage.system.ui.formatTime(tx.created_at),
+                tx.channel.takeIf { it.isNotBlank() }
+            ).joinToString(" · ")
+            binding.textPrice.text = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
             binding.textStatus.text = tx.status
-            StatusColors.applySolid(binding.textStatus, tx.status)
-            binding.textSender.text = tx.sender
-            binding.textRecharge.text = tx.recharge.ifBlank { "—" }
-            binding.textPrice.text = formatMoney(tx.price)
-            binding.textService.text = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
-            binding.btnCopyRecharge.visibility = if (tx.recharge.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-            binding.btnCopySender.setOnClickListener {
-                copyToClipboard(binding.root.context, "Sender", tx.sender)
-            }
-            binding.btnCopyRecharge.setOnClickListener {
-                copyToClipboard(binding.root.context, "Recharge", tx.recharge)
-            }
+            StatusColors.applyChip(binding.textStatus, tx.status)
+            // Coloured status dot with the bundle's first letter.
+            binding.textAvatar.text = service.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            binding.textAvatar.background.mutate().setTint(androidx.core.content.ContextCompat.getColor(ctx, StatusColors.textRes(tx.status)))
+            binding.root.setOnLongClickListener { copyToClipboard(ctx, "Recharge", tx.recharge.ifBlank { tx.sender }); true }
             binding.root.setOnClickListener { onClick(tx) }
         }
     }
