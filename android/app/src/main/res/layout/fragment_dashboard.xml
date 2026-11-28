@@ -122,6 +122,14 @@
             <include android:id="@+id/kpiPreorders" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="5dp" />
         </GridLayout>
 
+        <!-- Decision panel: performance vs previous period + what needs the operator's action. -->
+        <LinearLayout
+            android:id="@+id/insightsBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md"
+            android:orientation="vertical" />
+
         <TextView
             android:id="@+id/textDevicesTitle"
             style="@style/HageSectionLabel"

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Orange bottom menu bar, rounded on top to mirror the header. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/header_bar" />
+    <corners android:topLeftRadius="24dp" android:topRightRadius="24dp" />
+</shape>

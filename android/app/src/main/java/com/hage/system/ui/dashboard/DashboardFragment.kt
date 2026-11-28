@@ -93,7 +93,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         txs.forEach {
             counts[it.status] = (counts[it.status] ?: 0) + 1
             // Total Sales = amount paid across every transaction today; unpaid pre-orders brought no money in.
-            if (it.status != "PreOrder" && it.status != "TimedOut") sales += it.price
+            if (it.status != "PreOrder" && it.status != "TimedOut")
+                sales += if (it.currency == "SLSH") it.price / com.hage.system.data.Profit.slshPerUsd(requireContext()) else it.price
         }
 
         // Total registered customers (same list as the Customers page).
@@ -107,6 +108,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiPreorders, ((counts["Scheduled"] ?: 0) + (counts["PreOrder"] ?: 0)).toString(), "Pre-Orders", R.color.kpi_preorders)
 
         renderBalance(routes)
+        renderInsights(txs, routes)
         // Devices are managed under Devices & SIMs — not shown on Home.
         binding.textDevicesTitle.visibility = View.GONE
         binding.devicesList.visibility = View.GONE
@@ -135,6 +137,107 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         kpi.root.isClickable = true
         kpi.kpiValue.text = value
         kpi.kpiLabel.text = label
+    }
+
+    /** Decision panel: how the period compares with the previous one, and what needs action now. */
+    private suspend fun renderInsights(txs: List<com.hage.system.data.TransactionEntity>, routes: List<com.hage.system.data.SimRouteEntity>) {
+        val ctx = requireContext()
+        val box = binding.insightsBox
+        box.removeAllViews()
+        val P = com.hage.system.data.Profit
+        val rate = P.slshPerUsd(ctx)
+        fun usd(t: com.hage.system.data.TransactionEntity) = if (t.currency == "SLSH") t.price / rate else t.price
+        fun money(v: Double) = "$" + "%,.2f".format(v)
+
+        // Previous period of the same length, for comparison.
+        val all = repo.allTransactions()
+        val (from, to) = periodBounds()
+        val len = java.time.Duration.between(from, to)
+        val prev = all.filter { t -> runCatching { java.time.Instant.parse(t.created_at) }.getOrNull()?.let { it >= from.minus(len) && it < from } == true }
+        fun sales(l: List<com.hage.system.data.TransactionEntity>) = l.filter { it.status == "Successful" }.sumOf { usd(it) }
+        fun profit(l: List<com.hage.system.data.TransactionEntity>) = l.filter { it.status == "Successful" }.sumOf { usd(it) - it.data }
+        fun change(now: Double, before: Double): Pair<String, Int> = when {
+            before <= 0 && now <= 0 -> "—" to R.color.hage_muted
+            before <= 0 -> "new" to R.color.status_success
+            else -> {
+                val pct = (now - before) * 100 / before
+                (if (pct >= 0) "▲ " else "▼ ") + "%.0f%%".format(kotlin.math.abs(pct)) to (if (pct >= 0) R.color.status_success else R.color.status_failed)
+            }
+        }
+        val ok = txs.count { it.status == "Successful" }
+        val failed = txs.count { it.status == "Unsuccessful" }
+        val successRate = if (ok + failed == 0) "—" else "${ok * 100 / (ok + failed)}%"
+
+        box.addView(com.hage.system.ui.common.Cards.section(ctx, "PERFORMANCE · vs previous period"))
+        box.addView(com.hage.system.ui.common.Cards.card(ctx) {
+            val (sc, scc) = change(sales(txs), sales(prev))
+            val (pc, pcc) = change(profit(txs), profit(prev))
+            addView(insightRow(ctx, "Delivered sales", money(sales(txs)), sc, scc))
+            addView(insightRow(ctx, "Profit", money(profit(txs)), pc, pcc))
+            addView(insightRow(ctx, "Success rate", successRate, if (failed > 0) "$failed failed" else "all good",
+                if (failed > 0) R.color.status_failed else R.color.status_success))
+        })
+
+        // What needs action now (not limited to the period).
+        val main = requireActivity() as MainActivity
+        val actions = mutableListOf<Triple<String, String, () -> Unit>>()
+        val toAssign = all.count { it.needsAssignmentCompat() }
+        if (toAssign > 0) actions += Triple("Assign recharge / package", "$toAssign order(s)") { main.openTransactions("Pending") }
+        val topUp = all.filter { it.status == "Pending" && it.hold_reason == com.hage.system.data.HOLD_TOPUP }
+        if (topUp.isNotEmpty()) actions += Triple("Waiting for customer top-up", "${topUp.size} order(s)") { main.openTransactions("Pending") }
+        val manual = all.count { it.status == "Pending" && (it.hold_reason == com.hage.system.data.HOLD_AUTO_SEND_OFF || it.hold_reason == com.hage.system.data.HOLD_KEPT_BALANCE) }
+        if (manual > 0) actions += Triple("Send manually", "$manual order(s)") { main.openTransactions("Pending") }
+        val failedAll = all.count { it.status == "Unsuccessful" }
+        if (failedAll > 0) actions += Triple("Failed — resend or refund", "$failedAll order(s)") { main.openTransactions("Unsuccessful") }
+        val owed = repo.allCustomers().filter { it.balance > 0 }
+        if (owed.isNotEmpty()) actions += Triple("Customer balances to refund/use", "${owed.size} · " + "%,.0f".format(owed.sumOf { it.balance })) {
+            main.findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)?.selectedItemId = R.id.tab_customers
+        }
+        val resellerUsd = routes.filter { it.enabled }.sumOf { it.balance }
+        if (routes.isNotEmpty() && resellerUsd < LOW_BALANCE_USD) actions += Triple("Reseller balance low — top up", money(resellerUsd)) { main.openDevices(0) }
+
+        box.addView(com.hage.system.ui.common.Cards.section(ctx, "NEEDS YOUR ACTION"))
+        box.addView(com.hage.system.ui.common.Cards.card(ctx) {
+            if (actions.isEmpty()) addView(com.hage.system.ui.common.Cards.muted(ctx, "✓ Nothing waiting — everything is up to date."))
+            actions.forEach { (label, value, go) ->
+                addView(insightRow(ctx, label, value, "›", R.color.hage_primary).apply {
+                    isClickable = true
+                    setBackgroundResource(android.R.drawable.list_selector_background)
+                    setOnClickListener { go() }
+                })
+            }
+        })
+    }
+
+    private fun com.hage.system.data.TransactionEntity.needsAssignmentCompat() =
+        status == "Invalid" || (status == "Pending" && hold_reason == com.hage.system.data.HOLD_AWAITING_ASSIGNMENT)
+
+    /** Row: label · value · small coloured note on the right. */
+    private fun insightRow(ctx: android.content.Context, label: String, value: String, note: String, noteColor: Int): View {
+        val d = resources.displayMetrics.density
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+            addView(TextView(ctx).apply {
+                text = label; textSize = 14f
+                setTextColor(ContextCompat.getColor(ctx, R.color.hage_on_surface_variant))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(TextView(ctx).apply {
+                text = value; textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.hage_on_surface))
+            })
+            addView(TextView(ctx).apply {
+                text = note; textSize = 12f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, noteColor))
+                setPadding((10 * d).toInt(), 0, 0, 0)
+                minWidth = (56 * d).toInt()
+                gravity = android.view.Gravity.END
+            })
+        }
     }
 
     private fun renderBalance(routes: List<com.hage.system.data.SimRouteEntity>) {
@@ -198,6 +301,13 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     /** Selected period for the stat cards (inclusive dates). */
     private var periodStart: LocalDate = LocalDate.now()
     private var periodEnd: LocalDate = LocalDate.now()
+
+    /** Start (inclusive) and end (exclusive) of the selected period. */
+    private fun periodBounds(): Pair<Instant, Instant> =
+        periodStart.atStartOfDay(ZoneId.systemDefault()).toInstant() to periodEnd.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant()
+
+    /** Warn on Home when the reseller balance drops below this (USD). */
+    private val LOW_BALANCE_USD = 1.0
 
     private fun inPeriod(iso: String): Boolean = try {
         val d = Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate()
