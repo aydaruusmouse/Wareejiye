@@ -12,16 +12,15 @@ class DevicesHubFragment : Fragment(R.layout.fragment_hub) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentHubBinding.bind(view)
-        val tabs = listOf("Devices", "SIM Routes")
-        val fragments = listOf(
-            DevicesFragment(),
-            SimRoutesFragment()
-        )
+        // Devices are no longer shown — only the SIMs (routes).
+        val tabs = listOf("SIMs")
+        val fragments = listOf<androidx.fragment.app.Fragment>(SimRoutesFragment())
+        binding.tabLayout.visibility = View.GONE
         binding.viewPager.adapter = HubPagerAdapter(this, fragments)
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, pos ->
             tab.text = tabs[pos]
         }.attach()
-        binding.viewPager.setCurrentItem(arguments?.getInt(ARG_TAB, 0) ?: 0, false)
+        binding.viewPager.setCurrentItem(0, false)
     }
 
     companion object {

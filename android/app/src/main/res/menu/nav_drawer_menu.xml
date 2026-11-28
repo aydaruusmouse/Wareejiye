@@ -38,7 +38,7 @@
     <item android:title="SYSTEM">
         <menu>
             <group android:checkableBehavior="single">
-                <item android:id="@+id/nav_devices" android:icon="@drawable/ic_nav_devices" android:title="Devices &amp; SIMs" />
+                <item android:id="@+id/nav_devices" android:icon="@drawable/ic_nav_devices" android:title="SIMs" />
                 <item android:id="@+id/nav_packages" android:icon="@drawable/ic_form_package" android:title="Packages" />
             </group>
         </menu>
