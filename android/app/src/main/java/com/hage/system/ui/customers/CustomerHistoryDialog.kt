@@ -33,7 +33,13 @@ object CustomerHistoryDialog {
                 .filter { it.sender.endsWith(digits) || it.recharge.endsWith(digits) }
                 .sortedByDescending { it.created_at }
             val sms = db.smsDao().getAll().filter { it.body.contains(digits) || it.phone.endsWith(digits) }
-            build(ctx, phone, txs, sms).show()
+            val dialog = build(ctx, phone, txs, sms)
+            dialog.show()
+            // Fill the app width (small side margin).
+            dialog.window?.setLayout((ctx.resources.displayMetrics.widthPixels * 0.96).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.WHITE); cornerRadius = 20 * ctx.resources.displayMetrics.density
+            })
         }
     }
 
@@ -97,9 +103,17 @@ object CustomerHistoryDialog {
 
         root.addView(ScrollView(ctx).apply {
             addView(body)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (ctx.resources.displayMetrics.heightPixels * 0.65).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (ctx.resources.displayMetrics.heightPixels * 0.6).toInt())
         })
 
+        // Close button at the bottom too.
+        root.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Close"
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.END; marginEnd = dp(16); bottomMargin = dp(12)
+            }
+            setOnClickListener { dialog.dismiss() }
+        })
         dialog = MaterialAlertDialogBuilder(ctx).setView(root).create()
         return dialog
     }

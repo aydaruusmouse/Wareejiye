@@ -75,6 +75,7 @@ class DetailSheet : BottomSheetDialogFragment() {
         }
         header.addView(ImageButton(ctx).apply {
             setImageResource(R.drawable.ic_close)
+            setColorFilter(ContextCompat.getColor(ctx, R.color.hage_on_surface))
             background = null
             setPadding(dp(8), dp(8), dp(8), dp(8))
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
