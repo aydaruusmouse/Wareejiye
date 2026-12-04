@@ -21,13 +21,6 @@
             </group>
         </menu>
     </item>
-    <item android:title="BILLING">
-        <menu>
-            <group android:checkableBehavior="single">
-                <item android:id="@+id/nav_invoices" android:icon="@drawable/ic_form_invoice" android:title="Invoices" />
-            </group>
-        </menu>
-    </item>
     <item android:title="MESSAGING">
         <menu>
             <group android:checkableBehavior="single">

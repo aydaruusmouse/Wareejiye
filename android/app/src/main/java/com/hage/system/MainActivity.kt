@@ -93,7 +93,6 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_customers -> Triple(CustomersHubFragment(), "Customers", "Home / Customers")
                 R.id.nav_packages -> Triple(ManagePackagesFragment(), "Packages", "Packages")
                 R.id.nav_devices -> Triple(DevicesHubFragment(), "SIMs", "SIMs")
-                R.id.nav_invoices -> Triple(InvoicesFragment(), "Invoices", "Home / Invoices")
                 R.id.nav_messaging -> Triple(MessagingHubFragment(), "Messaging", "Home / Messaging")
                 R.id.nav_reports -> Triple(ReportsFragment(), "Reports", "Home / Reports")
                 R.id.nav_profile -> Triple(ProfileFragment(), "Profile", "Home / Profile")
