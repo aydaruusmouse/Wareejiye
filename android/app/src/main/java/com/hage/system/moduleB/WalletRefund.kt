@@ -71,6 +71,8 @@ object WalletRefund {
             }
         val note = "Refunded SLSH ${"%,.0f".format(amount)} by ZAAD on $stamp"
         db.customerDao().upsert(customer.copy(balance = 0.0, notes = listOf(customer.notes, note).filter { it.isNotBlank() }.joinToString("\n")))
+        com.hage.system.data.SmsOut.auto(context, db, com.hage.system.data.SmsOut.AUTO_REFUND, customer.phone,
+            com.hage.system.data.SmsOut.refundText(amount, tix))
         return Result(true, note)
     }
 }

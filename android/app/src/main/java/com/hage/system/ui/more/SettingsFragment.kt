@@ -53,6 +53,7 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
             }
         }
 
+        setupSms()
         binding.inputBundleSteps.setText(prefs.bundleUssdSteps)
         binding.inputPin.setText(prefs.pin)
 
@@ -109,6 +110,29 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
                 ).show()
             }
         }
+    }
+
+    /** Customer SMS: which SIM sends, and the three automatic messages. */
+    private fun setupSms() {
+        val ctx = requireContext()
+        val db = (requireActivity().application as HageApplication).db
+        val out = com.hage.system.data.SmsOut
+        viewLifecycleOwner.lifecycleScope.launch {
+            val sims = db.simRouteDao().getAll().filter { it.enabled }
+            val labels = sims.map { it.sim_no + " · " + (if (it.network.equals("Telesom", true)) "Telesom" else "Somtel") }
+            binding.inputSmsSim.setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, labels))
+            val current = sims.indexOfFirst { it.id == out.senderSimId(ctx) }.takeIf { it >= 0 } ?: 0
+            if (labels.isNotEmpty()) binding.inputSmsSim.setText(labels[current], false)
+            binding.inputSmsSim.setOnItemClickListener { _, _, pos, _ ->
+                out.setSenderSimId(ctx, sims[pos].id)
+                Toast.makeText(ctx, "SMS will be sent from ${sims[pos].sim_no}", Toast.LENGTH_SHORT).show()
+            }
+        }
+        listOf(binding.switchSmsTopup to out.AUTO_TOPUP, binding.switchSmsExtra to out.AUTO_EXTRA, binding.switchSmsRefund to out.AUTO_REFUND)
+            .forEach { (sw, key) ->
+                sw.isChecked = out.enabled(ctx, key)
+                sw.setOnCheckedChangeListener { _, on -> out.setEnabled(ctx, key, on) }
+            }
     }
 
     override fun onResume() {

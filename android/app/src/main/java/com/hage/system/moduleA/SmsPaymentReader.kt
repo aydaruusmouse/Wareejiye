@@ -266,6 +266,15 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             }
         }
         db.customerDao().upsert(customer.copy(balance = newBalance, transaction_count = customer.transaction_count + 1))
+        // Automatic SMS to the customer.
+        val app = com.hage.system.HageApplication.instance
+        val bundleName = p.service + " (SLSH " + fmt(p.amount) + ")"
+        when {
+            total < min -> com.hage.system.data.SmsOut.auto(app, db, com.hage.system.data.SmsOut.AUTO_TOPUP, parsed.senderNumber,
+                com.hage.system.data.SmsOut.topupText(bundleName, total, min - total))
+            total <= max && total - p.amount > 0 -> com.hage.system.data.SmsOut.auto(app, db, com.hage.system.data.SmsOut.AUTO_EXTRA, parsed.senderNumber,
+                com.hage.system.data.SmsOut.extraText(bundleName, total - p.amount, newBalance))
+        }
         Log.i(tag, "Balance rules: sender=${parsed.senderNumber} paid=${parsed.amount} total=$total min=$min max=$max → balance=$newBalance")
         return id
     }

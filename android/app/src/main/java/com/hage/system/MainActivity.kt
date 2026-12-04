@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
         Manifest.permission.CALL_PHONE,
         Manifest.permission.RECEIVE_SMS,
         Manifest.permission.READ_SMS,
+        Manifest.permission.SEND_SMS,
         Manifest.permission.POST_NOTIFICATIONS,
     )
 

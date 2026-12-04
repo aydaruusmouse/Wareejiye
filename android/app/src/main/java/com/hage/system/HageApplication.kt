@@ -15,7 +15,13 @@ class HageApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         db = HageRoomDatabase.get(this)
         // No demo/sample data: a new install starts empty (sample rows used to come back whenever orders were cleared).
+    }
+
+    companion object {
+        lateinit var instance: HageApplication
+            private set
     }
 }

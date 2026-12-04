@@ -123,6 +123,40 @@
                 android:text="Save PIN" />
         </LinearLayout>
 
+        <!-- Customer SMS -->
+        <TextView style="@style/ProfileSection" android:text="Customer SMS" />
+        <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
+
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Send SMS from SIM">
+                <AutoCompleteTextView
+                    android:id="@+id/inputSmsSim"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="none" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchSmsTopup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Tell customer to top up (paid too little)" />
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchSmsExtra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tell customer the extra is kept in the wallet" />
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchSmsRefund"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tell customer the refund is done" />
+        </LinearLayout>
+
         <!-- Cloud sync -->
         <TextView style="@style/ProfileSection" android:text="Cloud sync" />
         <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">

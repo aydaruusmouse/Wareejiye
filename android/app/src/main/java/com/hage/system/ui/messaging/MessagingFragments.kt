@@ -127,7 +127,7 @@ class UpdatesFragment : LiveListFragment() {
     private val smsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val message = pendingMessage
         pendingMessage = null
-        if (granted && message != null) confirmAndSend(message)
+        if (granted && message != null) openBroadcastForm()
         else if (!granted) Toast.makeText(requireContext(), "SMS permission is needed to send updates", Toast.LENGTH_LONG).show()
     }
 
@@ -150,68 +150,78 @@ class UpdatesFragment : LiveListFragment() {
     }
 
     override fun onFab() {
-        val ctx = requireContext()
-        val field = TextInputLayout(ctx, null, R.style.HageDialogTextInput).apply {
-            hint = "Message to all customers"
-            addView(TextInputEditText(context).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                minLines = 3
-            })
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            pendingMessage = ""
+            smsPermission.launch(Manifest.permission.SEND_SMS)
+            return
         }
-        val pad = Cards.px(ctx, R.dimen.space_lg)
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle("New update")
-            .setView(LinearLayout(ctx).apply { setPadding(pad, pad / 2, pad, 0); addView(field) })
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Next") { _, _ ->
-                val message = field.editText?.text?.toString()?.trim().orEmpty()
-                if (message.isBlank()) return@setPositiveButton
-                if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
-                    confirmAndSend(message)
-                } else {
-                    pendingMessage = message
-                    smsPermission.launch(Manifest.permission.SEND_SMS)
-                }
-            }
-            .show()
+        openBroadcastForm()
     }
 
-    private fun confirmAndSend(message: String) {
+    /** Group SMS: filter customers (package, status, wallet), choose sender/recharge numbers and the SIM. */
+    private fun openBroadcastForm() {
+        val ctx = requireContext()
+        val app = requireActivity().application as com.hage.system.HageApplication
         viewLifecycleOwner.lifecycleScope.launch {
-            val numbers = repo.activeCustomers().map { it.phone }.filter { it.isNotBlank() }.distinct()
-            if (numbers.isEmpty()) {
-                Toast.makeText(requireContext(), "No active customers to send to", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Send to ${numbers.size} customers?")
-                .setMessage("This sends a real SMS from this phone to every active customer:\n\n$message")
+            val customers = app.db.customerDao().getAll()
+            val pkgs = app.db.customerPackageDao().getAll().associateBy { it.sender }
+            val sims = app.db.simRouteDao().getAll().filter { it.enabled }
+            val pkgLabels = listOf("All packages") + pkgs.values.map { it.service + " · " + "%,.0f".format(it.price) }.distinct().sorted()
+            val simLabels = sims.map { it.sim_no + " · " + (if (it.network.equals("Telesom", true)) "Telesom" else "Somtel") }
+
+            val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; val p = Cards.px(ctx, R.dimen.space_lg); setPadding(p, p / 2, p, 0) }
+            val inflater = LayoutInflater.from(ctx)
+            val fPkg = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Package", pkgLabels, pkgLabels.first())
+            val fStatus = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Customers", listOf("Active", "Active + Blocked", "Blocked"), "Active")
+            val fWallet = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
+            val fTo = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send to", listOf("Sender numbers", "Recharge numbers", "Both"), "Sender numbers")
+            val fSim = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send from SIM", simLabels.ifEmpty { listOf("Default SIM") }, simLabels.getOrElse(0) { "Default SIM" })
+            val fMsg = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message ({name}, {wallet} allowed)",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            fun TextInputLayout.v() = editText?.text?.toString()?.trim().orEmpty()
+
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle("New group SMS")
+                .setView(android.widget.ScrollView(ctx).apply { addView(box) })
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Send") { _, _ -> send(message, numbers) }
+                .setPositiveButton("Next") { _, _ ->
+                    val text = fMsg.v()
+                    if (text.isBlank()) { Toast.makeText(ctx, "Write a message", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                    val chosen = customers.filter { c ->
+                        val pk = pkgs[c.phone]
+                        (fPkg.v() == "All packages" || (pk != null && pk.service + " · " + "%,.0f".format(pk.price) == fPkg.v())) &&
+                            when (fStatus.v()) { "Blocked" -> c.status != "Active"; "Active + Blocked" -> true; else -> c.status == "Active" } &&
+                            (fWallet.v() != "Has balance" || c.balance > 0)
+                    }
+                    // One SMS per number (sender and/or recharge), personalised.
+                    val targets = chosen.flatMap { c ->
+                        val nums = when (fTo.v()) { "Recharge numbers" -> listOf(c.recharge_number); "Both" -> listOf(c.phone, c.recharge_number); else -> listOf(c.phone) }
+                        nums.filter { it.isNotBlank() }.map { it to text.replace("{name}", c.name ?: "").replace("{wallet}", "SLSH " + "%,.0f".format(c.balance)) }
+                    }.distinctBy { it.first }
+                    if (targets.isEmpty()) { Toast.makeText(ctx, "No customers match", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                    val simId = sims.getOrNull(simLabels.indexOf(fSim.v()))?.id
+                    MaterialAlertDialogBuilder(ctx)
+                        .setTitle("Send to ${targets.size} numbers?")
+                        .setMessage("From ${fSim.v()}. SMS are sent one by one in the background.\n\nExample:\n${targets.first().second}")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Send") { _, _ -> sendGroup(targets, simId, text) }
+                        .show()
+                }
                 .show()
         }
     }
 
-    private fun send(message: String, numbers: List<String>) {
-        val appContext = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch {
-            val sent = withContext(Dispatchers.IO) {
-                @Suppress("DEPRECATION")
-                val manager = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    appContext.getSystemService(SmsManager::class.java)
-                } else {
-                    SmsManager.getDefault()
-                }
-                val parts = manager.divideMessage(message)
-                numbers.count { number ->
-                    runCatching { manager.sendMultipartTextMessage(number, null, parts, null, null) }
-                        .onFailure { Log.w("HageUpdates", "Send to $number failed", it) }
-                        .isSuccess
-                }
+    private fun sendGroup(targets: List<Pair<String, String>>, simId: String?, template: String) {
+        val app = requireActivity().application as com.hage.system.HageApplication
+        Toast.makeText(app, "Sending ${targets.size} SMS in the background…", Toast.LENGTH_LONG).show()
+        app.appScope.launch {
+            var ok = 0
+            targets.forEach { (num, body) ->
+                if (com.hage.system.data.SmsOut.send(app, app.db, num, body, simId)) ok++
+                kotlinx.coroutines.delay(3000)   // slow, steady sending (Android limits bulk SMS)
             }
-            repo.saveBroadcast(message, sent)
-            Toast.makeText(appContext, "Update handed to the SMS app for $sent of ${numbers.size} customers", Toast.LENGTH_LONG).show()
-            render()
+            com.hage.system.data.HageRepository(app.db).saveBroadcast(template, ok)
+            withContext(Dispatchers.Main) { Toast.makeText(app, "Group SMS: $ok of ${targets.size} sent", Toast.LENGTH_LONG).show() }
         }
     }
 }
