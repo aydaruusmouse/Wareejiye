@@ -175,9 +175,20 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         }
 
         // Customer with an assigned package: apply the package's min/max range and the customer balance.
-        val exact = if (customer != null && pkg != null && recharge.isNotBlank())
-            db.priceDao().getAll().firstOrNull { it.enabled && it.service == pkg.service && it.amount == pkg.price }
-        else null
+        // Package for the rules: exact price first; otherwise the customer's service (the package whose
+        // min–max covers the amount, else the cheapest of that service) — so a changed price still works.
+        val exact = if (customer != null && pkg != null && recharge.isNotBlank()) {
+            val sameService = db.priceDao().getAll().filter { it.enabled && it.service.equals(pkg.service, ignoreCase = true) }
+            sameService.firstOrNull { it.amount == pkg.price }
+                ?: sameService.firstOrNull { p ->
+                    val min = if (p.min_amount > 0) p.min_amount else p.amount
+                    val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
+                    parsed.amount + customer.balance in min..max
+                }
+                ?: sameService.minByOrNull { it.amount }
+        } else null
+        if (exact != null) Log.i(tag, "Balance rules package: ${exact.service} price=${exact.amount} min=${exact.min_amount} max=${exact.max_amount}")
+        else if (customer != null) Log.w(tag, "Balance rules skipped for ${parsed.senderNumber}: no enabled package for service '${pkg?.service}' (recharge='${recharge}')")
         if (customer != null && pkg != null && exact != null) {
             return applyBalanceRules(parsed, fp, customer, pkg.auto_send, exact, recharge)
         }
