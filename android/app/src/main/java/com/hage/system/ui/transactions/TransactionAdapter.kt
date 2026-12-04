@@ -36,9 +36,20 @@ class TransactionAdapter(
             binding.textMeta.text = listOfNotNull(
                 com.hage.system.ui.formatTime(tx.created_at),
                 tx.channel.takeIf { it.isNotBlank() }
-            ).joinToString(" · ") + com.hage.system.data.Profit.extraPaid(tx, packages).takeIf { it > 0 }
-                ?.let { "  ·  +" + "%,.0f".format(it) + " extra" }.orEmpty()
-            binding.textPrice.text = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
+            ).joinToString(" · ")
+            val extra = com.hage.system.data.Profit.extraPaid(tx, packages)
+            val main = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price - extra) else formatMoney(tx.price)
+            binding.textPrice.isSingleLine = false
+            binding.textPrice.maxLines = 2
+            binding.textPrice.gravity = android.view.Gravity.END
+            binding.textPrice.text = if (extra <= 0) main else android.text.SpannableStringBuilder(main).apply {
+                append("\n")
+                val start = length
+                append("+" + "%,.0f".format(extra) + " extra")
+                setSpan(android.text.style.RelativeSizeSpan(0.72f), start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_primary)),
+                    start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
             binding.textStatus.text = tx.status
             StatusColors.applyChip(binding.textStatus, tx.status)
             // Coloured status dot with the bundle's first letter.

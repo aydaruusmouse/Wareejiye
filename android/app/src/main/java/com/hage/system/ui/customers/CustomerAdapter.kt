@@ -69,7 +69,7 @@ class CustomerAdapter(
             // Balance (excess / waiting top-up) under the package line.
             if (c.balance != 0.0) binding.textProvider.text = binding.textProvider.text.toString() +
                 (if (binding.textProvider.text.isNullOrBlank()) "" else " · ") +
-                (if (c.balance < 0) "Owes " else "Balance ") + "%,.0f".format(kotlin.math.abs(c.balance))
+                (if (c.balance < 0) "Owes SLSH " else "Wallet: SLSH ") + "%,.0f".format(kotlin.math.abs(c.balance))
             // Tap the number → all transactions + SMS for this customer.
             binding.textSender.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_primary))
             binding.textSender.setOnClickListener {

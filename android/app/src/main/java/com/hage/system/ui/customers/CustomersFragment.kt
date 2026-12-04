@@ -79,12 +79,16 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 DetailRow("Package", adapter.packageFor(c.phone)?.let { "${it.service} · ${com.hage.system.ui.formatMoney(it.data_cost)} · price ${"%,.0f".format(it.price)}" } ?: "Not assigned"),
                 DetailRow("Provider", adapter.packageFor(c.phone)?.provider?.ifBlank { null } ?: "—"),
                 DetailRow("Status", c.status),
-                DetailRow("Balance", if (c.balance > 0) "%,.0f".format(c.balance) + " (excess / waiting top-up)" else "0"),
+                DetailRow("Wallet", when {
+                    c.balance > 0 -> "SLSH " + "%,.0f".format(c.balance)
+                    c.balance < 0 -> "Owes SLSH " + "%,.0f".format(-c.balance)
+                    else -> "SLSH 0"
+                }),
                 DetailRow("Notes", c.notes),
                 DetailRow("Date & Time", formatTime(c.created_at))
             ),
             // Customers can't be deleted from the app — only blocked (and unblocked from the Blocked tab).
-            actions = if (c.balance > 0) listOf("Block", "Edit", "Clear balance (refunded)") else listOf("Block", "Edit"),
+            actions = if (c.balance > 0) listOf("Block", "Edit", "Refund balance") else listOf("Block", "Edit"),
             destructive = setOf(0)
         ).apply {
             onAction = { which ->
@@ -111,10 +115,10 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     /** The customer's balance was refunded (or settled) outside the app — set it back to 0. */
     private fun confirmClearBalance(c: CustomerEntity) {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Clear balance of ${c.phone}?")
-            .setMessage("Balance " + "%,.0f".format(c.balance) + " will be set to 0. Do this after you refunded the customer.")
+            .setTitle("Refund balance of ${c.phone}?")
+            .setMessage("Wallet balance SLSH " + "%,.0f".format(c.balance) + " will be refunded and set to 0. Do this after you have sent the money back to the customer.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clear balance") { _, _ ->
+            .setPositiveButton("Refund balance") { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         val db = (requireActivity().application as com.hage.system.HageApplication).db
