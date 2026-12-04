@@ -123,7 +123,8 @@
             android:layout_marginTop="@dimen/space_sm"
             android:background="@drawable/bg_card"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="8dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -141,12 +142,12 @@
                 android:layout_height="wrap_content"
                 android:columnCount="3">
 
-                <include android:id="@+id/kpiPending" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
-                <include android:id="@+id/kpiProcessing" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
-                <include android:id="@+id/kpiUnsuccessful" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
-                <include android:id="@+id/kpiInvalid" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
-                <include android:id="@+id/kpiBlocked" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
-                <include android:id="@+id/kpiPreorders" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="4dp" />
+                <include android:id="@+id/kpiPending" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
+                <include android:id="@+id/kpiProcessing" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
+                <include android:id="@+id/kpiUnsuccessful" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
+                <include android:id="@+id/kpiInvalid" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
+                <include android:id="@+id/kpiBlocked" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
+                <include android:id="@+id/kpiPreorders" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
             </GridLayout>
         </LinearLayout>
 

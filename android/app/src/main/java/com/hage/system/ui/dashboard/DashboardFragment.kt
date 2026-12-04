@@ -105,10 +105,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         // Second line: shilling sales, smaller, under the dollar total.
         binding.kpiSales.kpiValue.isSingleLine = false
         binding.kpiSales.kpiValue.maxLines = 2
-        binding.kpiSales.kpiValue.text = android.text.SpannableStringBuilder(formatMoney(salesUsd)).apply {
+        // SLSH on top (large), dollars underneath (smaller).
+        binding.kpiSales.kpiValue.text = android.text.SpannableStringBuilder("SLSH " + "%,.0f".format(salesSlsh)).apply {
             append("\n")
             val start = length
-            append("SLSH " + "%,.0f".format(salesSlsh))
+            append(formatMoney(salesUsd))
             setSpan(android.text.style.RelativeSizeSpan(0.62f), start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         // Customers card matches the Sales card next to it (same size).
@@ -176,13 +177,16 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 cornerRadius = 12 * d
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
             }
-            kpi.root.setPadding((6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
+            // Two compact lines: [icon] label, then the number.
+            kpi.root.setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt())
             (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
-            kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (22 * d).toInt(); height = (22 * d).toInt() }
+            kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (18 * d).toInt(); height = (18 * d).toInt() }
+            kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
             kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
             kpi.kpiLabel.textSize = 11f
-            kpi.kpiValue.textSize = 20f
+            kpi.kpiValue.textSize = 17f
             kpi.kpiValue.setTextColor(color)
+            (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin = (2 * d).toInt()
             (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).gravity = android.view.Gravity.CENTER_HORIZONTAL
         }
     }
