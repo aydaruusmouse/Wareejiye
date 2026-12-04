@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         drawerToggle.drawerArrowDrawable.color = android.graphics.Color.WHITE
         supportActionBar?.setDisplayShowTitleEnabled(false)
         setupPullToRefresh()
+        fillDrawerHeader()
 
         binding.navView.setNavigationItemSelectedListener { item ->
             if (item.itemId == R.id.nav_logout) {
@@ -212,6 +213,27 @@ class MainActivity : AppCompatActivity() {
             R.id.nav_support -> navigateTo(SupportFragment(), "Support", "Support")
             else -> binding.navView.menu.performIdentifierAction(id, 0)
         }
+    }
+
+    /** Drawer header: signed-in name, phone and account status (from the cached cloud account). */
+    private fun fillDrawerHeader() {
+        val h = binding.navView.getHeaderView(0) ?: return
+        val a = com.hage.system.data.BackendSync.account(this)
+        val name = a?.ownerName?.ifBlank { null } ?: a?.businessName?.ifBlank { null } ?: OperatorPrefs(this).displayName
+        h.findViewById<android.widget.TextView>(R.id.navName).text = name
+        h.findViewById<android.widget.TextView>(R.id.navAvatar).text = name.firstOrNull()?.uppercaseChar()?.toString() ?: "H"
+        h.findViewById<android.widget.TextView>(R.id.navPhone).text = a?.phone?.ifBlank { null } ?: "Offline account"
+        val status = h.findViewById<android.widget.TextView>(R.id.navStatus)
+        val (label, st) = when {
+            a == null -> "Offline" to "Blocked"
+            a.status == "suspended" -> "Suspended" to "Unsuccessful"
+            a.status == "pending" -> "Pending" to "Processing"
+            !a.allowed -> "Expired" to "Unsuccessful"
+            a.daysLeft <= 14 -> "${a.daysLeft}d left" to "Pending"
+            else -> "Active" to "Successful"
+        }
+        status.text = label
+        com.hage.system.ui.StatusColors.applyChip(status, st)
     }
 
     /** Pull down on any page: sync with the cloud (when signed in) and reload the page. */

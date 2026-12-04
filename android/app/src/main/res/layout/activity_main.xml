@@ -158,5 +158,7 @@
         app:itemShapeInsetStart="@dimen/space_md"
         app:itemTextAppearance="@style/HageTabText"
         app:itemTextColor="@color/nav_item_text"
+        app:itemVerticalPadding="14dp"
+        app:headerLayout="@layout/nav_header"
         app:menu="@menu/nav_drawer_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>
