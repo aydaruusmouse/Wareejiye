@@ -177,10 +177,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 cornerRadius = 12 * d
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
             }
-            // Taller tile, two per row: [icon] label on top, the number below it.
-            kpi.root.setPadding((12 * d).toInt(), (11 * d).toInt(), (12 * d).toInt(), (11 * d).toInt())
-            (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER }
-            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
+            // Two per row, one line: [icon] label ……… number (tall enough to fill the page).
+            kpi.root.setPadding((12 * d).toInt(), (26 * d).toInt(), (14 * d).toInt(), (26 * d).toInt())
+            (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            (kpi.kpiIcon.parent as? android.view.View)?.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
             kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (18 * d).toInt(); height = (18 * d).toInt() }
             kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
             kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
@@ -188,7 +189,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             kpi.kpiValue.textSize = 24f
             kpi.kpiValue.setTextColor(color)
             kpi.kpiValue.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { gravity = android.view.Gravity.CENTER_HORIZONTAL; topMargin = (4 * d).toInt() }
+                .apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         }
     }
 
