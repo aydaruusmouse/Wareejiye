@@ -396,6 +396,25 @@ class UpdatesFragment : LiveListFragment() {
             Triple("Delivered", groupMsgs.count { it.direction == "outbound-delivered" }.toString(), "Successful"),
             Triple("Failed", groupMsgs.count { it.direction == "outbound-failed" }.toString(), "Unsuccessful")
         )))
+        // Saved recipient lists: tap to see the numbers or delete.
+        val lists = savedLists()
+        if (lists.isNotEmpty()) {
+            list.addView(Cards.section(ctx, "SAVED LISTS · ${lists.size}"))
+            list.addView(Cards.card(ctx) {
+                lists.forEach { (name, nums) ->
+                    addView(Cards.statRow(ctx, name, "${nums.size} numbers  ›").apply {
+                        isClickable = true
+                        setOnClickListener {
+                            MaterialAlertDialogBuilder(ctx).setTitle(name)
+                                .setMessage(nums.joinToString(separator = "\n"))
+                                .setNegativeButton("Delete list") { _, _ -> deleteList(name); reload() }
+                                .setPositiveButton("Close", null).show()
+                        }
+                    })
+                }
+            })
+            list.addView(Cards.section(ctx, "CAMPAIGNS"))
+        }
         if (updates.isEmpty()) {
             list.addView(Cards.empty(ctx, "No campaigns yet. Tap + to send an SMS to a group of customers."))
             return
@@ -451,6 +470,26 @@ class UpdatesFragment : LiveListFragment() {
     }
 
     /** Group SMS: filter customers (package, status, wallet), choose sender/recharge numbers and the SIM. */
+    // ---- Saved recipient lists (name -> numbers), kept on the phone.
+    private fun listsPrefs() = requireContext().getSharedPreferences("hage_sms_lists", android.content.Context.MODE_PRIVATE)
+    private fun savedLists(): Map<String, List<String>> = runCatching {
+        val o = org.json.JSONObject(listsPrefs().getString("lists", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { k -> o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } } }
+    }.getOrDefault(emptyMap())
+    private fun saveList(name: String, numbers: List<String>) {
+        val o = runCatching { org.json.JSONObject(listsPrefs().getString("lists", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject())
+        o.put(name, org.json.JSONArray(numbers))
+        listsPrefs().edit().putString("lists", o.toString()).apply()
+    }
+    private fun deleteList(name: String) {
+        val o = runCatching { org.json.JSONObject(listsPrefs().getString("lists", "{}") ?: "{}") }.getOrDefault(org.json.JSONObject())
+        o.remove(name); listsPrefs().edit().putString("lists", o.toString()).apply()
+    }
+
+    private val BY_FILTER = "By filter (package / customers / wallet)"
+    private val PICK = "Pick numbers from the list"
+    private fun listLabel(name: String, n: Int) = "List: $name ($n)"
+
     private fun openBroadcastForm() {
         val ctx = requireContext()
         val app = requireActivity().application as com.hage.system.HageApplication
@@ -460,10 +499,13 @@ class UpdatesFragment : LiveListFragment() {
             val sims = app.db.simRouteDao().getAll().filter { it.enabled }
             val pkgLabels = listOf("All packages") + pkgs.values.map { it.service + " · " + "%,.0f".format(it.price) }.distinct().sorted()
             val simLabels = sims.map { it.sim_no + " · " + (if (it.network.equals("Telesom", true)) "Telesom" else "Somtel") }
+            val lists = savedLists()
+            val recipientOptions = listOf(BY_FILTER, PICK) + lists.map { (n, nums) -> listLabel(n, nums.size) }
 
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; val p = Cards.px(ctx, R.dimen.space_lg); setPadding(p, p / 2, p, 0) }
             val inflater = LayoutInflater.from(ctx)
             val fName = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Campaign name (e.g. December offer)")
+            val fWho = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Recipients", recipientOptions, BY_FILTER)
             val fPkg = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Package", pkgLabels, pkgLabels.first())
             val fStatus = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Customers", listOf("Active", "Active + Blocked", "Blocked"), "Active")
             val fWallet = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
@@ -471,6 +513,9 @@ class UpdatesFragment : LiveListFragment() {
             val fSim = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send from SIM", simLabels.ifEmpty { listOf("Default SIM") }, simLabels.getOrElse(0) { "Default SIM" })
             val fMsg = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message ({name}, {wallet} allowed)",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            // Filter fields only matter for "By filter".
+            fun filterVisible(on: Boolean) = listOf(fPkg, fStatus, fWallet).forEach { (it.parent as? View)?.visibility = if (on) View.VISIBLE else View.GONE }
+            (fWho.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, pos, _ -> filterVisible(pos == 0) }
             // Smaller text in this form (labels and inputs).
             fun shrink(v: View) {
                 if (v is android.widget.EditText) v.textSize = 13f
@@ -488,28 +533,84 @@ class UpdatesFragment : LiveListFragment() {
                     val text = fMsg.v()
                     if (text.isBlank()) { Toast.makeText(ctx, "Write a message", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val campaign = fName.v().ifBlank { "Campaign " + java.time.LocalDate.now() }
-                    val chosen = customers.filter { c ->
-                        val pk = pkgs[c.phone]
-                        (fPkg.v() == "All packages" || (pk != null && pk.service + " · " + "%,.0f".format(pk.price) == fPkg.v())) &&
-                            when (fStatus.v()) { "Blocked" -> c.status != "Active"; "Active + Blocked" -> true; else -> c.status == "Active" } &&
-                            (fWallet.v() != "Has balance" || c.balance > 0)
-                    }
-                    // One SMS per number (sender and/or recharge), personalised.
-                    val targets = chosen.flatMap { c ->
-                        val nums = if (fTo.v() == "Recharge numbers") listOf(c.recharge_number) else listOf(c.phone)
-                        nums.filter { it.isNotBlank() }.map { it to text.replace("{name}", c.name ?: "").replace("{wallet}", "SLSH " + "%,.0f".format(c.balance)) }
-                    }.distinctBy { it.first }
-                    if (targets.isEmpty()) { Toast.makeText(ctx, "No customers match", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val simId = sims.getOrNull(simLabels.indexOf(fSim.v()))?.id
-                    MaterialAlertDialogBuilder(ctx)
-                        .setTitle("“$campaign” — send to ${targets.size} numbers?")
-                        .setMessage("From ${fSim.v()}. SMS are sent one by one in the background.\n\nExample:\n${targets.first().second}")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Send") { _, _ -> sendGroup(targets, simId, text, campaign) }
-                        .show()
+                    val recharge = fTo.v() == "Recharge numbers"
+                    val byPhone = customers.associateBy { it.phone }
+                    val byRecharge = customers.associateBy { it.recharge_number }
+                    // Personalise one message per number.
+                    fun personal(num: String): Pair<String, String> {
+                        val c = byPhone[num] ?: byRecharge[num]
+                        return num to text.replace("{name}", c?.name ?: "").replace("{wallet}", "SLSH " + "%,.0f".format(c?.balance ?: 0.0))
+                    }
+                    fun numberOf(c: com.hage.system.data.CustomerEntity) = if (recharge) c.recharge_number else c.phone
+                    val go: (List<String>) -> Unit = { nums ->
+                        val targets = nums.filter { it.isNotBlank() }.distinct().map { personal(it) }
+                        if (targets.isEmpty()) Toast.makeText(ctx, "No numbers selected", Toast.LENGTH_SHORT).show()
+                        else confirmGroup(ctx, campaign, fSim.v(), simId, text, targets)
+                    }
+                    when (val who = fWho.v()) {
+                        PICK -> pickNumbers(ctx, customers, pkgs, recharge, ::numberOf, go)
+                        BY_FILTER -> go(customers.filter { c ->
+                            val pk = pkgs[c.phone]
+                            (fPkg.v() == "All packages" || (pk != null && pk.service + " · " + "%,.0f".format(pk.price) == fPkg.v())) &&
+                                when (fStatus.v()) { "Blocked" -> c.status != "Active"; "Active + Blocked" -> true; else -> c.status == "Active" } &&
+                                (fWallet.v() != "Has balance" || c.balance > 0)
+                        }.map(::numberOf))
+                        else -> go(lists.entries.firstOrNull { (n, nums) -> listLabel(n, nums.size) == who }?.value.orEmpty())
+                    }
                 }
                 .show()
         }
+    }
+
+    /** Checklist of customers (name · number · package) to choose recipients one by one. */
+    private fun pickNumbers(
+        ctx: android.content.Context, customers: List<com.hage.system.data.CustomerEntity>,
+        pkgs: Map<String, com.hage.system.data.CustomerPackageEntity>, recharge: Boolean,
+        numberOf: (com.hage.system.data.CustomerEntity) -> String, onDone: (List<String>) -> Unit
+    ) {
+        val rows = customers.filter { numberOf(it).isNotBlank() }.sortedBy { (it.name ?: "~") + it.phone }
+        val labels = rows.map { c ->
+            listOfNotNull(c.name?.takeIf { it.isNotBlank() }, numberOf(c), pkgs[c.phone]?.service).joinToString("  ·  ")
+        }.toTypedArray()
+        val checked = BooleanArray(rows.size)
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("Pick ${if (recharge) "recharge" else "sender"} numbers")
+            .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
+            .setNeutralButton("Select all", null)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Next") { _, _ -> onDone(rows.filterIndexed { i, _ -> checked[i] }.map(numberOf)) }
+            .create().apply {
+                setOnShowListener {
+                    getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                        val all = !checked.all { it }
+                        for (i in checked.indices) { checked[i] = all; listView.setItemChecked(i, all) }
+                    }
+                }
+            }.show()
+    }
+
+    /** Confirm, with "Save as list" so these recipients can be reused. */
+    private fun confirmGroup(ctx: android.content.Context, campaign: String, simLabel: String, simId: String?, text: String,
+                             targets: List<Pair<String, String>>) {
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("“$campaign” — send to ${targets.size} numbers?")
+            .setMessage("From $simLabel. SMS are sent one by one in the background.\n\nExample:\n${targets.first().second}")
+            .setNeutralButton("Save as list") { _, _ ->
+                val input = android.widget.EditText(ctx).apply { hint = "List name (e.g. VIP customers)"; setText(campaign) }
+                MaterialAlertDialogBuilder(ctx).setTitle("Save ${targets.size} numbers as a list")
+                    .setView(LinearLayout(ctx).apply { val p = Cards.px(ctx, R.dimen.space_lg); setPadding(p, p / 2, p, 0); addView(input) })
+                    .setNegativeButton("Cancel") { _, _ -> confirmGroup(ctx, campaign, simLabel, simId, text, targets) }
+                    .setPositiveButton("Save") { _, _ ->
+                        val name = input.text.toString().trim().ifBlank { campaign }
+                        saveList(name, targets.map { it.first })
+                        Toast.makeText(ctx, "List “$name” saved — choose it under Recipients next time", Toast.LENGTH_LONG).show()
+                        confirmGroup(ctx, campaign, simLabel, simId, text, targets)
+                    }.show()
+            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Send") { _, _ -> sendGroup(targets, simId, text, campaign) }
+            .show()
     }
 
     private fun sendGroup(targets: List<Pair<String, String>>, simId: String?, template: String, campaign: String) {
