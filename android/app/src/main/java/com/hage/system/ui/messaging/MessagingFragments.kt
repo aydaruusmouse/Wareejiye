@@ -58,6 +58,63 @@ abstract class LiveListFragment : Fragment() {
     protected lateinit var list: LinearLayout
 
     open val hasFab = false
+    /** Search box + date chips above the list (SMS tabs). */
+    open val hasFilterBar = false
+    protected var query = ""
+    protected var days = 0   // 0 = all, 1 = today, 7, 30
+
+    /** True when the text matches the search and the timestamp is inside the chosen dates. */
+    protected fun passes(text: String, iso: String): Boolean {
+        if (query.isNotBlank() && !text.contains(query, ignoreCase = true)) return false
+        if (days == 0) return true
+        val d = runCatching { java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return false
+        return !d.isBefore(java.time.LocalDate.now().minusDays((days - 1).toLong()))
+    }
+
+    private fun filterBar(ctx: android.content.Context): View {
+        val pad = Cards.px(ctx, R.dimen.space_lg)
+        val dp = ctx.resources.displayMetrics.density
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            setBackgroundColor(ContextCompat.getColor(ctx, R.color.hage_bg))
+            addView(android.widget.EditText(ctx).apply {
+                hint = "Search number or message"
+                textSize = 14f
+                setSingleLine()
+                setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
+                compoundDrawablePadding = (8 * dp).toInt()
+                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 24 * dp; setColor(android.graphics.Color.WHITE)
+                    setStroke((1 * dp).toInt(), ContextCompat.getColor(ctx, R.color.hage_card_stroke))
+                }
+                addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                    override fun afterTextChanged(e: android.text.Editable?) { query = e?.toString()?.trim().orEmpty(); reload() }
+                })
+            })
+            val chips = LinearLayout(ctx).apply { setPadding(0, (8 * dp).toInt(), 0, 0) }
+            val options = listOf("All" to 0, "Today" to 1, "7 days" to 7, "30 days" to 30)
+            fun paint() {
+                for (i in 0 until chips.childCount) {
+                    val tv = chips.getChildAt(i) as android.widget.TextView
+                    com.hage.system.ui.StatusColors.applyChip(tv, if (options[i].second == days) "Successful" else "Blocked")
+                }
+            }
+            options.forEach { (label, n) ->
+                chips.addView(android.widget.TextView(ctx).apply {
+                    text = label; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding((14 * dp).toInt(), (6 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * dp).toInt() }
+                    setOnClickListener { days = n; paint(); reload() }
+                })
+            }
+            addView(chips)
+            paint()
+        }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
@@ -66,10 +123,16 @@ abstract class LiveListFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, pad * 5)
         }
-        val scroll = NestedScrollView(ctx).apply {
+        val scrollView = NestedScrollView(ctx).apply {
             setBackgroundColor(ContextCompat.getColor(ctx, R.color.hage_bg))
             clipToPadding = false
             addView(list)
+        }
+        // Optional fixed filter bar above the scrolling list.
+        val scroll: View = if (!hasFilterBar) scrollView else LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(filterBar(ctx))
+            addView(scrollView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         if (!hasFab) return scroll
         val host = inflater.inflate(R.layout.layout_fab_host, container, false)
@@ -99,9 +162,10 @@ abstract class LiveListFragment : Fragment() {
 
 /** Every SMS the app has stored: payment notifications, Provider B balance/confirmation SMS and broadcasts. */
 class SmsFragment : LiveListFragment() {
+    override val hasFilterBar = true
     override suspend fun render() {
         val ctx = context ?: return
-        val messages = repo.allSms().filter { it.direction == "inbound" }.take(200)
+        val messages = repo.allSms().filter { it.direction == "inbound" && passes(it.phone + " " + it.body, it.timestamp) }.take(300)
         list.removeAllViews()
         list.addView(statStrip(ctx, listOf(
             Triple("Received", messages.size.toString(), "Processing"),
@@ -119,11 +183,12 @@ class SmsFragment : LiveListFragment() {
 
 /** Every SMS the app sent: automatic messages (top-up / extra / refund) and group messages, with their status. */
 class SentSmsFragment : LiveListFragment() {
+    override val hasFilterBar = true
     private var filter = "All"
 
     override suspend fun render() {
         val ctx = context ?: return
-        val sent = repo.allSms().filter { it.direction.startsWith("outbound") }
+        val sent = repo.allSms().filter { it.direction.startsWith("outbound") && passes(it.phone + " " + it.body, it.timestamp) }
         val shown = sent.filter { m ->
             when (filter) {
                 "Automatic" -> m.sim_type.startsWith("auto_")
@@ -265,6 +330,7 @@ internal fun statStrip(ctx: android.content.Context, items: List<Triple<String, 
 /** Broadcast announcements sent by SMS to every active customer. */
 class UpdatesFragment : LiveListFragment() {
     override val hasFab = true
+    override val hasFilterBar = true
     private var pendingMessage: String? = null
 
     private val smsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -276,7 +342,7 @@ class UpdatesFragment : LiveListFragment() {
 
     override suspend fun render() {
         val ctx = context ?: return
-        val updates = repo.allSms().filter { it.direction == "broadcast" }
+        val updates = repo.allSms().filter { it.direction == "broadcast" && passes(it.phone + " " + it.body, it.timestamp) }
         val all = repo.allSms()
         list.removeAllViews()
         val groupMsgs = all.filter { it.sim_type.startsWith("group") }
