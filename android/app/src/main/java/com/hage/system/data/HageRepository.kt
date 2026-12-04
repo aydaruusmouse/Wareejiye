@@ -307,6 +307,28 @@ class HageRepository(private val db: HageRoomDatabase) {
         return id
     }
 
+    /** New pre-order from the form: saves a new customer (and package) like a new order, then schedules it. */
+    suspend fun createNewPreOrder(sender: String, recharge: String, customerName: String, priceId: String, scheduledAt: String?): String {
+        val pkg = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: error("Choose a package")
+        val phone = sender.trim()
+        val provider = pkg.provider.ifBlank { defaultProvider() }
+        if (db.customerDao().getByPhone(phone) == null) {
+            db.customerDao().upsert(
+                CustomerEntity(
+                    id = UUID.randomUUID().toString(), phone = phone, recharge_number = recharge.trim(),
+                    preferred_service = pkg.service, preferred_provider = provider,
+                    name = customerName.trim().ifBlank { null }, created_at = Instant.now().toString(), transaction_count = 0
+                )
+            )
+        }
+        if (db.customerPackageDao().getAnyBySender(phone) == null) setCustomerPackageExact(phone, pkg.id, provider)
+        val id = createPreOrder(phone, recharge.trim(), pkg.service, pkg.amount, scheduledAt)
+        db.transactionDao().getById(id)?.let { tx ->
+            db.transactionDao().upsert(tx.copy(data = pkg.data_cost, profit = pkg.amount - pkg.data_cost, provider = provider))
+        }
+        return id
+    }
+
     suspend fun createPreOrder(
         sender: String,
         recharge: String,

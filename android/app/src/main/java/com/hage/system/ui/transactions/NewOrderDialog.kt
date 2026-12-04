@@ -27,6 +27,13 @@ import kotlinx.coroutines.launch
  */
 class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
     var onDone: () -> Unit = {}
+    /** Pre-order mode: adds "Send at", no Paid/Debit, one "Save pre-order" button. */
+    private val preOrder get() = arguments?.getBoolean(ARG_PREORDER) == true
+
+    companion object {
+        private const val ARG_PREORDER = "preorder"
+        fun newPreOrder() = NewOrderDialog().apply { arguments = Bundle().apply { putBoolean(ARG_PREORDER, true) } }
+    }
 
     private var _binding: DialogFormSheetBinding? = null
     private val binding get() = _binding!!
@@ -47,12 +54,12 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         if (savedInstanceState != null) { dismiss(); return }
         repo = HageRepository((requireActivity().application as HageApplication).db)
 
-        binding.dialogTitle.text = "New order"
+        binding.dialogTitle.text = if (preOrder) "New pre-order" else "New order"
         binding.dialogSubtitle.text = "Search the sender — existing customers fill in automatically"
         binding.dialogSubtitle.isVisible = true
         binding.dialogIcon.setImageResource(R.drawable.ic_form_order)
-        binding.btnSave.text = "Send now"
-        binding.btnCancel.text = "Save as pending"
+        binding.btnSave.text = if (preOrder) "Save pre-order" else "Send now"
+        binding.btnCancel.text = if (preOrder) "Cancel" else "Save as pending"
         binding.btnClose.setOnClickListener { dismiss() }
 
         viewLifecycleOwner.lifecycleScope.launch { build() }
@@ -72,6 +79,9 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val recharge = FormDialogUi.addField(c, layoutInflater, "Recharge", inputType = InputType.TYPE_CLASS_PHONE)
         val pkg = FormDialogUi.addDropdown(c, "Package", packages.keys.toList(), "")
         val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
+        if (preOrder) (payment.parent as? View)?.visibility = View.GONE
 
         fun senderNumber() = sender.text().substringBefore(" — ").filter { it.isDigit() }
 
@@ -114,16 +124,23 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 number.length < 6 -> "Enter the sender number"
                 recharge.text().filter { it.isDigit() }.length < 6 -> "Enter the recharge number"
                 priceId == null -> "Choose a package"
-                payment.text() !in listOf("Paid", "Debit") -> "Choose Paid or Debit"
+                !preOrder && payment.text() !in listOf("Paid", "Debit") -> "Choose Paid or Debit"
                 else -> null
             }
             if (error != null) { Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show(); return }
             binding.btnSave.isEnabled = false; binding.btnCancel.isEnabled = false
             val ctx = requireContext().applicationContext
             requireActivity().lifecycleScope.launch {
-                runCatching { repo.createNewOrder(number, recharge.text(), name.text(), priceId!!, payment.text(), sendNow) }
+                runCatching {
+                    if (preOrder) {
+                        val at = runCatching {
+                            java.time.LocalDateTime.parse(sendAt!!.text(), fmt).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
+                        }.getOrNull()
+                        repo.createNewPreOrder(number, recharge.text(), name.text(), priceId!!, at)
+                    } else repo.createNewOrder(number, recharge.text(), name.text(), priceId!!, payment.text(), sendNow)
+                }
                     .onSuccess {
-                        Toast.makeText(ctx, if (sendNow) "Order sent for processing" else "Order saved as Pending", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, when { preOrder -> "Pre-order saved — sent when the customer pays"; sendNow -> "Order sent for processing"; else -> "Order saved as Pending" }, Toast.LENGTH_SHORT).show()
                         onDone()
                     }
                     .onFailure { Toast.makeText(ctx, it.message ?: "Could not save the order", Toast.LENGTH_LONG).show() }
@@ -131,7 +148,7 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             }
         }
         binding.btnSave.setOnClickListener { submit(sendNow = true) }
-        binding.btnCancel.setOnClickListener { submit(sendNow = false) }
+        binding.btnCancel.setOnClickListener { if (preOrder) dismiss() else submit(sendNow = false) }
     }
 
     private fun TextInputLayout.text() = editText?.text?.toString()?.trim().orEmpty()

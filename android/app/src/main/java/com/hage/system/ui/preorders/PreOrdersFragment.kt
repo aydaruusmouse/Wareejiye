@@ -39,11 +39,9 @@ class PreOrdersFragment : Fragment(R.layout.fragment_preorders) {
         binding.sectionHeader.btnFilter.setImageResource(R.drawable.ic_add)
         binding.sectionHeader.btnFilter.contentDescription = "New pre-order"
         binding.sectionHeader.btnFilter.setOnClickListener {
-            viewLifecycleOwner.lifecycleScope.launch {
-                DialogForms.preOrder(repo, repo.packageChoices()) {
-                    viewLifecycleOwner.lifecycleScope.launch { refresh(repo) }
-                }.show(parentFragmentManager, "new_preorder")
-            }
+            com.hage.system.ui.transactions.NewOrderDialog.newPreOrder().apply {
+                onDone = { this@PreOrdersFragment.viewLifecycleOwner.lifecycleScope.launch { refresh(repo) } }
+            }.show(parentFragmentManager, "new_preorder")
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
