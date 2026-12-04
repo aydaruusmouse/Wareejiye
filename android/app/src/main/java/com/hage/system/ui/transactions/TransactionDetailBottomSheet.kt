@@ -162,8 +162,6 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
 
             addSection(rows, "Processing")
             addRow(rows, "SIM", tx.sim_no.ifBlank { tx.provider })
-            addRow(rows, "Seller", tx.seller)
-            addRow(rows, "Processed", formatTime(tx.process_time ?: tx.created_at))
 
             val assign = tx.needsAssignment()
             val manualSend = tx.status == "Pending" &&
