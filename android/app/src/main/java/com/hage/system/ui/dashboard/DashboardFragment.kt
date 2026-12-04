@@ -280,7 +280,9 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         }
     }
 
-    private fun renderBalance(routes: List<com.hage.system.data.SimRouteEntity>) {
+    private fun renderBalance(allRoutes: List<com.hage.system.data.SimRouteEntity>) {
+        // Reseller balance = Somtel SIMs only; the Telesom (ZAAD money) SIM is not shown here.
+        val routes = allRoutes.filter { !it.network.equals("Telesom", true) }
         binding.textTotalBalance.text = if (routes.isEmpty()) "—" else formatMoney(routes.sumOf { it.balance })
         val row = binding.balanceCard
         row.removeAllViews()
