@@ -215,16 +215,21 @@ object DialogForms {
     private fun simForm(ctx: android.content.Context, repo: HageRepository, existing: SimRouteEntity?, onDone: () -> Unit): FormDialogFragment {
         val sims = com.hage.system.ussd.PhoneSims.list(ctx)
         val current = existing?.let { com.hage.system.ussd.PhoneSims.bySubscription(ctx, it.subscription_id)?.label }
-        val hints = mutableListOf("SIM number", "Account (phone SIM)", "Service type", "SIM PIN")
+        val hints = mutableListOf("SIM number", "Account (phone SIM)", "SIM phone", "Service type", "SIM PIN")
         val defaults = mutableListOf(
             existing?.sim_no.orEmpty(), current.orEmpty(),
+            if (existing?.network.equals("Telesom", true)) "Telesom" else "Somtel",
             existing?.service ?: "Bundle", existing?.sim_pin.orEmpty()
         )
         // Balance and min balance are not editable: balance comes from *999# / Somtel SMS.
         return FormDialogFragment.newInstance(
             if (existing == null) "Register SIM" else "Edit SIM route",
             hints, defaults,
-            dropdowns = mapOf(1 to sims.map { it.label }.ifEmpty { listOf("No SIM detected — allow Phone permission") })
+            dropdowns = mapOf(
+                1 to sims.map { it.label }.ifEmpty { listOf("No SIM detected — allow Phone permission") },
+                // Somtel = sends bundles; Telesom = receives ZAAD payments and sends wallet refunds.
+                2 to listOf("Somtel", "Telesom")
+            )
         ).apply {
             onSave = { v ->
                 val picked = sims.firstOrNull { it.label == v[1] }
@@ -238,13 +243,12 @@ object DialogForms {
                             base.copy(
                                 sim_no = v[0].ifBlank { picked?.number.orEmpty() },
                                 account_no = picked?.let { "SIM ${it.slot + 1}" } ?: base.account_no,
-                                // Single network for now; routing no longer filters on it.
-                                network = "SOMTEL_SL",
-                                service = v[2],
-                                sim_pin = v[3],
+                                network = if (v[2].equals("Telesom", true)) "Telesom" else "Somtel",
+                                service = v[3],
+                                sim_pin = v[4],
                                 subscription_id = picked?.subscriptionId ?: base.subscription_id,
-                                balance = v.getOrNull(4)?.toDoubleOrNull() ?: base.balance,
-                                min_balance = v.getOrNull(5)?.toDoubleOrNull() ?: base.min_balance
+                                balance = v.getOrNull(5)?.toDoubleOrNull() ?: base.balance,
+                                min_balance = v.getOrNull(6)?.toDoubleOrNull() ?: base.min_balance
                             )
                         )
                     }

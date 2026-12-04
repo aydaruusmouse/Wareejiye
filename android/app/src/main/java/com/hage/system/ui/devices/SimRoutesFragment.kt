@@ -111,7 +111,7 @@ open class SimRoutesFragment : Fragment() {
         override fun onBindViewHolder(holder: RouteVH, position: Int) {
             val r = items[position]
             holder.sim.text = r.sim_no
-            holder.network.text = r.network
+            holder.network.text = if (r.network.equals("Telesom", true)) "Telesom" else "Somtel"
             holder.service.text = r.service
             holder.balance.text = formatMoney(r.balance)
             holder.pin.text = if (r.sim_pin.isBlank()) "Not set" else "••••"

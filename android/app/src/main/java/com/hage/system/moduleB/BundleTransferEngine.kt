@@ -275,8 +275,8 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
 
     /** A route qualifies when it is enabled, its device is online, and its float covers this bundle. */
     private suspend fun selectRoute(tx: TransactionEntity): SimRouteEntity? =
-        // Any enabled SIM route can send; its service type (Data / Bundle) does not restrict packages.
-        db.simRouteDao().getEnabled().firstOrNull()
+        // Bundles go out on a Somtel SIM; the Telesom SIM is only for ZAAD payments / wallet refunds.
+        db.simRouteDao().getEnabled().firstOrNull { !it.network.equals("Telesom", true) }
 
     private suspend fun markUnsuccessful(tx: TransactionEntity, reason: String) {
         db.transactionDao().upsert(tx.copy(status = "Unsuccessful", failure_reason = reason))

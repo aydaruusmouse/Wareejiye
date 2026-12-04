@@ -1,0 +1,52 @@
+package com.hage.system.moduleB
+
+import android.content.Context
+import android.util.Log
+import com.hage.system.data.HageRoomDatabase
+import com.hage.system.ussd.SendMoneyUssdInteractive
+import com.hage.system.ussd.UssdExecutor
+import com.hage.system.ussd.UssdResult
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+/**
+ * Refunds a customer's wallet with ZAAD from the Telesom SIM (the SIM that receives customer payments):
+ *   step 1  dial *220*{customer phone}*{amount}#
+ *   step 2  answer the PIN prompt with that SIM's PIN
+ * The wallet is set to 0 only when ZAAD confirms the transfer.
+ */
+object WalletRefund {
+    private const val TAG = "HageRefund"
+    const val TELESOM = "Telesom"
+
+    private val SUCCESS = listOf("u dirtay", "u wareejisay", "waxaad dirtay", "la diray", "success", "guul", "sent")
+    private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "failed", "incorrect", "invalid", "error", "ma guulaysan", "lama")
+
+    data class Result(val ok: Boolean, val message: String)
+
+    suspend fun refund(context: Context, db: HageRoomDatabase, customerPhone: String): Result {
+        val customer = db.customerDao().getByPhone(customerPhone) ?: return Result(false, "Customer not found")
+        val amount = customer.balance
+        if (amount <= 0) return Result(false, "Wallet is empty")
+        val route = db.simRouteDao().getAll().firstOrNull { it.enabled && it.network.equals(TELESOM, true) }
+            ?: return Result(false, "No Telesom SIM — set 'SIM phone: Telesom' on the SIM that receives payments")
+        if (route.sim_pin.isBlank()) return Result(false, "Set the PIN on the Telesom SIM ${route.sim_no} first")
+
+        val phone = customer.phone.filter { it.isDigit() }
+        val code = "*220*$phone*${"%.0f".format(amount)}#"
+        Log.i(TAG, "Refund ${"%.0f".format(amount)} to $phone via SIM ${route.sim_no}")
+        val results = SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, route.sim_pin)
+
+        val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
+        val failed = results.filterIsInstance<UssdResult.Failure>().firstOrNull()
+        Log.i(TAG, "Refund reply: ${text.take(200)}")
+        if (failed != null) return Result(false, (failed.message ?: "").ifBlank { "USSD failed (code ${failed.code})" })
+        val ok = SUCCESS.any { text.contains(it, true) } && FAILURE.none { text.contains(it, true) }
+        if (!ok) return Result(false, text.ifBlank { "No confirmation from ZAAD" }.take(160))
+
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        val note = "Refunded SLSH ${"%,.0f".format(amount)} by ZAAD on $stamp"
+        db.customerDao().upsert(customer.copy(balance = 0.0, notes = listOf(customer.notes, note).filter { it.isNotBlank() }.joinToString("\n")))
+        return Result(true, note)
+    }
+}

@@ -112,19 +112,21 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         }.show(parentFragmentManager, "customer_detail")
     }
 
-    /** The customer's balance was refunded (or settled) outside the app — set it back to 0. */
+    /** Refund the wallet with ZAAD from the Telesom SIM: *220*{phone}*{amount}# then the SIM's PIN. */
     private fun confirmClearBalance(c: CustomerEntity) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("Refund balance of ${c.phone}?")
-            .setMessage("Wallet balance SLSH " + "%,.0f".format(c.balance) + " will be refunded and set to 0. Do this after you have sent the money back to the customer.")
+            .setMessage("Send SLSH " + "%,.0f".format(c.balance) + " back to ${c.phone} with ZAAD from the Telesom SIM " +
+                "(*220*${c.phone}*" + "%.0f".format(c.balance) + "#). The wallet becomes 0 when ZAAD confirms.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Refund balance") { _, _ ->
+                val app = requireActivity().application as com.hage.system.HageApplication
+                val ctx = requireContext().applicationContext
+                android.widget.Toast.makeText(ctx, "Dialling ZAAD refund…", android.widget.Toast.LENGTH_SHORT).show()
                 viewLifecycleOwner.lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val db = (requireActivity().application as com.hage.system.HageApplication).db
-                        db.customerDao().getByPhone(c.phone)?.let { db.customerDao().upsert(it.copy(balance = 0.0)) }
-                    }
-                    refresh()
+                    val r = com.hage.system.moduleB.WalletRefund.refund(ctx, app.db, c.phone)
+                    android.widget.Toast.makeText(ctx, if (r.ok) "✓ ${r.message}" else "Refund not done: ${r.message}", android.widget.Toast.LENGTH_LONG).show()
+                    if (isAdded) refresh()
                 }
             }
             .show()
