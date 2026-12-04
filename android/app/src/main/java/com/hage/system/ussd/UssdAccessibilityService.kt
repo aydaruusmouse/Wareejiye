@@ -1076,7 +1076,7 @@ class UssdAccessibilityService : AccessibilityService() {
             edit.recycle()
             if (!typed) continue
             val clicked = clickConfirm(root)
-            Log.i(TAG, "answerPopup: typed '$reply' clicked=$clicked pkg=$pkg prompt=${prompt.take(160)}")
+            Log.i(TAG, "answerPopup: typed '${if (reply.length > 1) "****" else reply}' clicked=$clicked pkg=$pkg prompt=${prompt.take(160)}")
             if (clicked) return prompt
         }
         return null
