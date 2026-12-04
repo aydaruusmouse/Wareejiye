@@ -83,5 +83,13 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".data.SmsReport"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.hage.system.SMS_SENT" />
+                <action android:name="com.hage.system.SMS_DELIVERED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

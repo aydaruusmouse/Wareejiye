@@ -46,8 +46,8 @@ class MessagingHubFragment : Fragment(R.layout.fragment_hub) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentHubBinding.bind(view)
         // Inbox = received · Sent = automatic + single messages · Group SMS = broadcasts · Alerts = business alerts.
-        val tabs = listOf("Inbox", "Sent", "Groups", "Alerts")
-        binding.viewPager.adapter = HubPagerAdapter(this, listOf(SmsFragment(), SentSmsFragment(), UpdatesFragment(), BusinessAlertsFragment()))
+        val tabs = listOf("Inbox", "Sent", "Groups")
+        binding.viewPager.adapter = HubPagerAdapter(this, listOf(SmsFragment(), SentSmsFragment(), UpdatesFragment()))
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, pos -> tab.text = tabs[pos] }.attach()
     }
 }
@@ -127,7 +127,7 @@ class SentSmsFragment : LiveListFragment() {
         val shown = sent.filter { m ->
             when (filter) {
                 "Automatic" -> m.sim_type.startsWith("auto_")
-                "Group" -> m.sim_type == "group"
+                "Group" -> m.sim_type.startsWith("group")
                 "Failed" -> m.direction == "outbound-failed"
                 else -> true
             }
@@ -136,7 +136,7 @@ class SentSmsFragment : LiveListFragment() {
         list.addView(statStrip(ctx, listOf(
             Triple("Today", sent.count { isToday(it.timestamp) }.toString(), "Processing"),
             Triple("Automatic", sent.count { it.sim_type.startsWith("auto_") }.toString(), "Successful"),
-            Triple("Group", sent.count { it.sim_type == "group" }.toString(), "Scheduled"),
+            Triple("Delivered", sent.count { it.direction == "outbound-delivered" }.toString(), "Scheduled"),
             Triple("Failed", sent.count { it.direction == "outbound-failed" }.toString(), "Unsuccessful")
         )))
         // Filter chips
@@ -146,7 +146,7 @@ class SentSmsFragment : LiveListFragment() {
                 listOf("All", "Automatic", "Group", "Failed").forEach { f ->
                     addView(Cards.chip(ctx, f + " " + when (f) {
                         "Automatic" -> sent.count { it.sim_type.startsWith("auto_") }
-                        "Group" -> sent.count { it.sim_type == "group" }
+                        "Group" -> sent.count { it.sim_type.startsWith("group") }
                         "Failed" -> sent.count { it.direction == "outbound-failed" }
                         else -> sent.size
                     }, if (f == filter) "Successful" else "Blocked").apply {
@@ -164,8 +164,10 @@ class SentSmsFragment : LiveListFragment() {
         shown.forEach { m ->
             val (label, status) = com.hage.system.data.SmsOut.kindLabel(m.sim_type)
             val failed = m.direction == "outbound-failed"
-            val icon = when (m.sim_type) { "auto_topup" -> "↑"; "auto_extra" -> "+"; "auto_refund" -> "↩"; "group" -> "👥"; else -> "✉" }
-            list.addView(messageCard(ctx, m.phone, if (failed) "Failed · $label" else label, if (failed) "Unsuccessful" else status,
+            val icon = when { m.sim_type == "auto_topup" -> "↑"; m.sim_type == "auto_extra" -> "+"; m.sim_type == "auto_refund" -> "↩"
+                m.sim_type.startsWith("group") -> "👥"; else -> "✉" }
+            val (st, stColor) = com.hage.system.data.SmsOut.statusLabel(m.direction)
+            list.addView(messageCard(ctx, m.phone, "$label · $st", if (failed) "Unsuccessful" else stColor,
                 m.body, formatTime(m.timestamp), icon))
         }
     }
@@ -275,17 +277,57 @@ class UpdatesFragment : LiveListFragment() {
     override suspend fun render() {
         val ctx = context ?: return
         val updates = repo.allSms().filter { it.direction == "broadcast" }
+        val all = repo.allSms()
         list.removeAllViews()
+        val groupMsgs = all.filter { it.sim_type.startsWith("group") }
         list.addView(statStrip(ctx, listOf(
             Triple("Campaigns", updates.size.toString(), "Scheduled"),
-            Triple("Messages", repo.allSms().count { it.sim_type == "group" }.toString(), "Successful"),
-            Triple("Failed", repo.allSms().count { it.sim_type == "group" && it.direction == "outbound-failed" }.toString(), "Unsuccessful")
+            Triple("Delivered", groupMsgs.count { it.direction == "outbound-delivered" }.toString(), "Successful"),
+            Triple("Failed", groupMsgs.count { it.direction == "outbound-failed" }.toString(), "Unsuccessful")
         )))
         if (updates.isEmpty()) {
-            list.addView(Cards.empty(ctx, "No group SMS yet. Tap + to send a message to a group of customers."))
+            list.addView(Cards.empty(ctx, "No campaigns yet. Tap + to send an SMS to a group of customers."))
             return
         }
-        updates.forEach { u -> list.addView(messageCard(ctx, "Group message", u.phone, "Successful", u.body, formatTime(u.timestamp), "👥")) }
+        updates.forEach { u -> list.addView(campaignCard(ctx, u, all.filter { it.sim_type == u.sim_type && it.direction != "broadcast" })) }
+    }
+
+    /** Campaign: name, message, delivery report (delivered / sent / failed / sending) and success rate. Tap for the list. */
+    private fun campaignCard(ctx: android.content.Context, c: SmsMessageEntity, msgs: List<SmsMessageEntity>) = Cards.card(ctx) {
+        val total = msgs.size
+        val delivered = msgs.count { it.direction == "outbound-delivered" }
+        val sentOnly = msgs.count { it.direction == "outbound" }
+        val failed = msgs.count { it.direction == "outbound-failed" }
+        val sending = total - delivered - sentOnly - failed
+        val rate = if (total == 0) 0 else delivered * 100 / total
+        addView(Cards.headerRow(ctx, c.phone.ifBlank { "Campaign" }, "$rate% delivered", if (rate >= 80) "Successful" else if (rate >= 40) "Pending" else "Unsuccessful"))
+        addView(Cards.muted(ctx, formatTime(c.timestamp) + " · $total recipients"))
+        addView(Cards.body(ctx, c.body).apply { setPadding(0, 10, 0, 10); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
+        // Progress bar: delivered (green) / sent (blue) / failed (red)
+        val d = ctx.resources.displayMetrics.density
+        addView(LinearLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (8 * d).toInt()).apply { bottomMargin = (8 * d).toInt() }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 4 * d; setColor(0xFFEDEDF2.toInt()) }
+            clipToOutline = true
+            listOf(delivered to "Successful", sentOnly to "Processing", failed to "Unsuccessful").forEach { (n, st) ->
+                if (n > 0) addView(View(ctx).apply {
+                    setBackgroundColor(ContextCompat.getColor(ctx, com.hage.system.ui.StatusColors.textRes(st)))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, n.toFloat())
+                })
+            }
+            if (sending > 0 || total == 0) addView(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, maxOf(sending, 1).toFloat()) })
+        })
+        addView(Cards.statRow(ctx, "Delivered", delivered.toString(), R.color.status_success))
+        addView(Cards.statRow(ctx, "Sent (no delivery report yet)", sentOnly.toString()))
+        addView(Cards.statRow(ctx, "Failed / not delivered", failed.toString(), if (failed > 0) R.color.status_failed else R.color.hage_on_surface))
+        if (sending > 0) addView(Cards.statRow(ctx, "Still sending", sending.toString(), R.color.status_pending))
+        isClickable = true
+        setOnClickListener { showRecipients(ctx, c.phone, msgs) }
+    }
+
+    private fun showRecipients(ctx: android.content.Context, name: String, msgs: List<SmsMessageEntity>) {
+        val lines = msgs.sortedBy { it.direction }.joinToString("\n") { m -> m.phone + "  —  " + com.hage.system.data.SmsOut.statusLabel(m.direction).first }
+        MaterialAlertDialogBuilder(ctx).setTitle(name).setMessage(lines.ifBlank { "No recipients" }).setPositiveButton("Close", null).show()
     }
 
     override fun onFab() {
@@ -310,6 +352,7 @@ class UpdatesFragment : LiveListFragment() {
 
             val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; val p = Cards.px(ctx, R.dimen.space_lg); setPadding(p, p / 2, p, 0) }
             val inflater = LayoutInflater.from(ctx)
+            val fName = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Campaign name (e.g. December offer)")
             val fPkg = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Package", pkgLabels, pkgLabels.first())
             val fStatus = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Customers", listOf("Active", "Active + Blocked", "Blocked"), "Active")
             val fWallet = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
@@ -326,6 +369,7 @@ class UpdatesFragment : LiveListFragment() {
                 .setPositiveButton("Next") { _, _ ->
                     val text = fMsg.v()
                     if (text.isBlank()) { Toast.makeText(ctx, "Write a message", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                    val campaign = fName.v().ifBlank { "Campaign " + java.time.LocalDate.now() }
                     val chosen = customers.filter { c ->
                         val pk = pkgs[c.phone]
                         (fPkg.v() == "All packages" || (pk != null && pk.service + " · " + "%,.0f".format(pk.price) == fPkg.v())) &&
@@ -340,27 +384,28 @@ class UpdatesFragment : LiveListFragment() {
                     if (targets.isEmpty()) { Toast.makeText(ctx, "No customers match", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val simId = sims.getOrNull(simLabels.indexOf(fSim.v()))?.id
                     MaterialAlertDialogBuilder(ctx)
-                        .setTitle("Send to ${targets.size} numbers?")
+                        .setTitle("“$campaign” — send to ${targets.size} numbers?")
                         .setMessage("From ${fSim.v()}. SMS are sent one by one in the background.\n\nExample:\n${targets.first().second}")
                         .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Send") { _, _ -> sendGroup(targets, simId, text) }
+                        .setPositiveButton("Send") { _, _ -> sendGroup(targets, simId, text, campaign) }
                         .show()
                 }
                 .show()
         }
     }
 
-    private fun sendGroup(targets: List<Pair<String, String>>, simId: String?, template: String) {
+    private fun sendGroup(targets: List<Pair<String, String>>, simId: String?, template: String, campaign: String) {
         val app = requireActivity().application as com.hage.system.HageApplication
         Toast.makeText(app, "Sending ${targets.size} SMS in the background…", Toast.LENGTH_LONG).show()
         app.appScope.launch {
+            val kind = com.hage.system.data.SmsOut.groupKind(java.util.UUID.randomUUID().toString())
+            com.hage.system.data.HageRepository(app.db).saveBroadcast(template, campaign, kind)
             var ok = 0
             targets.forEach { (num, body) ->
-                if (com.hage.system.data.SmsOut.send(app, app.db, num, body, simId, kind = "group")) ok++
+                if (com.hage.system.data.SmsOut.send(app, app.db, num, body, simId, kind = kind)) ok++
                 kotlinx.coroutines.delay(3000)   // slow, steady sending (Android limits bulk SMS)
             }
-            com.hage.system.data.HageRepository(app.db).saveBroadcast(template, ok, targets.size)
-            withContext(Dispatchers.Main) { Toast.makeText(app, "Group SMS: $ok of ${targets.size} sent", Toast.LENGTH_LONG).show() }
+            withContext(Dispatchers.Main) { Toast.makeText(app, "“$campaign”: $ok of ${targets.size} sent — see the delivery report in Groups", Toast.LENGTH_LONG).show() }
         }
     }
 }

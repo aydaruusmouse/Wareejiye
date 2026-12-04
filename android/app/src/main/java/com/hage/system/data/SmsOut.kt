@@ -34,9 +34,20 @@ object SmsOut {
         AUTO_TOPUP -> "Auto · Top-up needed" to "Pending"
         AUTO_EXTRA -> "Auto · Extra kept" to "Processing"
         AUTO_REFUND -> "Auto · Refund done" to "Successful"
-        "group" -> "Group SMS" to "Scheduled"
-        else -> "Sent" to "Blocked"
+        else -> if (kind.startsWith("group")) "Group SMS" to "Scheduled" else "Sent" to "Blocked"
     }
+
+    /** Group kind for one campaign: "group|<campaign id>". */
+    fun groupKind(campaignId: String) = "group|$campaignId"
+
+    /** Delivery status → label + colour status. */
+    fun statusLabel(direction: String): Pair<String, String> = when (direction) {
+        "outbound-delivered" -> "Delivered" to "Successful"
+        "outbound" -> "Sent" to "Processing"
+        "outbound-failed" -> "Failed" to "Unsuccessful"
+        else -> "Sending…" to "Pending"
+    }
+
 
     private fun n(v: Double) = "%,.0f".format(v)
 
@@ -73,15 +84,24 @@ object SmsOut {
             Build.VERSION.SDK_INT >= 31 -> ctx.getSystemService(SmsManager::class.java)
             else -> SmsManager.getDefault()
         }
-        val ok = runCatching { manager.sendMultipartTextMessage(phone, null, manager.divideMessage(text), null, null) }
-            .onFailure { Log.w(TAG, "Send to $phone failed: ${it.message}") }.isSuccess
+        val msgId = UUID.randomUUID().toString()
+        // Saved first as "outbound-pending"; Android's sent / delivered reports update it (see SmsReport).
         db.smsDao().insert(
             SmsMessageEntity(
-                id = UUID.randomUUID().toString(), phone = phone, body = text,
-                direction = if (ok) "outbound" else "outbound-failed", sim_type = kind,
+                id = msgId, phone = phone, body = text, direction = "outbound-pending", sim_type = kind,
                 timestamp = Instant.now().toString(), processed = true
             )
         )
+        val parts = manager.divideMessage(text)
+        fun pi(action: String, i: Int) = android.app.PendingIntent.getBroadcast(
+            ctx, (msgId.hashCode() * 31 + i) * 2 + (if (action == SmsReport.SENT) 0 else 1),
+            android.content.Intent(action).setPackage(ctx.packageName).putExtra("id", msgId).putExtra("last", i == parts.size - 1),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        val sent = ArrayList(parts.indices.map { pi(SmsReport.SENT, it) })
+        val delivered = ArrayList(parts.indices.map { pi(SmsReport.DELIVERED, it) })
+        val ok = runCatching { manager.sendMultipartTextMessage(phone, null, parts, sent, delivered) }
+            .onFailure { Log.w(TAG, "Send to $phone failed: ${it.message}") }.isSuccess
+        if (!ok) db.smsDao().setDirection(msgId, "outbound-failed")
         Log.i(TAG, "SMS to $phone via ${route?.sim_no ?: "default SIM"}: ${if (ok) "sent" else "FAILED"}")
         return ok
     }
