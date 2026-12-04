@@ -110,9 +110,12 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val rows = binding.detailRows
             rows.removeAllViews()
             // Big amount as paid, with the time underneath.
-            val extraPaid = com.hage.system.data.Profit.extraPaid(tx, repo.allPrices())
+            val allPkgs = repo.allPrices()
+            val extraPaid = com.hage.system.data.Profit.extraPaid(tx, allPkgs)
+            val bundlePrice = com.hage.system.data.Profit.bundlePrice(tx, allPkgs)
             rows.addView(TextView(ctx).apply {
-                text = if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price - extraPaid) else formatMoney(tx.price)
+                text = if (tx.currency == "SLSH" && extraPaid > 0) "SLSH " + "%,.0f".format(bundlePrice)
+                    else if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
                 textSize = 28f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
@@ -153,9 +156,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             addRow(rows, "Price", com.hage.system.data.Profit.priceLabel(ctx, tx))
             val extra = com.hage.system.data.Profit.extraPaid(tx, repo.allPrices())
             if (extra > 0) {
-                addRow(rows, "Bundle price", "SLSH " + "%,.0f".format(tx.price - extra))
+                addRow(rows, "Bundle price", "SLSH " + "%,.0f".format(bundlePrice))
                 addRow(rows, "Extra paid", "SLSH " + "%,.0f".format(extra) + " → customer wallet")
                 addRow(rows, "Customer paid", "SLSH " + "%,.0f".format(tx.price))
+                val earlier = bundlePrice + extra - tx.price
+                if (earlier > 0) addRow(rows, "Earlier top-ups combined", "SLSH " + "%,.0f".format(earlier))
             }
             addRow(rows, "Data", formatMoney(tx.data))
             addRow(rows, "Profit", com.hage.system.data.Profit.usdSigned(com.hage.system.data.Profit.orderProfit(ctx, tx)))
