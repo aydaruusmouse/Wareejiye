@@ -140,7 +140,7 @@
                 android:id="@+id/statusGrid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:columnCount="3">
+                android:columnCount="2">
 
                 <include android:id="@+id/kpiPending" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />
                 <include android:id="@+id/kpiProcessing" layout="@layout/item_kpi_colored" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_columnWeight="1" android:layout_margin="3dp" />

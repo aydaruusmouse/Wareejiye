@@ -24,6 +24,9 @@ object WalletRefund {
 
     data class Result(val ok: Boolean, val message: String)
 
+    /** Written on each order whose extra was refunded; order details look for it. */
+    const val REFUND_MARK = "Extra refunded"
+
     suspend fun refund(context: Context, db: HageRoomDatabase, customerPhone: String): Result {
         val customer = db.customerDao().getByPhone(customerPhone) ?: return Result(false, "Customer not found")
         val amount = customer.balance
@@ -45,6 +48,27 @@ object WalletRefund {
         if (!ok) return Result(false, text.ifBlank { "No confirmation from ZAAD" }.take(160))
 
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        val tix = Regex("""Tix:\s*(\d+)""").find(text)?.groupValues?.get(1)
+        // Orders whose extra went into this wallet and were not refunded yet: record the refund on each.
+        // Newest first, only as many as the refunded amount covers (older extras may already have paid for a bundle).
+        var left = amount
+        db.transactionDao().getAll()
+            .filter { it.sender == customer.phone && it.activity_json.contains("Excess ") && !it.activity_json.contains(REFUND_MARK) }
+            .sortedByDescending { it.created_at }
+            .takeWhile { tx ->
+                val ex = Regex("""Excess ([\d,]+)""").find(tx.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+                (left > 0.5).also { left -= ex }
+            }
+            .forEach { tx ->
+                val arr = org.json.JSONArray(tx.activity_json)
+                arr.put(org.json.JSONObject().apply {
+                    put("id", java.util.UUID.randomUUID().toString())
+                    put("timestamp", java.time.Instant.now().toString())
+                    put("message", "$REFUND_MARK by ZAAD on $stamp" + (tix?.let { " (Tix $it)" } ?: ""))
+                    put("type", "system")
+                })
+                db.transactionDao().upsert(tx.copy(activity_json = arr.toString()))
+            }
         val note = "Refunded SLSH ${"%,.0f".format(amount)} by ZAAD on $stamp"
         db.customerDao().upsert(customer.copy(balance = 0.0, notes = listOf(customer.notes, note).filter { it.isNotBlank() }.joinToString("\n")))
         return Result(true, note)

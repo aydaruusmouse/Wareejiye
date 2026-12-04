@@ -177,17 +177,18 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 cornerRadius = 12 * d
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
             }
-            // Two compact lines: [icon] label, then the number.
-            kpi.root.setPadding((4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt())
-            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
+            // One line: [icon] label ……… number (two tiles per row).
+            kpi.root.setPadding((10 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
+            (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            (kpi.kpiIcon.parent as? android.view.View)?.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
             kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (18 * d).toInt(); height = (18 * d).toInt() }
             kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
             kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
-            kpi.kpiLabel.textSize = 11f
-            kpi.kpiValue.textSize = 17f
+            kpi.kpiLabel.textSize = 13f
+            kpi.kpiValue.textSize = 18f
             kpi.kpiValue.setTextColor(color)
-            (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin = (2 * d).toInt()
-            (kpi.kpiValue.layoutParams as android.widget.LinearLayout.LayoutParams).gravity = android.view.Gravity.CENTER_HORIZONTAL
+            kpi.kpiValue.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
         }
     }
 

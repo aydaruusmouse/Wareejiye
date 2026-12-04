@@ -120,11 +120,14 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
             })
+            // "Extra refunded by ZAAD on … (Tix …)" when the wallet was refunded after this order.
+            val refundNote = Regex(""""message":"(Extra refunded[^"]*)"""").find(tx.activity_json)?.groupValues?.get(1)
             if (extraPaid > 0) rows.addView(TextView(ctx).apply {
-                text = "+ SLSH " + "%,.0f".format(extraPaid) + " extra  →  customer wallet"
+                text = "+ SLSH " + "%,.0f".format(extraPaid) + " extra  " +
+                    (refundNote?.replace("Extra refunded", "—  refunded")?.let { it } ?: "→  customer wallet")
                 textSize = 14f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_primary))
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, if (refundNote != null) R.color.status_success else R.color.hage_primary))
             })
             rows.addView(TextView(ctx).apply {
                 text = formatTime(tx.created_at) + (tx.channel.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
@@ -157,7 +160,8 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val extra = com.hage.system.data.Profit.extraPaid(tx, repo.allPrices())
             if (extra > 0) {
                 addRow(rows, "Bundle price", "SLSH " + "%,.0f".format(bundlePrice))
-                addRow(rows, "Extra paid", "SLSH " + "%,.0f".format(extra) + " → customer wallet")
+                addRow(rows, "Extra paid", "SLSH " + "%,.0f".format(extra) +
+                    if (tx.activity_json.contains("Extra refunded")) " — refunded" else " → customer wallet")
                 addRow(rows, "Customer paid", "SLSH " + "%,.0f".format(tx.price))
                 val earlier = bundlePrice + extra - tx.price
                 if (earlier > 0) addRow(rows, "Earlier top-ups combined", "SLSH " + "%,.0f".format(earlier))
