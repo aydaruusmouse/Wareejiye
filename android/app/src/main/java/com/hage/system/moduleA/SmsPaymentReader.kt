@@ -179,12 +179,15 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         // min–max covers the amount, else the cheapest of that service) — so a changed price still works.
         val exact = if (customer != null && pkg != null && recharge.isNotBlank()) {
             val sameService = db.priceDao().getAll().filter { it.enabled && it.service.equals(pkg.service, ignoreCase = true) }
-            sameService.firstOrNull { it.amount == pkg.price }
-                ?: sameService.firstOrNull { p ->
+            val total = parsed.amount + customer.balance
+            // 1) A bundle of this service the money pays for: exact price, else the dearest one whose min–max covers it.
+            sameService.firstOrNull { it.amount == total }
+                ?: sameService.filter { p ->
                     val min = if (p.min_amount > 0) p.min_amount else p.amount
                     val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
-                    parsed.amount + customer.balance in min..max
-                }
+                    total in min..max
+                }.maxByOrNull { it.amount }
+                // 2) Not enough for any bundle → wait for a top-up towards the cheapest bundle of this service.
                 ?: sameService.minByOrNull { it.amount }
         } else null
         if (exact != null) Log.i(tag, "Balance rules package: ${exact.service} price=${exact.amount} min=${exact.min_amount} max=${exact.max_amount}")
