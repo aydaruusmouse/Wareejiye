@@ -63,11 +63,11 @@ class HageRepository(private val db: HageRoomDatabase) {
         return db.smsDao().getAll().filter { it.phone.contains(q) || it.body.contains(q) }
     }
 
-    suspend fun saveBroadcast(body: String, recipients: Int) {
+    suspend fun saveBroadcast(body: String, recipients: Int, total: Int = recipients) {
         db.smsDao().insert(
             SmsMessageEntity(
                 id = UUID.randomUUID().toString(),
-                phone = "All customers ($recipients)",
+                phone = "$recipients of $total sent",
                 body = body,
                 direction = "broadcast",
                 sim_type = "outbound",

@@ -29,6 +29,15 @@ object SmsOut {
     const val AUTO_EXTRA = "auto_extra"
     const val AUTO_REFUND = "auto_refund"
 
+    /** Label + colour status for a sent message's kind. */
+    fun kindLabel(kind: String): Pair<String, String> = when (kind) {
+        AUTO_TOPUP -> "Auto · Top-up needed" to "Pending"
+        AUTO_EXTRA -> "Auto · Extra kept" to "Processing"
+        AUTO_REFUND -> "Auto · Refund done" to "Successful"
+        "group" -> "Group SMS" to "Scheduled"
+        else -> "Sent" to "Blocked"
+    }
+
     private fun n(v: Double) = "%,.0f".format(v)
 
     fun topupText(bundle: String, paid: Double, missing: Double) =
@@ -46,11 +55,11 @@ object SmsOut {
     /** Automatic message, if that type is switched on. Never throws. */
     suspend fun auto(ctx: Context, db: HageRoomDatabase, key: String, phone: String, text: String) {
         if (!enabled(ctx, key) || phone.isBlank()) return
-        runCatching { send(ctx, db, phone, text, simId = null) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
+        runCatching { send(ctx, db, phone, text, simId = null, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
-    suspend fun send(ctx: Context, db: HageRoomDatabase, phone: String, text: String, simId: String?): Boolean {
+    suspend fun send(ctx: Context, db: HageRoomDatabase, phone: String, text: String, simId: String?, kind: String = "manual"): Boolean {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "No SEND_SMS permission"); return false
         }
@@ -69,7 +78,7 @@ object SmsOut {
         db.smsDao().insert(
             SmsMessageEntity(
                 id = UUID.randomUUID().toString(), phone = phone, body = text,
-                direction = if (ok) "outbound" else "outbound-failed", sim_type = "sent",
+                direction = if (ok) "outbound" else "outbound-failed", sim_type = kind,
                 timestamp = Instant.now().toString(), processed = true
             )
         )
