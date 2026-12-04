@@ -451,7 +451,10 @@ class HageRepository(private val db: HageRoomDatabase) {
         scheduledAt: String?,
         isPreOrder: Boolean = false
     ): String {
-        val priceEntry = db.priceDao().getByService(service) ?: db.priceDao().getByAmount(price)
+        // Exact bundle: same service and price; only fall back when the service has a single bundle.
+        val priceEntry = db.priceDao().getMatch(service, price)
+            ?: db.priceDao().getAll().filter { it.service == service }.singleOrNull()
+            ?: db.priceDao().getByAmount(price)
         val dataCost = priceEntry?.data_cost ?: 0.0
         val id = UUID.randomUUID().toString()
         val now = Instant.now().toString()

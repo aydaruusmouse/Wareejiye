@@ -228,8 +228,20 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
             return
         }
 
-        val serviceCode = db.priceDao().getMatch(tx.service, tx.price)?.ussd_service_code
-            ?: db.priceDao().getByService(tx.service)?.ussd_service_code ?: "1"
+        // The exact bundle chosen for this order: same service AND same Data value (set when the payment was matched).
+        // Never guess between several bundles of a service — a wrong guess sends a dearer bundle.
+        val sameService = db.priceDao().getAll().filter { it.enabled && it.service.equals(tx.service, ignoreCase = true) }
+        val pkg = sameService.firstOrNull { tx.data > 0 && kotlin.math.abs(it.data_cost - tx.data) < 0.0001 }
+            ?: sameService.firstOrNull { it.amount == tx.price }
+            ?: sameService.singleOrNull()
+        if (pkg == null || pkg.ussd_service_code.isBlank()) {
+            db.transactionDao().upsert(tx.copy(status = "Invalid", hold_reason = null,
+                failure_reason = "Cannot tell which ${tx.service} bundle to send (data ${tx.data}, paid ${tx.price}) — assign the package and resend"))
+            addActivity(tx.id, "Not sent: no exact bundle match for service '${tx.service}' data=${tx.data}")
+            return
+        }
+        val serviceCode = pkg.ussd_service_code
+        Log.i(tag, "Bundle for ${tx.id.take(8)}: ${pkg.service} data=${pkg.data_cost} price=${pkg.amount} ussd=${pkg.ussd_service_code.replace(Regex("\\{PIN\\}"), "****")}")
         db.transactionDao().upsert(
             tx.copy(status = "Processing", sim_no = route.sim_no, account_no = route.account_no)
         )
