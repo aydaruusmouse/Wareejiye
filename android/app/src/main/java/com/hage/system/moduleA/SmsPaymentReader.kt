@@ -178,22 +178,31 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         // Package for the rules: exact price first; otherwise the customer's service (the package whose
         // min–max covers the amount, else the cheapest of that service) — so a changed price still works.
         val exact = if (customer != null && pkg != null && recharge.isNotBlank()) {
-            val sameService = db.priceDao().getAll().filter { it.enabled && it.service.equals(pkg.service, ignoreCase = true) }
+            // Only bundles priced in the payment's currency (shilling prices are 100+, dollar prices are small).
+            val enabled = db.priceDao().getAll().filter { it.enabled && (it.amount >= 100) == (parsed.currency == "SLSH") }
+            val sameService = enabled.filter { it.service.equals(pkg.service, ignoreCase = true) }
+            // Family = services starting with the same word, e.g. "Casri Bundle", "Casri Unlimited", "Casri Limited".
+            val familyWord = pkg.service.trim().substringBefore(' ').lowercase()
+            val family = enabled.filter { it.service.trim().substringBefore(' ').lowercase() == familyWord }
             val total = parsed.amount + customer.balance
-            // 1) A bundle of this service the money pays for: exact price, else the dearest one whose min–max covers it.
-            sameService.firstOrNull { it.amount == total }
-                ?: sameService.filter { p ->
-                    val min = if (p.min_amount > 0) p.min_amount else p.amount
-                    val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
-                    total in min..max
-                }.maxByOrNull { it.amount }
-                // 2) Not enough for any bundle → wait for a top-up towards the cheapest bundle of this service.
-                ?: sameService.minByOrNull { it.amount }
+            fun covers(p: com.hage.system.data.PriceEntryEntity): Boolean {
+                val min = if (p.min_amount > 0) p.min_amount else p.amount
+                val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
+                return total in min..max
+            }
+            fun pick(list: List<com.hage.system.data.PriceEntryEntity>) =
+                list.firstOrNull { it.amount == total } ?: list.filter { covers(it) }.maxByOrNull { it.amount }
+            // 1) A bundle of the customer's own service the money pays for.
+            // 2) Else a bundle of the same family (e.g. a 0.5/1 customer who sends the price of the 0.12 or 0.25 bundle).
+            // 3) Else wait for a top-up towards the cheapest bundle of the family.
+            pick(sameService) ?: pick(family) ?: family.minByOrNull { it.amount } ?: sameService.minByOrNull { it.amount }
         } else null
         if (exact != null) Log.i(tag, "Balance rules package: ${exact.service} price=${exact.amount} min=${exact.min_amount} max=${exact.max_amount}")
         else if (customer != null) Log.w(tag, "Balance rules skipped for ${parsed.senderNumber}: no enabled package for service '${pkg?.service}' (recharge='${recharge}')")
         if (customer != null && pkg != null && exact != null) {
-            return applyBalanceRules(parsed, fp, customer, pkg.auto_send, exact, recharge)
+            val registeredOn = if (exact.service != pkg.service || exact.amount != pkg.price)
+                "Registered on ${pkg.service} (" + "%,.0f".format(pkg.price) + ") — amount fits ${exact.service} " + "%,.0f".format(exact.amount) else null
+            return applyBalanceRules(parsed, fp, customer, pkg.auto_send, exact, recharge, registeredOn)
         }
 
         val id = if (recharge.isBlank() || service.isBlank()) {
@@ -229,7 +238,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
      */
     private suspend fun applyBalanceRules(
         parsed: ParsedPayment, fp: String, customer: com.hage.system.data.CustomerEntity, pkgAutoSend: Boolean,
-        p: com.hage.system.data.PriceEntryEntity, recharge: String
+        p: com.hage.system.data.PriceEntryEntity, recharge: String, registeredOn: String? = null
     ): String {
         val total = customer.balance + parsed.amount
         val min = if (p.min_amount > 0) p.min_amount else p.amount
@@ -244,7 +253,8 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             else -> {
                 val hold = if (p.auto_send && pkgAutoSend) null else HOLD_AUTO_SEND_OFF
                 val excess = total - p.amount
-                val note = if (excess > 0) "Excess ${fmt(excess)} kept as customer balance" else null
+                val note = listOfNotNull(registeredOn, if (excess > 0) "Excess ${fmt(excess)} kept as customer balance" else null)
+                    .joinToString(" · ").ifBlank { null }
                 val newId = createTx(parsed, "Pending", hold, recharge, p.service, p.provider, p.data_cost, fp, note)
                 // Earlier partial payments are now part of this order.
                 waiting.forEach { w ->
