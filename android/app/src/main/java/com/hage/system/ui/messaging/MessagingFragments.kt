@@ -46,7 +46,7 @@ class MessagingHubFragment : Fragment(R.layout.fragment_hub) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentHubBinding.bind(view)
         // Inbox = received · Sent = automatic + single messages · Group SMS = broadcasts · Alerts = business alerts.
-        val tabs = listOf("Inbox", "Sent", "Group SMS", "Alerts")
+        val tabs = listOf("Inbox", "Sent", "Groups", "Alerts")
         binding.viewPager.adapter = HubPagerAdapter(this, listOf(SmsFragment(), SentSmsFragment(), UpdatesFragment(), BusinessAlertsFragment()))
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, pos -> tab.text = tabs[pos] }.attach()
     }
@@ -103,10 +103,17 @@ class SmsFragment : LiveListFragment() {
         val ctx = context ?: return
         val messages = repo.allSms().filter { it.direction == "inbound" }.take(200)
         list.removeAllViews()
-        list.addView(Cards.section(ctx, "INBOX · ${messages.size}"))
+        list.addView(statStrip(ctx, listOf(
+            Triple("Received", messages.size.toString(), "Processing"),
+            Triple("Today", messages.count { isToday(it.timestamp) }.toString(), "Successful"),
+            Triple("Payments", messages.count { it.phone == "222" || it.phone == "898" }.toString(), "Scheduled")
+        )))
         if (messages.isEmpty()) { list.addView(Cards.empty(ctx, "No SMS received yet.")); return }
-        messages.forEach { m -> list.addView(messageCard(ctx, "From ${m.phone}", if (m.processed) "Read" else "New",
-            if (m.processed) "Blocked" else "Pending", m.body, formatTime(m.timestamp))) }
+        messages.forEach { m ->
+            val payment = m.phone == "222" || m.phone == "898"
+            list.addView(messageCard(ctx, m.phone, if (payment) (if (m.phone == "222") "ZAAD payment" else "EVC payment") else "Message",
+                if (payment) "Successful" else "Blocked", m.body, formatTime(m.timestamp), if (payment) "$" else "✉"))
+        }
     }
 }
 
@@ -126,7 +133,12 @@ class SentSmsFragment : LiveListFragment() {
             }
         }.take(300)
         list.removeAllViews()
-        list.addView(Cards.section(ctx, "SENT · ${sent.size}"))
+        list.addView(statStrip(ctx, listOf(
+            Triple("Today", sent.count { isToday(it.timestamp) }.toString(), "Processing"),
+            Triple("Automatic", sent.count { it.sim_type.startsWith("auto_") }.toString(), "Successful"),
+            Triple("Group", sent.count { it.sim_type == "group" }.toString(), "Scheduled"),
+            Triple("Failed", sent.count { it.direction == "outbound-failed" }.toString(), "Unsuccessful")
+        )))
         // Filter chips
         list.addView(android.widget.HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false
@@ -152,19 +164,101 @@ class SentSmsFragment : LiveListFragment() {
         shown.forEach { m ->
             val (label, status) = com.hage.system.data.SmsOut.kindLabel(m.sim_type)
             val failed = m.direction == "outbound-failed"
-            list.addView(messageCard(ctx, "To ${m.phone}", if (failed) "Failed" else label, if (failed) "Unsuccessful" else status,
-                m.body, formatTime(m.timestamp)))
+            val icon = when (m.sim_type) { "auto_topup" -> "↑"; "auto_extra" -> "+"; "auto_refund" -> "↩"; "group" -> "👥"; else -> "✉" }
+            list.addView(messageCard(ctx, m.phone, if (failed) "Failed · $label" else label, if (failed) "Unsuccessful" else status,
+                m.body, formatTime(m.timestamp), icon))
         }
     }
 }
 
 /** Shared message card: header (who · chip), body, time. */
-internal fun messageCard(ctx: android.content.Context, who: String, chipText: String, chipStatus: String, body: String, time: String) =
-    Cards.card(ctx) {
-        addView(Cards.headerRow(ctx, who, chipText, chipStatus))
-        addView(Cards.body(ctx, body).apply { setPadding(0, 10, 0, 10); setLineSpacing(4f, 1f) })
-        addView(Cards.muted(ctx, time))
+/** Message row like a chat list: coloured type icon · number + time · type label · 3-line preview (tap to expand). */
+internal fun messageCard(ctx: android.content.Context, who: String, chipText: String, chipStatus: String, body: String, time: String,
+                         icon: String = "✉") = LinearLayout(ctx).apply {
+    val d = ctx.resources.displayMetrics.density
+    fun dp(v: Int) = (v * d).toInt()
+    val color = androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.ui.StatusColors.textRes(chipStatus))
+    orientation = LinearLayout.HORIZONTAL
+    setPadding(dp(14), dp(12), dp(14), dp(12))
+    background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = 14 * d; setColor(android.graphics.Color.WHITE)
+        setStroke(dp(1), androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_card_stroke))
     }
+    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    // Type icon
+    addView(android.widget.TextView(ctx).apply {
+        text = icon; textSize = 16f; gravity = android.view.Gravity.CENTER
+        setTextColor(color)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 30))
+        }
+        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
+    })
+    addView(LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        // Number ........ time
+        addView(LinearLayout(ctx).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(android.widget.TextView(ctx).apply {
+                text = who; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(android.widget.TextView(ctx).apply {
+                text = time; textSize = 11f
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_muted))
+            })
+        })
+        // Type label
+        addView(Cards.chip(ctx, chipText, chipStatus).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
+        })
+        // Preview, tap to expand
+        val bodyView = android.widget.TextView(ctx).apply {
+            text = body.trim(); textSize = 13f; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(3f, 1f)
+            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface_variant))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        }
+        addView(bodyView)
+        this@apply.setOnClickListener { bodyView.maxLines = if (bodyView.maxLines == 3) Int.MAX_VALUE else 3 }
+    })
+}
+
+/** Row of small stat tiles at the top of a tab. */
+internal fun statStrip(ctx: android.content.Context, items: List<Triple<String, String, String>>) = LinearLayout(ctx).apply {
+    val d = ctx.resources.displayMetrics.density
+    orientation = LinearLayout.HORIZONTAL
+    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (12 * d).toInt() }
+    items.forEachIndexed { i, (label, value, status) ->
+        val color = androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.ui.StatusColors.textRes(status))
+        addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12 * d; setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 22))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i > 0) marginStart = (6 * d).toInt()
+            }
+            addView(android.widget.TextView(ctx).apply {
+                text = value; textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(color)
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            })
+            addView(android.widget.TextView(ctx).apply {
+                text = label; textSize = 11f
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_muted))
+            })
+        })
+    }
+}
 
 /** Broadcast announcements sent by SMS to every active customer. */
 class UpdatesFragment : LiveListFragment() {
@@ -182,12 +276,16 @@ class UpdatesFragment : LiveListFragment() {
         val ctx = context ?: return
         val updates = repo.allSms().filter { it.direction == "broadcast" }
         list.removeAllViews()
-        list.addView(Cards.section(ctx, "GROUP SMS · ${updates.size}"))
+        list.addView(statStrip(ctx, listOf(
+            Triple("Campaigns", updates.size.toString(), "Scheduled"),
+            Triple("Messages", repo.allSms().count { it.sim_type == "group" }.toString(), "Successful"),
+            Triple("Failed", repo.allSms().count { it.sim_type == "group" && it.direction == "outbound-failed" }.toString(), "Unsuccessful")
+        )))
         if (updates.isEmpty()) {
             list.addView(Cards.empty(ctx, "No group SMS yet. Tap + to send a message to a group of customers."))
             return
         }
-        updates.forEach { u -> list.addView(messageCard(ctx, "Group message", u.phone, "Scheduled", u.body, formatTime(u.timestamp))) }
+        updates.forEach { u -> list.addView(messageCard(ctx, "Group message", u.phone, "Successful", u.body, formatTime(u.timestamp), "👥")) }
     }
 
     override fun onFab() {
@@ -320,3 +418,9 @@ class BusinessAlertsFragment : LiveListFragment() {
         Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
     }.getOrDefault(false)
 }
+
+
+/** True when an ISO timestamp (stored in UTC) falls on today's local date. */
+internal fun isToday(iso: String): Boolean = runCatching {
+    java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+}.getOrDefault(false)
