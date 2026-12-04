@@ -60,59 +60,104 @@ abstract class LiveListFragment : Fragment() {
     open val hasFab = false
     /** Search box + date chips above the list (SMS tabs). */
     open val hasFilterBar = false
-    protected var query = ""
-    protected var days = 0   // 0 = all, 1 = today, 7, 30
+    protected var qNumber = ""
+    protected var qText = ""
+    private var from: java.time.LocalDate? = null   // null = all dates
+    private var to: java.time.LocalDate? = null
+    private var periodLabel = "All dates"
+    private var dateBtn: android.widget.TextView? = null
+    private var filterBtn: android.widget.ImageButton? = null
 
-    /** True when the text matches the search and the timestamp is inside the chosen dates. */
-    protected fun passes(text: String, iso: String): Boolean {
-        if (query.isNotBlank() && !text.contains(query, ignoreCase = true)) return false
-        if (days == 0) return true
+    /** True when the SMS matches the filter (number / message) and is inside the chosen dates. */
+    protected fun passes(number: String, body: String, iso: String): Boolean {
+        if (qNumber.isNotBlank() && !number.contains(qNumber)) return false
+        if (qText.isNotBlank() && !body.contains(qText, ignoreCase = true)) return false
+        val f = from ?: return true
         val d = runCatching { java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() ?: return false
-        return !d.isBefore(java.time.LocalDate.now().minusDays((days - 1).toLong()))
+        return !d.isBefore(f) && !d.isAfter(to ?: f)
+    }
+
+    private fun setPeriod(f: java.time.LocalDate?, t: java.time.LocalDate?, label: String) {
+        from = f; to = t; periodLabel = label
+        dateBtn?.text = "$label ▾"
+        reload()
+    }
+
+    /** Same choices as the Dashboard date button. */
+    private fun showPeriodMenu(anchor: View) {
+        val today = java.time.LocalDate.now()
+        val popup = android.widget.PopupMenu(requireContext(), anchor)
+        listOf("All dates", "Today", "Yesterday", "Last 7 days", "This month", "Last month", "Pick a day or range…")
+            .forEachIndexed { i, o -> popup.menu.add(0, i, i, o) }
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                0 -> setPeriod(null, null, "All dates")
+                1 -> setPeriod(today, today, "Today")
+                2 -> today.minusDays(1).let { setPeriod(it, it, "Yesterday") }
+                3 -> setPeriod(today.minusDays(6), today, "Last 7 days")
+                4 -> setPeriod(today.withDayOfMonth(1), today, "This month")
+                5 -> today.minusMonths(1).let { m -> setPeriod(m.withDayOfMonth(1), m.withDayOfMonth(m.lengthOfMonth()),
+                    java.time.format.DateTimeFormatter.ofPattern("MMMM").format(m)) }
+                6 -> {
+                    val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.dateRangePicker().setTitleText("Select day or range").build()
+                    picker.addOnPositiveButtonClickListener { sel ->
+                        val st = java.time.Instant.ofEpochMilli(sel.first).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        val en = java.time.Instant.ofEpochMilli(sel.second ?: sel.first).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+                        setPeriod(st, en, if (st == en) fmt.format(st) else "${fmt.format(st)} – ${fmt.format(en)}")
+                    }
+                    picker.show(parentFragmentManager, "sms_period")
+                }
+            }
+            true
+        }
+        popup.show()
+    }
+
+    /** Same style as the Orders filter: a form with Number and Message. */
+    private fun showFilter() {
+        com.hage.system.ui.dialogs.FormDialogFragment.newInstance("Filter SMS", listOf("Number", "Message"), listOf(qNumber, qText)).apply {
+            onSave = { v ->
+                val host = this@LiveListFragment
+                host.qNumber = v[0].trim(); host.qText = v[1].trim()
+                host.filterBtn?.setColorFilter(ContextCompat.getColor(host.requireContext(),
+                    if (host.qNumber.isNotBlank() || host.qText.isNotBlank()) R.color.hage_primary else R.color.hage_on_surface_variant))
+                host.reload()
+            }
+        }.show(parentFragmentManager, "sms_filter")
     }
 
     private fun filterBar(ctx: android.content.Context): View {
         val pad = Cards.px(ctx, R.dimen.space_lg)
         val dp = ctx.resources.displayMetrics.density
         return LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 4)
             setBackgroundColor(ContextCompat.getColor(ctx, R.color.hage_bg))
-            addView(android.widget.EditText(ctx).apply {
-                hint = "Search number or message"
-                textSize = 14f
-                setSingleLine()
-                setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0)
-                compoundDrawablePadding = (8 * dp).toInt()
-                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 24 * dp; setColor(android.graphics.Color.WHITE)
-                    setStroke((1 * dp).toInt(), ContextCompat.getColor(ctx, R.color.hage_card_stroke))
-                }
-                addTextChangedListener(object : android.text.TextWatcher {
-                    override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
-                    override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
-                    override fun afterTextChanged(e: android.text.Editable?) { query = e?.toString()?.trim().orEmpty(); reload() }
-                })
-            })
-            val chips = LinearLayout(ctx).apply { setPadding(0, (8 * dp).toInt(), 0, 0) }
-            val options = listOf("All" to 0, "Today" to 1, "7 days" to 7, "30 days" to 30)
-            fun paint() {
-                for (i in 0 until chips.childCount) {
-                    val tv = chips.getChildAt(i) as android.widget.TextView
-                    com.hage.system.ui.StatusColors.applyChip(tv, if (options[i].second == days) "Successful" else "Blocked")
-                }
+            dateBtn = android.widget.TextView(ctx).apply {
+                text = "$periodLabel ▾"
+                textSize = 13f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.hage_primary))
+                setBackgroundResource(R.drawable.bg_tile)
+                setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_calendar, 0, 0, 0)
+                compoundDrawablePadding = (6 * dp).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, (34 * dp).toInt())
+                setOnClickListener { showPeriodMenu(it) }
             }
-            options.forEach { (label, n) ->
-                chips.addView(android.widget.TextView(ctx).apply {
-                    text = label; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setPadding((14 * dp).toInt(), (6 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = (8 * dp).toInt() }
-                    setOnClickListener { days = n; paint(); reload() }
-                })
+            addView(dateBtn)
+            addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            filterBtn = android.widget.ImageButton(ctx).apply {
+                setImageResource(R.drawable.ic_filter)
+                setColorFilter(ContextCompat.getColor(ctx, R.color.hage_on_surface_variant))
+                setBackgroundResource(R.drawable.bg_tile)
+                contentDescription = "Filter SMS"
+                layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt())
+                setOnClickListener { showFilter() }
             }
-            addView(chips)
-            paint()
+            addView(filterBtn)
         }
     }
 
@@ -165,7 +210,7 @@ class SmsFragment : LiveListFragment() {
     override val hasFilterBar = true
     override suspend fun render() {
         val ctx = context ?: return
-        val messages = repo.allSms().filter { it.direction == "inbound" && passes(it.phone + " " + it.body, it.timestamp) }.take(300)
+        val messages = repo.allSms().filter { it.direction == "inbound" && passes(it.phone, it.body, it.timestamp) }.take(300)
         list.removeAllViews()
         list.addView(statStrip(ctx, listOf(
             Triple("Received", messages.size.toString(), "Processing"),
@@ -188,7 +233,7 @@ class SentSmsFragment : LiveListFragment() {
 
     override suspend fun render() {
         val ctx = context ?: return
-        val sent = repo.allSms().filter { it.direction.startsWith("outbound") && passes(it.phone + " " + it.body, it.timestamp) }
+        val sent = repo.allSms().filter { it.direction.startsWith("outbound") && passes(it.phone, it.body, it.timestamp) }
         val shown = sent.filter { m ->
             when (filter) {
                 "Automatic" -> m.sim_type.startsWith("auto_")
@@ -342,7 +387,7 @@ class UpdatesFragment : LiveListFragment() {
 
     override suspend fun render() {
         val ctx = context ?: return
-        val updates = repo.allSms().filter { it.direction == "broadcast" && passes(it.phone + " " + it.body, it.timestamp) }
+        val updates = repo.allSms().filter { it.direction == "broadcast" && passes(it.phone, it.body, it.timestamp) }
         val all = repo.allSms()
         list.removeAllViews()
         val groupMsgs = all.filter { it.sim_type.startsWith("group") }

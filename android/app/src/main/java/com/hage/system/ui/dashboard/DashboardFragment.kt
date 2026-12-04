@@ -126,6 +126,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiPreorders, ((counts["Scheduled"] ?: 0) + (counts["PreOrder"] ?: 0)).toString(), "Pre-Orders", R.color.kpi_preorders)
 
         renderBalance(routes)
+        fitStatusPanel()
         binding.insightsBox.visibility = View.GONE   // Home shows only the balance card and status cards.
         // Devices are managed under Devices & SIMs — not shown on Home.
         binding.textDevicesTitle.visibility = View.GONE
@@ -178,7 +179,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
             }
             // Two per row, one line: [icon] label ……… number (tall enough to fill the page).
-            kpi.root.setPadding((12 * d).toInt(), (26 * d).toInt(), (14 * d).toInt(), (26 * d).toInt())
+            kpi.root.setPadding((12 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
             (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
             (kpi.kpiIcon.parent as? android.view.View)?.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
@@ -279,6 +280,26 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 minWidth = (56 * d).toInt()
                 gravity = android.view.Gravity.END
             })
+        }
+    }
+
+    /** Stretch the status tiles so the panel ends right above the bottom menu (no scrolling, no gap). */
+    private fun fitStatusPanel() {
+        val grid = binding.statusGrid
+        grid.post {
+            if (_binding == null) return@post
+            val scroll = binding.root as? android.view.ViewGroup ?: return@post
+            val content = scroll.getChildAt(0) ?: return@post
+            val free = scroll.height - content.height
+            if (free == 0) return@post
+            val rows = 3
+            val tiles = (0 until grid.childCount).map { grid.getChildAt(it) }
+            val cur = tiles.firstOrNull()?.height ?: return@post
+            val target = (cur + free / rows).coerceAtLeast((48 * resources.displayMetrics.density).toInt())
+            if (kotlin.math.abs(target - cur) < 2) return@post
+            tiles.forEach { it.minimumHeight = target; (it as? android.widget.LinearLayout)?.minimumHeight = target }
+            tiles.forEach { v -> v.layoutParams = v.layoutParams.apply { height = target } }
+            grid.requestLayout()
         }
     }
 
