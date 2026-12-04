@@ -358,11 +358,15 @@ class UpdatesFragment : LiveListFragment() {
             val fWallet = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
             val fTo = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send to", listOf("Sender numbers", "Recharge numbers"), "Sender numbers")
             val fSim = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send from SIM", simLabels.ifEmpty { listOf("Default SIM") }, simLabels.getOrElse(0) { "Default SIM" })
-            // Package | Customers and Wallet | Send to on one row each.
-            com.hage.system.ui.dialogs.FormDialogUi.pairRow(box, fPkg, fStatus)
-            com.hage.system.ui.dialogs.FormDialogUi.pairRow(box, fWallet, fTo)
             val fMsg = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message ({name}, {wallet} allowed)",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+            // Smaller text in this form (labels and inputs).
+            fun shrink(v: View) {
+                if (v is android.widget.EditText) v.textSize = 13f
+                else if (v is android.widget.TextView) v.textSize = 11f
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) shrink(v.getChildAt(i))
+            }
+            shrink(box)
             fun TextInputLayout.v() = editText?.text?.toString()?.trim().orEmpty()
 
             MaterialAlertDialogBuilder(ctx)
