@@ -200,8 +200,9 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
 
     suspend fun pollAndProcess() {
         // Subscription check (cached, so it also applies offline): payments stay Pending until renewed.
-        if (!com.hage.system.data.BackendSync.sendingAllowed(context)) {
-            val reason = com.hage.system.data.BackendSync.blockedReason(context)
+        com.hage.system.data.SendSwitch.markIfBlocked(context)
+        if (!com.hage.system.data.SendSwitch.isOn(context)) {
+            val reason = com.hage.system.data.SendSwitch.offReason(context) ?: "off"
             if (reason != lastBlockedReason) Log.w(tag, "Sending paused: $reason")
             lastBlockedReason = reason
             return

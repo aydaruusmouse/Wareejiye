@@ -67,6 +67,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private fun showAccountNotice() {
         val ctx = requireContext()
         val sync = com.hage.system.data.BackendSync
+        com.hage.system.data.SendSwitch.offReason(ctx)?.let { r ->
+            binding.textDate.text = "⏸ $r"
+            binding.textDate.setTextColor(ContextCompat.getColor(ctx, R.color.status_failed))
+            return
+        }
         val a = sync.account(ctx) ?: return
         val notice = when {
             !a.allowed -> "⚠ " + sync.blockedReason(ctx)

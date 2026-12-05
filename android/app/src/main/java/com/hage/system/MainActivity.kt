@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
         drawerToggle.drawerArrowDrawable.color = android.graphics.Color.WHITE
         supportActionBar?.setDisplayShowTitleEnabled(false)
         setupPullToRefresh()
+        setupSendSwitch()
         fillDrawerHeader()
 
         binding.navView.setNavigationItemSelectedListener { item ->
@@ -212,6 +213,70 @@ class MainActivity : AppCompatActivity() {
             R.id.nav_settings -> navigateTo(SettingsFragment(), "Settings", "Settings")
             R.id.nav_support -> navigateTo(SupportFragment(), "Support", "Support")
             else -> binding.navView.menu.performIdentifierAction(id, 0)
+        }
+    }
+
+    /** Header ON/OFF pill: stops/starts automatic dialling; locked OFF while the subscription is not active. */
+    private fun setupSendSwitch() {
+        val pill = binding.btnSendSwitch
+        val sw = com.hage.system.data.SendSwitch
+        fun paint() {
+            val on = sw.isOn(this)
+            pill.text = if (on) "● ON" else if (!sw.subscriptionOk(this)) "🔒 OFF" else "● OFF"
+            com.hage.system.ui.StatusColors.applyChip(pill, if (on) "Successful" else "Unsuccessful")
+        }
+        paint()
+        // Re-check every few seconds (subscription renewals arrive with the sync).
+        lifecycleScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(5000)
+                if (sw.noteSubscription(this@MainActivity)) {
+                    // Renewed: sending turns ON by itself and the orders kept while expired are sent.
+                    Toast.makeText(this@MainActivity, "Subscription renewed — sending is ON", Toast.LENGTH_LONG).show()
+                }
+                paint()
+            }
+        }
+        pill.setOnClickListener {
+            if (!sw.subscriptionOk(this)) {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle("Sending is locked")
+                    .setMessage(sw.offReason(this) + "\n\nPayments are still recorded as Pending orders. Sending turns ON automatically after the renewal.")
+                    .setPositiveButton("OK", null).show()
+                return@setOnClickListener
+            }
+            val turnOn = !sw.manualOn(this)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(if (turnOn) "Turn sending ON?" else "Turn sending OFF?")
+                .setMessage(if (turnOn) "Bundles will be dialled automatically again."
+                    else "Payments will still be recorded, but no bundle is dialled until you turn it ON.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(if (turnOn) "Turn ON" else "Turn OFF") { _, _ ->
+                    if (turnOn) offerQueued(afterOn = true) else { sw.setManual(this, false); paint() }
+                }.show()
+        }
+    }
+
+    /** Orders that arrived while sending was off: send them all, or keep them pending (held). */
+    private fun offerQueued(afterOn: Boolean = false) {
+        val sw = com.hage.system.data.SendSwitch
+        val db = (application as HageApplication).db
+        lifecycleScope.launch {
+            val since = sw.offSince(this@MainActivity)
+            val queued = db.transactionDao().getDispatchable().filter { since == null || it.created_at >= since }
+            if (queued.isEmpty()) { if (afterOn) sw.setManual(this@MainActivity, true); return@launch }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle("${queued.size} order(s) came in while sending was off")
+                .setMessage("Send them now, or keep them pending to send one by one from Orders?")
+                .setNegativeButton("Keep pending") { _, _ ->
+                    lifecycleScope.launch {
+                        queued.forEach { db.transactionDao().upsert(it.copy(hold_reason = com.hage.system.data.HOLD_AUTO_SEND_OFF)) }
+                        if (afterOn) sw.setManual(this@MainActivity, true)
+                    }
+                }
+                .setPositiveButton("Send all") { _, _ -> if (afterOn) sw.setManual(this@MainActivity, true) }
+                .setCancelable(false)
+                .show()
         }
     }
 
