@@ -1148,11 +1148,21 @@ class UssdAccessibilityService : AccessibilityService() {
                 return null to ""
             }
             var prompt: String? = null
+            var seen = ""   // last popup text seen (e.g. a carrier notice with no input box)
             while (prompt == null && android.os.SystemClock.elapsedRealtime() - start < promptTimeoutMs) {
                 prompt = svc.answerVisibleUssdPrompt(reply)
-                if (prompt == null) kotlinx.coroutines.delay(250)
+                if (prompt == null) {
+                    svc.visibleUssdText().takeIf { it.isNotBlank() }?.let { seen = it }
+                    kotlinx.coroutines.delay(250)
+                }
             }
-            if (prompt == null) return null to ""
+            if (prompt == null) {
+                if (seen.isNotBlank()) {
+                    Log.i(TAG, "answerPopup: no input box — carrier said: ${seen.take(200)}")
+                    svc.dismissUntilGone()
+                }
+                return null to seen
+            }
             // Wait for the carrier's answer screen (text different from the prompt).
             var last = ""
             val t0 = android.os.SystemClock.elapsedRealtime()

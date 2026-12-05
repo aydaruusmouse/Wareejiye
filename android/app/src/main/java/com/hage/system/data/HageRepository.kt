@@ -166,7 +166,7 @@ class HageRepository(private val db: HageRoomDatabase) {
     /** Every enabled package price point for dropdowns: label -> price entry id. */
     suspend fun packageChoices(): Map<String, String> =
         db.priceDao().getAll().filter { it.enabled && it.service.isNotBlank() }
-            .sortedWith(compareBy({ it.service }, { it.data_cost }))
+            .sortedWith(compareBy({ it.amount }, { it.service }))
             .associate { packageLabel(it) to it.id }
 
     /** Sets the sender's package to one exact price entry and its provider (SIM number). */

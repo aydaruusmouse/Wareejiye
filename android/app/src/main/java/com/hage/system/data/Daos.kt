@@ -133,7 +133,7 @@ interface PriceDao {
     @Query("SELECT * FROM price_table WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): PriceEntryEntity?
 
-    @Query("SELECT * FROM price_table ORDER BY service, amount")
+    @Query("SELECT * FROM price_table ORDER BY amount, service")
     suspend fun getAll(): List<PriceEntryEntity>
 
     @Query("DELETE FROM price_table WHERE id = :id")

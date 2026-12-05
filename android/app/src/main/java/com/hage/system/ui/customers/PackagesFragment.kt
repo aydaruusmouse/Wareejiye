@@ -133,7 +133,7 @@ class PackagesFragment : Fragment() {
             repo.allSimRoutes().map { it.sim_no }.filter { it.isNotBlank() }.distinct()
 
     private suspend fun refresh(repo: HageRepository) {
-        adapter.items = repo.allCustomerPackages().filter { ListHeader.matches(it, query) }
+        adapter.items = repo.allCustomerPackages().filter { ListHeader.matches(it, query) }.sortedBy { it.price }
         adapter.notifyDataSetChanged()
     }
 

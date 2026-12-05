@@ -110,6 +110,11 @@ object BundleUssdDispatcher {
             .filter { it.isNotEmpty() }
     }
 
+    /** Carrier popup text as an order note: no button labels, single line, not too long. */
+    fun cleanCarrierText(t: String): String = t.lines().map { it.trim() }
+        .filter { it.isNotBlank() && !it.equals("OK", true) && !it.equals("Cancel", true) && !it.equals("Send", true) && !it.equals("Dismiss", true) }
+        .joinToString(" ").replace(Regex("\\s+"), " ").take(220)
+
     suspend fun dispatch(
         context: Context,
         route: SimRouteEntity,
@@ -166,7 +171,9 @@ object BundleUssdDispatcher {
         if (failed != null) {
             return@withContext BundleDispatchResult(
                 success = false,
-                reason = "USSD failed code=${failed.code}",
+                // Carrier / system message when there is one (e.g. "Haraagaagu kuma filna"), else the code.
+                reason = failed.message?.trim()?.takeIf { it.isNotBlank() && it != "confirmation prompt not answered" }
+                    ?.let { cleanCarrierText(it) } ?: "USSD failed code=${failed.code}",
                 confirmationText = combined.ifBlank { null }
             )
         }
@@ -178,10 +185,10 @@ object BundleUssdDispatcher {
         val success = !failure && SUCCESS_PHRASES.any { combined.contains(it, true) }
 
         when {
-            failure -> BundleDispatchResult(false, reason = "Carrier rejected send", confirmationText = combined)
+            failure -> BundleDispatchResult(false, reason = cleanCarrierText(combined), confirmationText = combined)
             success -> BundleDispatchResult(true, confirmationText = combined)
             // Never assume success: the operator reads the carrier text in Activity before reSending.
-            combined.isNotBlank() -> BundleDispatchResult(false, reason = "Unrecognised carrier response", confirmationText = combined)
+            combined.isNotBlank() -> BundleDispatchResult(false, reason = cleanCarrierText(combined), confirmationText = combined)
             else -> BundleDispatchResult(false, reason = "No USSD confirmation received")
         }
     }

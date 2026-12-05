@@ -52,7 +52,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             fun covers(p: com.hage.system.data.PriceEntryEntity) =
                 paid in (if (p.min_amount > 0) p.min_amount else p.amount)..(if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE)
             // Full details (e.g. "Casri Bundle · $0.12 · price 1,500"); bundles the payment covers come first.
-            val ordered = prices.filter { covers(it) }.sortedBy { it.amount } + prices.filter { !covers(it) }.sortedWith(compareBy({ it.service }, { it.amount }))
+            val ordered = prices.sortedWith(compareBy({ it.amount }, { it.service }))   // cheapest first
             packageIds = ordered.associate { (if (covers(it)) "✓ " else "") + repo.packageLabel(it) to it.id }
             binding.inputService.setAdapter(
                 android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())

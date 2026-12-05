@@ -179,6 +179,8 @@ object SendMoneyUssdInteractive {
         if (prompt == null) {
             val running = UssdAccessibilityService.isRunning()
             Log.w(TAG, "dialThenReply: prompt not answered (accessibility running=$running, waited up to ${promptWaitMs}ms)")
+            // The carrier showed a message instead of the confirmation (e.g. low balance): report its text.
+            if (finalReply.isNotBlank()) return@withContext listOf(UssdResult.Failure(-6, finalReply.trim()))
             return@withContext listOf(UssdResult.Failure(-6,
                 if (running) "confirmation prompt not answered" else "Accessibility service not running — toggle Hage off/on in Accessibility settings"))
         }
