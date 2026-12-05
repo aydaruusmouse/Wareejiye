@@ -155,6 +155,15 @@ object Portal {
             it[payerPhones] = normalizePhones(listOf(old.payerPhones, r.payerPhones, r.phone).joinToString(","))
             it[planId] = r.planId; it[notes] = r.notes; it[email] = r.email.trim().lowercase()
         }
+        val day = r.expiresOn.trim()
+        if (day.isNotEmpty()) {
+            val d = runCatching { java.time.LocalDate.parse(day) }.getOrNull() ?: throw PortalError("Expiry date must be a valid date")
+            val exp = d.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().minusSeconds(1)
+            if (exp.toString() != old.expiresAt) {
+                Businesses.update({ Businesses.id eq id }) { it[expiresAt] = exp.toString() }
+                audit(actor, "business.expiry", id, "${localDate(old.expiresAt)} → $day")
+            }
+        }
         audit(actor, "business.update", id, r.name)
         business(id)
     }

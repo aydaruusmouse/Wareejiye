@@ -172,7 +172,9 @@ data class BusinessRequest(
     val username: String = "",
     @SerialName("trial_days") val trialDays: Int = 0,
     val notes: String = "",
-    val email: String = ""
+    val email: String = "",
+    /** Optional new expiry date (yyyy-MM-dd, end of that day); blank = unchanged. */
+    @SerialName("expires_on") val expiresOn: String = ""
 )
 
 /** Shown once after create / reset. */

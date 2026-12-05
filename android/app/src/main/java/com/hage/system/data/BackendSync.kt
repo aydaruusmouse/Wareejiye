@@ -73,7 +73,7 @@ object BackendSync {
 
         /** Allowed if the server said so AND the cached expiry has not passed (works offline). */
         val allowed: Boolean
-            get() = allowedByServer && runCatching { Instant.parse(expiresAt).isAfter(Instant.now()) }.getOrDefault(false)
+            get() = allowedByServer && status != "suspended" && status != "pending" && runCatching { Instant.parse(expiresAt).isAfter(Instant.now()) }.getOrDefault(false)
     }
 
     fun account(ctx: Context): Account? = prefs(ctx).getString(KEY_ACCOUNT, null)?.let { raw ->

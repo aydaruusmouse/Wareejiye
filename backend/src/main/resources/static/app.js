@@ -310,6 +310,7 @@ async function loadSub() {
 $("#txStatus").onchange = () => loadSub();
 let txTimer; $("#txSearch").oninput = () => { clearTimeout(txTimer); txTimer = setTimeout(loadSub, 300); };
 
+function isoDay(iso) { const t = new Date(iso); if (isNaN(t)) return ""; const p = (n) => String(n).padStart(2, "0"); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; }
 $("#bEdit").onclick = async () => {
   await ensurePlans(); const b = S.current;
   modal("Edit business", [
@@ -317,6 +318,7 @@ $("#bEdit").onclick = async () => {
     { name: "phone", label: "Contact phone", value: b.phone },
     { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
     { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
+    { name: "expires_on", label: "Expiry date (sending stops after this day)", type: "date", value: isoDay(b.expires_at) },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };

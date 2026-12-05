@@ -14,7 +14,7 @@ object SendSwitch {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** The operator's own choice (default ON). */
-    fun manualOn(ctx: Context): Boolean = prefs(ctx).getBoolean("on", true)
+    fun manualOn(ctx: Context): Boolean = true   // no manual switch: only expiry / suspension turn sending off
 
     /** When it was last switched OFF (orders since then are "received while off"). */
     fun offSince(ctx: Context): String? = prefs(ctx).getString("off_since", null)

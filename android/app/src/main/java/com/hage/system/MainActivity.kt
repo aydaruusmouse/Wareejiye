@@ -1,4 +1,4 @@
-package com.hage.system
+﻿package com.hage.system
 
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -232,7 +232,7 @@ class MainActivity : AppCompatActivity() {
                 kotlinx.coroutines.delay(5000)
                 if (sw.noteSubscription(this@MainActivity)) {
                     // Renewed: sending turns ON by itself and the orders kept while expired are sent.
-                    Toast.makeText(this@MainActivity, "Subscription renewed — sending is ON", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Account active again — sending is ON", Toast.LENGTH_LONG).show()
                 }
                 paint()
             }
@@ -245,15 +245,10 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("OK", null).show()
                 return@setOnClickListener
             }
-            val turnOn = !sw.manualOn(this)
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(if (turnOn) "Turn sending ON?" else "Turn sending OFF?")
-                .setMessage(if (turnOn) "Bundles will be dialled automatically again."
-                    else "Payments will still be recorded, but no bundle is dialled until you turn it ON.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(if (turnOn) "Turn ON" else "Turn OFF") { _, _ ->
-                    if (turnOn) offerQueued(afterOn = true) else { sw.setManual(this, false); paint() }
-                }.show()
+                .setTitle("Sending is ON")
+                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Hage admin.")
+                .setPositiveButton("OK", null).show()
         }
     }
 
