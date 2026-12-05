@@ -79,7 +79,9 @@ object SmsOut {
     /** Automatic message, if that type is switched on. Never throws. */
     suspend fun auto(ctx: Context, db: HageRoomDatabase, key: String, phone: String, text: String) {
         if (!enabled(ctx, key) || phone.isBlank()) return
-        runCatching { send(ctx, db, phone, text, simId = null, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
+        // Automatic messages go out from the Telesom wallet SIM to the customer's sender number.
+        val telesom = db.simRouteDao().getAll().firstOrNull { it.enabled && it.network.equals("Telesom", ignoreCase = true) }
+        runCatching { send(ctx, db, phone, text, simId = telesom?.id, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
