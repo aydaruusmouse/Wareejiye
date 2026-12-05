@@ -423,6 +423,42 @@ class HageRepository(private val db: HageRoomDatabase) {
      * Assigns recharge number + bundle (new customer, or Invalid amount), saves both to the directory
      * so future payments auto-resolve, then runs price validation: match → Pending, no match → Invalid.
      */
+    /**
+     * Assign an unassigned / invalid order to one exact bundle. Valid when the amount paid is within the bundle's
+     * min–max (min = price when blank); any amount above the price goes to the customer's wallet.
+     */
+    suspend fun assignPackage(id: String, recharge: String, priceId: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        val p = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: return
+        val min = if (p.min_amount > 0) p.min_amount else p.amount
+        val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
+        val ok = tx.price in min..max
+        val extra = if (ok) tx.price - p.amount else 0.0
+        val provider = p.provider.ifBlank { tx.provider }
+        db.transactionDao().upsert(
+            tx.copy(
+                recharge = recharge, service = p.service, provider = provider, data = p.data_cost, profit = tx.price - p.data_cost,
+                status = if (ok) "Pending" else "Invalid", hold_reason = null,
+                failure_reason = if (ok) null else "Paid " + "%,.0f".format(tx.price) + " — ${p.service} needs " + "%,.0f".format(min) +
+                    (if (p.max_amount > 0) "–" + "%,.0f".format(p.max_amount) else "")
+            )
+        )
+        val existing = db.customerDao().getByPhone(tx.sender)
+        if (existing == null) {
+            db.customerDao().upsert(CustomerEntity(
+                id = UUID.randomUUID().toString(), phone = tx.sender, recharge_number = recharge, preferred_service = p.service,
+                preferred_provider = provider, name = null, created_at = Instant.now().toString(), transaction_count = 1,
+                balance = if (extra > 0) extra else 0.0))
+        } else {
+            db.customerDao().upsert(existing.copy(recharge_number = recharge,
+                balance = existing.balance + (if (extra > 0) extra else 0.0)))
+        }
+        setCustomerPackageExact(tx.sender, p.id, provider)
+        if (extra > 0) addActivity(id, "Excess " + "%,.0f".format(extra) + " kept as customer balance")
+        addActivity(id, if (ok) "Assigned to ${p.service} (" + "%,.0f".format(p.amount) + ") → Pending" else "Assigned to ${p.service} — amount outside its range → Invalid")
+        addAudit(id, "assign", "Recharge=$recharge package=${p.service} ${p.amount}")
+    }
+
     suspend fun assignCustomer(id: String, recharge: String, service: String) {
         val tx = db.transactionDao().getById(id) ?: return
         val match = db.priceDao().getMatch(service, tx.price)

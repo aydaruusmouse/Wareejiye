@@ -510,7 +510,7 @@ object Portal {
 
     fun summary(businessId: String, from: LocalDate, to: LocalDate): BusinessSummary = transaction {
         val txs = txIn(businessId, from, to)
-        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" }
+        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" && it.status != "Cancelled" }
         val sims = Sims.selectAll().where { Sims.businessId eq businessId }
             .map { SimDto(it[Sims.id], it[Sims.simNo], it[Sims.service], it[Sims.balance], it[Sims.enabled]) }
         BusinessSummary(

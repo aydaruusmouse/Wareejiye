@@ -43,18 +43,23 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
     }
 
     /** Package dropdown: names whose price equals the amount paid come first, marked with ✓. */
+    /** Package label → price entry id, for the unassigned-order dropdown. */
+    private var packageIds: Map<String, String> = emptyMap()
+
     private fun loadPackageChoices(paid: Double) {
         lifecycleScope.launch {
             val prices = repo.allPrices().filter { it.enabled }
-            val matching = prices.filter { it.amount == paid }.map { it.service }.distinct()
-            val others = prices.map { it.service }.distinct().filter { it !in matching }.sorted()
-            val labels = matching + others
+            fun covers(p: com.hage.system.data.PriceEntryEntity) =
+                paid in (if (p.min_amount > 0) p.min_amount else p.amount)..(if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE)
+            // Full details (e.g. "Casri Bundle · $0.12 · price 1,500"); bundles the payment covers come first.
+            val ordered = prices.filter { covers(it) }.sortedBy { it.amount } + prices.filter { !covers(it) }.sortedWith(compareBy({ it.service }, { it.amount }))
+            packageIds = ordered.associate { (if (covers(it)) "✓ " else "") + repo.packageLabel(it) to it.id }
             binding.inputService.setAdapter(
-                android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, labels)
+                android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())
             )
-            binding.layoutService.helperText = if (matching.isEmpty())
-                "No package costs ${com.hage.system.ui.formatMoney(paid)} — this payment will become Invalid"
-            else "Matches the amount paid: ${matching.joinToString()}"
+            val n = prices.count { covers(it) }
+            binding.layoutService.helperText = if (n == 0) "No bundle covers SLSH " + "%,.0f".format(paid) + " — the order will stay Invalid"
+            else "✓ = bundles that SLSH " + "%,.0f".format(paid) + " pays for"
         }
     }
 
@@ -73,9 +78,10 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         }
         binding.btnResolve.setOnClickListener {
             val recharge = binding.inputRecharge.text?.toString().orEmpty()
-            val service = binding.inputService.text?.toString().orEmpty()
+            val label = binding.inputService.text?.toString().orEmpty()
+            val priceId = packageIds[label]
             lifecycleScope.launch {
-                repo.assignCustomer(txId, recharge, service)
+                if (priceId != null) repo.assignPackage(txId, recharge, priceId) else repo.assignCustomer(txId, recharge, label)
                 load()
             }
         }
@@ -183,7 +189,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             binding.btnResolve.isVisible = assign
             if (assign && binding.inputRecharge.text.isNullOrEmpty()) {
                 binding.inputRecharge.setText(tx.recharge)
-                binding.inputService.setText(tx.service.takeUnless { it == "Unknown" }.orEmpty(), false)
+                binding.inputService.setText("", false)
             }
             if (assign) loadPackageChoices(tx.price)
             binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend || scheduled

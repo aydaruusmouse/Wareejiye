@@ -94,7 +94,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         txs.forEach {
             counts[it.status] = (counts[it.status] ?: 0) + 1
             // Total Sales = amount paid across every transaction today; unpaid pre-orders brought no money in.
-            if (it.status != "PreOrder" && it.status != "TimedOut") {
+            if (it.status != "PreOrder" && it.status != "TimedOut" && it.status != "Cancelled") {
                 if (it.currency == "SLSH") salesSlsh += it.price else salesUsd += it.price
             }
         }

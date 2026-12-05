@@ -77,7 +77,7 @@ class ReportsFragment : Fragment() {
         fun usd(t: TransactionEntity) = calc.toUsd(t.price, t.currency)
 
         // Paid = money actually received; unpaid pre-orders never brought money in.
-        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" }
+        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" && it.status != "Cancelled" }
         val delivered = txs.filter { it.status == "Successful" }
         val failed = txs.count { it.status == "Unsuccessful" }
         val finished = delivered.size + failed
