@@ -79,6 +79,16 @@ object SmsOut {
             "Hage: Your saved ${n(amount)} has been returned to you. Thank you."
 
     /** Automatic message, if that type is switched on. Never throws. */
+    /** 634411977 / 252634411977 → 0634411977; other numbers unchanged. Storage and USSD keep their own format. */
+    fun withZero(p: String): String {
+        val d = p.filter { it.isDigit() }
+        return when {
+            d.length == 9 && d[0] != '0' -> "0$d"
+            d.length == 12 && d.startsWith("252") -> "0" + d.substring(3)
+            else -> p.trim()
+        }
+    }
+
     suspend fun auto(ctx: Context, db: HageRoomDatabase, key: String, phone: String, text: String) {
         if (!enabled(ctx, key) || phone.isBlank()) return
         // Automatic messages go out from the Telesom wallet SIM to the customer's sender number.
@@ -91,7 +101,9 @@ object SmsOut {
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
-    suspend fun send(ctx: Context, db: HageRoomDatabase, phone: String, text: String, simId: String?, kind: String = "manual"): Boolean {
+    suspend fun send(ctx: Context, db: HageRoomDatabase, phoneIn: String, text: String, simId: String?, kind: String = "manual"): Boolean {
+        // Every SMS (automatic, group, manual) goes to the number with a leading 0: 634411977 → 0634411977.
+        val phone = withZero(phoneIn)
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "No SEND_SMS permission"); return false
         }
