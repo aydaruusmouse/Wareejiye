@@ -1,6 +1,5 @@
 package com.hage.system.moduleA
 
-import com.hage.system.data.upsert
 import android.util.Log
 import com.hage.system.data.HOLD_AUTO_SEND_OFF
 import com.hage.system.data.HOLD_KEPT_BALANCE

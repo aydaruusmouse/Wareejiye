@@ -77,16 +77,6 @@ object SmsOut {
             "Your extra SLSH ${n(amount)} has been refunded by ZAAD" + (tix?.let { " (Tix $it)" } ?: "") + "."
 
     /** Automatic message, if that type is switched on. Never throws. */
-    /** Sends again every automatic message that failed (new record each; the failed one is removed). */
-    suspend fun resendFailedAuto(ctx: Context, db: HageRoomDatabase): Int {
-        val failed = db.smsDao().getAll().filter { it.direction == "outbound-failed" && it.sim_type.startsWith("auto_") }
-        val telesom = db.simRouteDao().getAll().firstOrNull { it.enabled && it.network.equals("Telesom", ignoreCase = true) }
-        failed.forEach { m ->
-            if (send(ctx, db, m.phone, m.body, simId = telesom?.id, kind = m.sim_type)) db.smsDao().delete(m.id)
-        }
-        return failed.size
-    }
-
     suspend fun auto(ctx: Context, db: HageRoomDatabase, key: String, phone: String, text: String) {
         if (!enabled(ctx, key) || phone.isBlank()) return
         // Automatic messages go out from the Telesom wallet SIM to the customer's sender number.
@@ -95,8 +85,7 @@ object SmsOut {
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
-    suspend fun send(ctx: Context, db: HageRoomDatabase, phoneIn: String, text: String, simId: String?, kind: String = "manual"): Boolean {
-        val phone = Phones.local(phoneIn)   // always 0634411977 format
+    suspend fun send(ctx: Context, db: HageRoomDatabase, phone: String, text: String, simId: String?, kind: String = "manual"): Boolean {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "No SEND_SMS permission"); return false
         }

@@ -38,8 +38,7 @@ interface TransactionDao {
 
 @Dao
 interface CustomerDao {
-    /** Matches 0634411977, 634411977 and 252634411977 alike (last 9 digits). */
-    @Query("SELECT * FROM customers WHERE substr(phone, -9) = substr(:phone, -9) LIMIT 1")
+    @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun getByPhone(phone: String): CustomerEntity?
 
     /** Customers without a phone number are never shown or synced. */
@@ -53,7 +52,7 @@ interface CustomerDao {
     suspend fun delete(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertRow(customer: CustomerEntity)
+    suspend fun upsert(customer: CustomerEntity)
 }
 
 @Dao
@@ -94,9 +93,6 @@ interface SmsDao {
     /** Delivery report for an outgoing SMS: outbound (sent) / outbound-delivered / outbound-failed. */
     @Query("UPDATE sms_messages SET direction = :direction WHERE id = :id")
     suspend fun setDirection(id: String, direction: String)
-
-    @Query("DELETE FROM sms_messages WHERE id = :id")
-    suspend fun delete(id: String)
 }
 
 @Dao
@@ -110,7 +106,7 @@ interface FingerprintDao {
 
 @Dao
 interface BlockedDao {
-    @Query("SELECT * FROM blocked_customers WHERE substr(phone, -9) = substr(:phone, -9) LIMIT 1")
+    @Query("SELECT * FROM blocked_customers WHERE phone = :phone LIMIT 1")
     suspend fun getByPhone(phone: String): BlockedCustomerEntity?
 
     @Query("SELECT * FROM blocked_customers ORDER BY blocked_at DESC")
@@ -119,7 +115,7 @@ interface BlockedDao {
     @Query("DELETE FROM blocked_customers WHERE id = :id")
     suspend fun delete(id: String)
 
-    @Query("DELETE FROM blocked_customers WHERE substr(phone, -9) = substr(:phone, -9)")
+    @Query("DELETE FROM blocked_customers WHERE phone = :phone")
     suspend fun deleteByPhone(phone: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -159,17 +155,17 @@ interface CustomerPackageDao {
     @Query("SELECT * FROM customer_packages WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): CustomerPackageEntity?
 
-    @Query("SELECT * FROM customer_packages WHERE substr(sender, -9) = substr(:sender, -9) AND enabled = 1 ORDER BY created_at DESC LIMIT 1")
+    @Query("SELECT * FROM customer_packages WHERE sender = :sender AND enabled = 1 ORDER BY created_at DESC LIMIT 1")
     suspend fun getEnabledBySender(sender: String): CustomerPackageEntity?
 
-    @Query("SELECT * FROM customer_packages WHERE substr(sender, -9) = substr(:sender, -9) LIMIT 1")
+    @Query("SELECT * FROM customer_packages WHERE sender = :sender LIMIT 1")
     suspend fun getAnyBySender(sender: String): CustomerPackageEntity?
 
     @Query("DELETE FROM customer_packages WHERE id = :id")
     suspend fun delete(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertRow(entry: CustomerPackageEntity)
+    suspend fun upsert(entry: CustomerPackageEntity)
 }
 
 @Dao
@@ -201,9 +197,3 @@ interface InvoiceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(invoice: InvoiceEntity)
 }
-
-/** Saves numbers in the 0-prefixed format (0634411977). */
-suspend fun CustomerDao.upsert(c: CustomerEntity) =
-    upsertRow(c.copy(phone = Phones.local(c.phone), recharge_number = Phones.local(c.recharge_number)))
-
-suspend fun CustomerPackageDao.upsert(p: CustomerPackageEntity) = upsertRow(p.copy(sender = Phones.local(p.sender)))
