@@ -293,7 +293,7 @@ async function loadSub() {
         <td>${esc(t.service) || "—"}</td><td>${num(t.price)}</td><td>${esc(t.sim_no) || "—"}</td><td class="muted">${esc(t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">No records</td></tr>`);
   }
   if (S.sub === "customers") {
-    const rows = await api(`${base}/customers`);
+    const rows = await api(`${base}/customers`); S.custRows = rows;
     $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package</th><th>Price</th><th>SIM</th><th>Status</th></tr>` +
       (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${c.price ? num(c.price) : "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No customers synced yet</td></tr>`);
   }
@@ -306,7 +306,47 @@ async function loadSub() {
     $$("[data-revoke]").forEach((b) => (b.onclick = async () => { if (await ask({ title: "Sign this phone out?", message: "The phone must sign in again before it can sync.", ok: "Sign out", danger: true })) { await post(`${base}/devices/${b.dataset.revoke}/revoke`); loadSub(); } }));
   }
   if (S.sub === "bactivity") $("#bAuditTable").innerHTML = auditRows(await api(`${base}/audit`));
+  applyTableFilters();
 }
+/** Client-side search + status filter for the business tabs (Customers, Payments, Phones, Activity). */
+function applyTableFilters() {
+  $$("input.tfilter").forEach((inp) => {
+    const t = document.getElementById(inp.dataset.table); if (!t) return;
+    const q = inp.value.trim().toLowerCase();
+    const sel = document.querySelector(`select.tfilter-sel[data-table="${inp.dataset.table}"]`);
+    const st = sel ? sel.value.toLowerCase() : "";
+    const rows = [...t.querySelectorAll("tr")].slice(1).filter((r) => !r.classList.contains("no-match"));
+    if (!rows.length || rows[0].querySelector(".empty")) return;
+    let shown = 0;
+    rows.forEach((r) => {
+      const cells = [...r.cells].map((c) => c.textContent.trim().toLowerCase());
+      const ok = (!q || cells.join(" ").includes(q)) && (!st || cells.includes(st));
+      r.style.display = ok ? "" : "none"; if (ok) shown++;
+    });
+    let none = t.querySelector("tr.no-match");
+    if (!none) { none = t.insertRow(); none.className = "no-match"; none.innerHTML = `<td colspan="${rows[0].cells.length}" class="empty">No matches</td>`; }
+    none.style.display = shown ? "none" : "";
+  });
+}
+$$("input.tfilter").forEach((i) => (i.oninput = applyTableFilters));
+$$("select.tfilter-sel").forEach((s) => (s.onchange = applyTableFilters));
+$("#custExport").onclick = () => {
+  const q = $('input.tfilter[data-table="custTable"]').value.trim().toLowerCase();
+  const st = $('select.tfilter-sel[data-table="custTable"]').value.toLowerCase();
+  const pick = (c) => [c.name, c.phone, c.recharge, c.package, c.price, c.provider, c.status];
+  const rows = (S.custRows || []).filter((c) => {
+    const vals = pick(c).map((v) => String(v ?? "").toLowerCase());
+    return (!q || vals.join(" ").includes(q)) && (!st || vals[6] === st);
+  });
+  const cell = (v) => { const x = String(v ?? ""); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const lines = [["Name", "Sender", "Recharge", "Package", "Price", "SIM", "Status"].join(",")]
+    .concat(rows.map((c) => pick(c).map(cell).join(",")));
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${(S.current?.name || "business").replace(/[^\w-]+/g, "_")}_customers_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 $("#txStatus").onchange = () => loadSub();
 let txTimer; $("#txSearch").oninput = () => { clearTimeout(txTimer); txTimer = setTimeout(loadSub, 300); };
 
