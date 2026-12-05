@@ -1,5 +1,6 @@
 package com.hage.system.moduleB
 
+import com.hage.system.data.upsert
 import android.content.Context
 import android.util.Log
 import com.hage.system.data.HageRoomDatabase
@@ -35,7 +36,7 @@ object WalletRefund {
             ?: return Result(false, "No Telesom SIM — set 'SIM phone: Telesom' on the SIM that receives payments")
         if (route.sim_pin.isBlank()) return Result(false, "Set the PIN on the Telesom SIM ${route.sim_no} first")
 
-        val phone = customer.phone.filter { it.isDigit() }
+        val phone = com.hage.system.data.Phones.dial(customer.phone)   // 0634411977 format
         val code = "*220*$phone*${"%.0f".format(amount)}#"
         Log.i(TAG, "Refund ${"%.0f".format(amount)} to $phone via SIM ${route.sim_no}")
         val results = SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, route.sim_pin)

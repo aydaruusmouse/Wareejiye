@@ -124,6 +124,7 @@ object BundleUssdDispatcher {
         val prefs = SecurePrefs(context)
         UssdPinBridge.applyRuntimeUssdTimings(prefs)
 
+        @Suppress("NAME_SHADOWING") val recharge = com.hage.system.data.Phones.dial(recharge)
         if (recharge.length < 9) {
             return@withContext BundleDispatchResult(false, "Invalid recharge number")
         }
