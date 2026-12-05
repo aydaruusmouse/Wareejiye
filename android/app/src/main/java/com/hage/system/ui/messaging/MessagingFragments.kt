@@ -511,7 +511,7 @@ class UpdatesFragment : LiveListFragment() {
             val fWallet = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
             val fTo = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send to", listOf("Sender numbers", "Recharge numbers"), "Sender numbers")
             val fSim = com.hage.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send from SIM", simLabels.ifEmpty { listOf("Default SIM") }, simLabels.getOrElse(0) { "Default SIM" })
-            val fMsg = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message ({name}, {wallet} allowed)",
+            val fMsg = com.hage.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message — use {name} {wallet} {phone} {recharge} {package}",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
             // Filter fields only matter for "By filter".
             fun filterVisible(on: Boolean) = listOf(fPkg, fStatus, fWallet).forEach { (it.parent as? View)?.visibility = if (on) View.VISIBLE else View.GONE }
@@ -540,7 +540,7 @@ class UpdatesFragment : LiveListFragment() {
                     // Personalise one message per number.
                     fun personal(num: String): Pair<String, String> {
                         val c = byPhone[num] ?: byRecharge[num]
-                        return num to text.replace("{name}", c?.name ?: "").replace("{wallet}", "SLSH " + "%,.0f".format(c?.balance ?: 0.0))
+                        return num to com.hage.system.data.SmsOut.fill(text, c)
                     }
                     fun numberOf(c: com.hage.system.data.CustomerEntity) = if (recharge) c.recharge_number else c.phone
                     val go: (List<String>) -> Unit = { nums ->

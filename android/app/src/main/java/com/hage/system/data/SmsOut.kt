@@ -21,6 +21,19 @@ object SmsOut {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun senderSimId(ctx: Context): String = prefs(ctx).getString("sim_id", "").orEmpty()
+
+    /** Fills {name} {wallet} {phone} {recharge} {package} (any letter case). Missing name → blank, extra spaces tidied. */
+    fun fill(text: String, c: CustomerEntity?): String {
+        val values = mapOf(
+            "name" to (c?.name?.trim().orEmpty()),
+            "wallet" to ("SLSH " + "%,.0f".format(c?.balance ?: 0.0)),
+            "phone" to (c?.phone.orEmpty()),
+            "recharge" to (c?.recharge_number.orEmpty()),
+            "package" to (c?.preferred_service.orEmpty()),
+        )
+        return Regex("""\{\s*(\w+)\s*\}""").replace(text) { m -> values[m.groupValues[1].lowercase()] ?: m.value }
+            .replace(Regex("[ \t]{2,}"), " ").replace(Regex(" ([,.!?])"), "$1").trim()
+    }
     fun setSenderSimId(ctx: Context, id: String) = prefs(ctx).edit().putString("sim_id", id).apply()
     fun enabled(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean(key, true)
     fun setEnabled(ctx: Context, key: String, on: Boolean) = prefs(ctx).edit().putBoolean(key, on).apply()
@@ -75,7 +88,9 @@ object SmsOut {
             Log.w(TAG, "No SEND_SMS permission"); return false
         }
         val routes = db.simRouteDao().getAll().filter { it.enabled }
-        val route = routes.firstOrNull { it.id == (simId ?: senderSimId(ctx)) } ?: routes.firstOrNull()
+        // Chosen SIM, else the bundle SIM (Somtel) — the Telesom wallet SIM is only a fallback.
+        val route = routes.firstOrNull { it.id == (simId ?: senderSimId(ctx)) }
+            ?: routes.firstOrNull { !it.network.equals("Telesom", ignoreCase = true) } ?: routes.firstOrNull()
         @Suppress("DEPRECATION")
         val manager: SmsManager = when {
             route != null && route.subscription_id >= 0 && Build.VERSION.SDK_INT >= 31 ->
