@@ -93,6 +93,9 @@ interface SmsDao {
     /** Delivery report for an outgoing SMS: outbound (sent) / outbound-delivered / outbound-failed. */
     @Query("UPDATE sms_messages SET direction = :direction WHERE id = :id")
     suspend fun setDirection(id: String, direction: String)
+
+    @Query("DELETE FROM sms_messages WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao

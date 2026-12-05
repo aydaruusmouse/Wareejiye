@@ -81,7 +81,10 @@ object SmsOut {
         if (!enabled(ctx, key) || phone.isBlank()) return
         // Automatic messages go out from the Telesom wallet SIM to the customer's sender number.
         val telesom = db.simRouteDao().getAll().firstOrNull { it.enabled && it.network.equals("Telesom", ignoreCase = true) }
-        runCatching { send(ctx, db, phone, text, simId = telesom?.id, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
+        // Customer number with a leading 0 (0634411977), same as group SMS.
+        val d = phone.filter { it.isDigit() }
+        val to = if (d.length == 9 && d[0] != '0') "0$d" else phone
+        runCatching { send(ctx, db, to, text, simId = telesom?.id, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
