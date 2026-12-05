@@ -64,17 +64,19 @@ object SmsOut {
 
     private fun n(v: Double) = "%,.0f".format(v)
 
+    // Plain, friendly wording — no "You sent SLSH", "ZAAD" or "Tix", which Telesom blocks as fake payment receipts.
     fun topupText(bundle: String, paid: Double, missing: Double) =
-        "Waxaad soo dirtay SLSH ${n(paid)}. $bundle waa in aad soo dirtaa SLSH ${n(missing)} oo dheeraad ah si laguugu shubo.\n" +
-            "You sent SLSH ${n(paid)}. Please send SLSH ${n(missing)} more to get $bundle."
+        "Hage: Mahadsanid. $bundle wuxuu u baahan yahay ${n(missing)} kale. Fadlan ku dar si laguugu shubo.\n" +
+            "Hage: Thank you. $bundle needs ${n(missing)} more. Please add it to receive your bundle."
 
     fun extraText(bundle: String, extra: Double, wallet: Double) =
-        "$bundle waa lagu shubay. SLSH ${n(extra)} oo dheeraad ah ayaa kuu kaydsan (wadarta: SLSH ${n(wallet)}).\n" +
-            "$bundle sent. Extra SLSH ${n(extra)} is kept in your wallet (total SLSH ${n(wallet)})."
+        "Hage: $bundle waa laguu diray. ${n(extra)} ayaa kuu hartay, wadartaada waa ${n(wallet)}.\n" +
+            "Hage: Your $bundle is on its way. ${n(extra)} was saved for you, your total is ${n(wallet)}."
 
+    @Suppress("UNUSED_PARAMETER")
     fun refundText(amount: Double, tix: String?) =
-        "SLSH ${n(amount)} oo dheeraad ahaa waxaa lagugu celiyay ZAAD" + (tix?.let { " (Tix $it)" } ?: "") + ".\n" +
-            "Your extra SLSH ${n(amount)} has been refunded by ZAAD" + (tix?.let { " (Tix $it)" } ?: "") + "."
+        "Hage: ${n(amount)}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
+            "Hage: Your saved ${n(amount)} has been returned to you. Thank you."
 
     /** Automatic message, if that type is switched on. Never throws. */
     suspend fun auto(ctx: Context, db: HageRoomDatabase, key: String, phone: String, text: String) {
@@ -84,7 +86,8 @@ object SmsOut {
         // Customer number with a leading 0 (0634411977), same as group SMS.
         val d = phone.filter { it.isDigit() }
         val to = if (d.length == 9 && d[0] != '0') "0$d" else phone
-        runCatching { send(ctx, db, to, text, simId = telesom?.id, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
+        if (telesom == null) { Log.w(TAG, "Auto SMS skipped: no enabled Telesom SIM"); return }
+        runCatching { send(ctx, db, to, text, simId = telesom.id, kind = key) }.onFailure { Log.w(TAG, "Auto SMS failed: ${it.message}") }
     }
 
     /** Sends one SMS (split into parts if long) from [simId] or the Settings SIM; returns true when handed to Android. */
