@@ -165,6 +165,7 @@ object BackendSync {
     }
 
     private suspend fun buildPayload(ctx: Context, db: HageRoomDatabase): JSONObject {
+        db.customerDao().deleteBlank()   // drop customers with no phone number (also removes them from the portal)
         val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
         return JSONObject()
             .put("app_version", version)

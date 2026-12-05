@@ -41,8 +41,12 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun getByPhone(phone: String): CustomerEntity?
 
-    @Query("SELECT * FROM customers")
+    /** Customers without a phone number are never shown or synced. */
+    @Query("SELECT * FROM customers WHERE TRIM(COALESCE(phone, '')) != ''")
     suspend fun getAll(): List<CustomerEntity>
+
+    @Query("DELETE FROM customers WHERE TRIM(COALESCE(phone, '')) = ''")
+    suspend fun deleteBlank()
 
     @Query("DELETE FROM customers WHERE id = :id")
     suspend fun delete(id: String)
