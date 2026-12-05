@@ -107,14 +107,17 @@ object SmsOut {
                 timestamp = Instant.now().toString(), processed = true
             )
         )
-        val parts = manager.divideMessage(text)
+        // Somtel rejects joined (multipart) SMS, so long text goes out as separate single SMS:
+        // one per line (Somali / English), and any line still too long is cut into single-SMS pieces.
+        val parts = ArrayList(text.lines().map { it.trim() }.filter { it.isNotEmpty() }.flatMap { manager.divideMessage(it) })
+        if (parts.isEmpty()) parts.add(text)
         fun pi(action: String, i: Int) = android.app.PendingIntent.getBroadcast(
             ctx, (msgId.hashCode() * 31 + i) * 2 + (if (action == SmsReport.SENT) 0 else 1),
             android.content.Intent(action).setPackage(ctx.packageName).putExtra("id", msgId).putExtra("last", i == parts.size - 1),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
         val sent = ArrayList(parts.indices.map { pi(SmsReport.SENT, it) })
         val delivered = ArrayList(parts.indices.map { pi(SmsReport.DELIVERED, it) })
-        val ok = runCatching { manager.sendMultipartTextMessage(phone, null, parts, sent, delivered) }
+        val ok = runCatching { parts.indices.forEach { manager.sendTextMessage(phone, null, parts[it], sent[it], delivered[it]) } }
             .onFailure { Log.w(TAG, "Send to $phone failed: ${it.message}") }.isSuccess
         if (!ok) db.smsDao().setDirection(msgId, "outbound-failed")
         Log.i(TAG, "SMS to $phone via ${route?.sim_no ?: "default SIM"}: ${if (ok) "sent" else "FAILED"}")
