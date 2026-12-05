@@ -104,8 +104,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             }
         }
 
-        // Total registered customers (same list as the Customers page).
-        setKpi(binding.kpiCustomers, repo.allCustomers().size.toString(), "Customers", R.color.kpi_customers)
+        // Customers = unique senders who placed orders in the selected period (cancelled and unpaid pre-orders excluded).
+        val norm = { p: String -> p.filter { it.isDigit() }.trimStart('0').takeLast(9) }
+        val periodCustomers = txs.filter { it.status != "Cancelled" && it.status != "PreOrder" }
+            .map { norm(it.sender) }.filter { it.isNotEmpty() }.toSet().size
+        setKpi(binding.kpiCustomers, periodCustomers.toString(), "Customers", R.color.kpi_customers)
         setKpi(binding.kpiSales, formatMoney(salesUsd), "Sales", R.color.kpi_sales)
         // Second line: shilling sales, smaller, under the dollar total.
         binding.kpiSales.kpiValue.isSingleLine = false
