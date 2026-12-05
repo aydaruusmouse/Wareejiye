@@ -7,8 +7,8 @@
         <item name="colorSecondary">@color/hage_accent</item>
         <item name="android:statusBarColor">@color/header_bar</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">@color/hage_bg</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:navigationBarColor">@color/header_bar</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="colorSurface">@color/hage_surface</item>
         <item name="colorOnSurface">@color/hage_on_surface</item>
         <item name="android:textColorPrimary">@color/hage_on_surface</item>
