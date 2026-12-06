@@ -29,6 +29,8 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     private lateinit var adapter: CustomerAdapter
     private lateinit var repo: HageRepository
     private var query = ""
+    private var shown = PAGE
+    private val footer = PageFooter { shown += PAGE; viewLifecycleOwner.lifecycleScope.launch { refresh() } }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -44,14 +46,14 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         )
         val recycler = androidx.recyclerview.widget.RecyclerView(requireContext()).apply {
             layoutManager = LinearLayoutManager(context)
-            adapter = this@CustomersFragment.adapter
+            adapter = androidx.recyclerview.widget.ConcatAdapter(this@CustomersFragment.adapter, footer)
             setPadding(30, 12, 30, 120)
             clipToPadding = false
         }
         view.findViewById<ViewGroup>(R.id.contentContainer).addView(recycler)
         ListHeader.attach(this, view, "CUSTOMERS",
             onRefresh = { viewLifecycleOwner.lifecycleScope.launch { refresh() } },
-            onQuery = { q -> query = q; viewLifecycleOwner.lifecycleScope.launch { refresh() } })
+            onQuery = { q -> query = q; shown = PAGE; viewLifecycleOwner.lifecycleScope.launch { refresh() } })
         view.findViewById<FloatingActionButton>(R.id.fab).setOnClickListener {
             viewLifecycleOwner.lifecycleScope.launch {
                 DialogForms.addCustomer(repo, packageChoices(), providerChoices()) {
@@ -209,6 +211,36 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         val ctx = requireContext()
         adapter.categoryOf = { p -> com.hage.system.data.Categories.nameFor(ctx, prices, p.service, p.price) }
         adapter.packages = rows.mapNotNull { (c, p) -> p?.let { c.phone to it } }.toMap()
-        adapter.submitList(rows.map { it.first })
+        adapter.submitList(rows.take(shown).map { it.first })
+        footer.update(minOf(shown, rows.size), rows.size)
+    }
+
+    companion object { const val PAGE = 10 }
+
+    /** "10 / 429" and a Load more button under the list. */
+    private class PageFooter(val onMore: () -> Unit) : androidx.recyclerview.widget.RecyclerView.Adapter<PageFooter.VH>() {
+        private var showing = 0; private var total = 0
+        class VH(v: android.widget.LinearLayout) : androidx.recyclerview.widget.RecyclerView.ViewHolder(v)
+        fun update(showing: Int, total: Int) { this.showing = showing; this.total = total; notifyItemChanged(0) }
+        override fun getItemCount() = 1
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val ctx = parent.context; val d = ctx.resources.displayMetrics.density
+            val box = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(0, (12 * d).toInt(), 0, (12 * d).toInt())
+                layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2)
+            }
+            box.addView(android.widget.TextView(ctx).apply { textSize = 13f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+            box.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "⌄  Load more"; isAllCaps = false; cornerRadius = (20 * d).toInt()
+            }, android.widget.LinearLayout.LayoutParams(-2, (42 * d).toInt()).apply { topMargin = (6 * d).toInt() })
+            return VH(box)
+        }
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val box = holder.itemView as android.widget.LinearLayout
+            (box.getChildAt(0) as android.widget.TextView).text = "$showing / $total"
+            box.getChildAt(1).apply { visibility = if (showing < total) View.VISIBLE else View.GONE; setOnClickListener { onMore() } }
+            box.visibility = if (total == 0) View.GONE else View.VISIBLE
+        }
     }
 }
