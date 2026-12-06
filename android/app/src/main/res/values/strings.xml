@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hage System</string>
+    <string name="app_name">Duliye App</string>
     <string name="notify_channel_name">Balance monitor</string>
     <string name="notify_channel_desc">Runs USSD checks in the foreground</string>
     <string name="notify_title">Balance monitor active</string>
-    <string name="notify_text">Sequential USSD loop running</string>
+    <string name="notify_text">Duliye App loop is running</string>
     <string name="disclaimer_short">USSD behavior depends on your carrier and Android version. Many networks need one stacked code per step or manual confirmation. Storing a PIN on the device is risky—use only on a phone you control.</string>
     <string name="label_last_balance_placeholder">Last balance: —</string>
     <string name="label_last_balance_value">Last balance: %1$s</string>

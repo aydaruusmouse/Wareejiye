@@ -15,7 +15,7 @@ class OnboardingActivity : AppCompatActivity() {
     private data class Slide(val icon: Int, val title: String, val body: String, val needs: String)
 
     private val slides = listOf(
-        Slide(R.drawable.ic_form_package, "Welcome to Hage System",
+        Slide(R.drawable.ic_form_package, "Welcome to Duliye App",
             "Sell data bundles automatically. Your customer pays, Hage sends the bundle — no typing USSD codes by hand.",
             "Made for Somtel resellers"),
         Slide(R.drawable.ic_nav_transactions, "Reads ZAAD & EVC payments",

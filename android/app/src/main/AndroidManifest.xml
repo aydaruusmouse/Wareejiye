@@ -33,6 +33,9 @@
             android:exported="false" />
 
         <activity
+            android:name=".PermissionsActivity"
+            android:exported="false" />
+        <activity
             android:name=".LoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
@@ -53,7 +56,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Hage System USSD bundle dispatch and SMS payment monitoring." />
+                android:value="Duliye App USSD bundle dispatch and SMS payment monitoring." />
         </service>
 
         <service

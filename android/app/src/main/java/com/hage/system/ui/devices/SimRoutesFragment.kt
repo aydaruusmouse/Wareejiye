@@ -27,7 +27,7 @@ open class SimRoutesFragment : Fragment() {
     private lateinit var recycler: RecyclerView
     private val adapter = RouteAdapter()
     private var query = ""
-    protected open val headerTitle = "ASSIGN SIM ROUTES"
+    protected open val headerTitle = "MANAGE SIM"
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val root = inflater.inflate(R.layout.layout_fab_host, container, false)
@@ -53,6 +53,7 @@ open class SimRoutesFragment : Fragment() {
             // Header refresh only reloads the list; each SIM has its own 🔄 to check its balance.
             onRefresh = { viewLifecycleOwner.lifecycleScope.launch { reload() } },
             onQuery = { q -> query = q; viewLifecycleOwner.lifecycleScope.launch { reload() } })
+        view.findViewById<View>(R.id.listHeader)?.findViewById<View>(R.id.btnRefresh)?.visibility = View.GONE   // each SIM has its own refresh
         view.findViewById<View>(R.id.fab).setOnClickListener {
             DialogForms.registerSim(requireContext(), repo) { viewLifecycleOwner.lifecycleScope.launch { reload() } }
                 .show(parentFragmentManager, "reg_sim")

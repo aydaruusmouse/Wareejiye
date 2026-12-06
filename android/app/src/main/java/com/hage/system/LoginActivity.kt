@@ -122,7 +122,9 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun openApp() {
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+        // First page after login: permissions (SMS, phone, notifications, accessibility) until all are on.
+        val next = if (PermissionsActivity.allDone(this)) MainActivity::class.java else PermissionsActivity::class.java
+        startActivity(Intent(this, next).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
 
