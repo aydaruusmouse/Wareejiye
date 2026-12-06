@@ -580,12 +580,21 @@ object Portal {
 
     fun customers(businessId: String): List<Map<String, String?>> = transaction {
         val pkgs = CustomerPackages.selectAll().where { CustomerPackages.businessId eq businessId }.associateBy { it[CustomerPackages.sender] }
+        // Package category from the bundle's USSD code: *134* Casri Bundle, *137* Dhamays Unlimited, *136* VIP bundle.
+        val names = mapOf("134" to "Casri Bundle", "137" to "Dhamays Unlimited", "136" to "VIP bundle")
+        val bundles = Packages.selectAll().where { Packages.businessId eq businessId }.toList()
+        fun category(service: String, price: Double): String {
+            val b = bundles.firstOrNull { it[Packages.service].equals(service, true) && it[Packages.amount] == price }
+                ?: bundles.firstOrNull { it[Packages.service].equals(service, true) }
+            val code = b?.let { Regex("""^\s*\*(\d+)""").find(it[Packages.ussd])?.groupValues?.get(1) }
+            return code?.let { names[it] ?: "*$it#" } ?: service
+        }
         Customers.selectAll().where { Customers.businessId eq businessId }.orderBy(Customers.createdAt, SortOrder.DESC).map { c ->
             val p = pkgs[c[Customers.phone]]
             mapOf(
                 "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge],
                 "status" to c[Customers.status],
-                "package" to p?.let { "${it[CustomerPackages.service]} · ${it[CustomerPackages.dataCost]}" },
+                "package" to p?.let { category(it[CustomerPackages.service], it[CustomerPackages.price]) },
                 "price" to p?.get(CustomerPackages.price)?.toString(), "provider" to p?.get(CustomerPackages.provider)
             )
         }

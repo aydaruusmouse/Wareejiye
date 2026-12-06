@@ -294,8 +294,8 @@ async function loadSub() {
   }
   if (S.sub === "customers") {
     const rows = await api(`${base}/customers`); S.custRows = rows;
-    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package</th><th>Price</th><th>SIM</th><th>Status</th></tr>` +
-      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${c.price ? num(c.price) : "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No customers synced yet</td></tr>`);
+    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package category</th><th>SIM</th><th>Status</th></tr>` +
+      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No customers synced yet</td></tr>`);
   }
   if (S.sub === "bpayments") $("#bPayTable").innerHTML = payRows(await api(`${base}/payments`), false);
   if (S.sub === "devices") {
@@ -333,13 +333,13 @@ $$("select.tfilter-sel").forEach((s) => (s.onchange = applyTableFilters));
 $("#custExport").onclick = () => {
   const q = $('input.tfilter[data-table="custTable"]').value.trim().toLowerCase();
   const st = $('select.tfilter-sel[data-table="custTable"]').value.toLowerCase();
-  const pick = (c) => [c.name, c.phone, c.recharge, c.package, c.price, c.provider, c.status];
+  const pick = (c) => [c.name, c.phone, c.recharge, c.package, c.provider, c.status];
   const rows = (S.custRows || []).filter((c) => {
     const vals = pick(c).map((v) => String(v ?? "").toLowerCase());
-    return (!q || vals.join(" ").includes(q)) && (!st || vals[6] === st);
+    return (!q || vals.join(" ").includes(q)) && (!st || vals[5] === st);
   });
   const cell = (v) => { const x = String(v ?? ""); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-  const lines = [["Name", "Sender", "Recharge", "Package", "Price", "SIM", "Status"].join(",")]
+  const lines = [["Name", "Sender", "Recharge", "Package category", "SIM", "Status"].join(",")]
     .concat(rows.map((c) => pick(c).map(cell).join(",")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");

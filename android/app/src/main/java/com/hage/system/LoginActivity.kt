@@ -101,9 +101,19 @@ class LoginActivity : AppCompatActivity() {
             } else {
                 BackendSync.login(this@LoginActivity, url, user, pass)
             }
+            var res = result
+            // Server not reachable (PC address changed / new phone): look for it on this Wi-Fi and try once more.
+            if (res != null && mode == Mode.SIGN_IN) {
+                binding.btnLogin.text = "Finding server…"
+                val found = BackendSync.discoverServer(this@LoginActivity)
+                if (found != null && found != url) {
+                    binding.inputServer.setText(found)
+                    res = BackendSync.login(this@LoginActivity, found, user, pass)
+                }
+            }
             binding.btnLogin.isEnabled = true
             binding.btnLogin.text = buttonText()
-            if (result != null) err.text = result
+            if (res != null) err.text = res
             else {
                 if (mode == Mode.SIGN_UP) Toast.makeText(this@LoginActivity, "Account created — waiting for admin approval. You'll be able to send once approved.", Toast.LENGTH_LONG).show()
                 openApp()
