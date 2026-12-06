@@ -180,13 +180,15 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val exact = if (customer != null && pkg != null && recharge.isNotBlank()) {
             // Only bundles priced in the payment's currency (shilling prices are 100+, dollar prices are small).
             val enabled = db.priceDao().getAll().filter { it.enabled && (it.amount >= 100) == (parsed.currency == "SLSH") }
-            val sameService = enabled.filter { it.service.equals(pkg.service, ignoreCase = true) }
+            val sameServiceAll = enabled.filter { it.service.equals(pkg.service, ignoreCase = true) }
             // Family = same category = same USSD code (*134* Casri, *137* Unlimited/Dhamays …), whatever the names.
             val regPkg = db.priceDao().getAll().firstOrNull { it.service.equals(pkg.service, true) && it.amount == pkg.price }
                 ?: db.priceDao().getAll().firstOrNull { it.service.equals(pkg.service, true) }
             val cat = regPkg?.let { com.hage.system.data.Categories.codeOf(it) }.orEmpty()
             val family = if (cat.isNotEmpty()) enabled.filter { com.hage.system.data.Categories.codeOf(it) == cat }
                 else enabled.filter { it.service.trim().substringBefore(' ').equals(pkg.service.trim().substringBefore(' '), true) }
+            // Never cross categories: a Casri (*134*) customer paying 0.5 gets Casri 0.5, not Dhamays 0.5.
+            val sameService = if (cat.isNotEmpty()) sameServiceAll.filter { com.hage.system.data.Categories.codeOf(it) == cat } else sameServiceAll
             val total = parsed.amount + customer.balance
             fun covers(p: com.hage.system.data.PriceEntryEntity): Boolean {
                 val min = if (p.min_amount > 0) p.min_amount else p.amount

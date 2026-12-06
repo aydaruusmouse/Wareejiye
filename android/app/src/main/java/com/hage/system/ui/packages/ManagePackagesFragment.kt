@@ -269,7 +269,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
             b.textService.text = com.hage.system.data.Categories.codeOf(p).let { catNames[it] } ?: p.service
             b.textPrice.text = com.hage.system.ui.formatSlsh(p.amount)
             b.textData.text = formatMoney(p.data_cost)
-            setPill(b.textAutoSend, p.auto_send)
+            b.textAutoSend.visibility = View.GONE
             b.switchEnabled.setOnCheckedChangeListener(null)
             b.switchEnabled.isChecked = p.enabled
             b.switchEnabled.text = if (p.enabled) "Active" else "Inactive"
