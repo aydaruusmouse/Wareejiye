@@ -1,6 +1,8 @@
 package com.hage.system.ui.packages
 
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
@@ -82,11 +84,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
         val autoSend = addAutoSendSwitch(container, args.getBoolean(ARG_AUTO_SEND, true))
 
-        val price = FormDialogUi.addField(
-            container, layoutInflater, "Price (ex: 2000)",
-            value = args.getString(ARG_PRICE).orEmpty(),
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        )
         val data = FormDialogUi.addField(
             container, layoutInflater, "Data (ex: 12)",
             value = args.getString(ARG_DATA).orEmpty(),
@@ -94,7 +91,8 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         )
         val minAmount = FormDialogUi.addField(
             container, layoutInflater, "Min price",
-            value = args.getString(ARG_MIN).orEmpty(),
+            // Price range of the bundle: min = its price. Old packages without a min use their price.
+            value = args.getString(ARG_MIN)?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 } ?: args.getString(ARG_PRICE).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         val maxAmount = FormDialogUi.addField(
@@ -102,10 +100,18 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        // Pairs on one row: Price | Data, Min | Max (Provider and Service keep their own rows).
-        FormDialogUi.pairRow(container, price, data)
+        // Rows: Provider | Service, Min | Max price.
+        FormDialogUi.pairRow(container, provider, service)
         FormDialogUi.pairRow(container, minAmount, maxAmount)
-        maxAmount.helperText = "Min–max: bundle sent, no extra. Above max → rest to wallet. Below min → top-up"
+        minAmount.helperText = "Below min → ask top-up"
+        maxAmount.helperText = "Above max → rest to wallet"
+        // Provider = the data SIM (the enabled non-Telesom SIM that sends bundles), picked automatically.
+        if (provider.text().isBlank()) viewLifecycleOwner.lifecycleScope.launch {
+            val sim = com.hage.system.HageApplication.instance.db.simRouteDao().getAll()
+                .firstOrNull { it.enabled && !it.network.equals("Telesom", true) }?.sim_no
+            val opts = args.getStringArray(ARG_PROVIDERS).orEmpty()
+            (sim?.takeIf { it in opts } ?: opts.firstOrNull())?.let { (provider.editText as? android.widget.AutoCompleteTextView)?.setText(it, false) }
+        }
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues
@@ -126,6 +132,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = parts?.get(2).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
+        FormDialogUi.pairRow(container, ussdCode, ussdAmount)
         fun buildUssd() = "*${ussdCode.text()}*{RECHARGE}*${ussdAmount.text()}*{PIN}#"
         fun showPreview() { ussdAmount.helperText = "Dials: ${buildUssd()}" }
         showPreview()
@@ -146,7 +153,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 provider = provider.text(),
                 service = service.text(),
                 autoSend = autoSend.isChecked,
-                price = price.text().toDoubleOrNull() ?: 0.0,
+                price = minAmount.text().toDoubleOrNull() ?: 0.0,   // bundle price = min of its range
                 data = data.text().toDoubleOrNull() ?: 0.0,
                 ussdCode = if (ussdCode.text().isBlank() || ussdAmount.text().isBlank()) "" else buildUssd(),
                 bundleValue = args.getString(ARG_BUNDLE_VALUE)?.toDoubleOrNull() ?: 0.0,
@@ -156,7 +163,8 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             val error = when {
                 input.provider.isBlank() -> "Choose a provider"
                 input.service.isBlank() -> "Choose a service"
-                input.price <= 0 -> "Enter the price the customer must pay"
+                input.price <= 0 -> "Enter the min price"
+                input.maxAmount > 0 && input.maxAmount < input.price -> "Max price must be at least the min price"
                 input.minAmount > 0 && input.maxAmount > 0 && input.maxAmount < input.minAmount -> "Maximum must be more than minimum"
                 else -> null
             }
