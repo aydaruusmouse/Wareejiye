@@ -41,8 +41,8 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Recharge number", "Package category", "Provider (SIM)", "Auto send", "Notes"),
-            listOf("", "", "", "", providers.firstOrNull().orEmpty(), "On", ""),
+            listOf("Name", "Sender phone", "Recharge number", "Package category", "Provider (SIM)", "Auto send"),
+            listOf("", "", "", "", providers.firstOrNull().orEmpty(), "On"),
             dropdowns = buildMap {
                 if (packages.isNotEmpty()) put(3, packages.keys.toList())
                 if (providers.isNotEmpty()) put(4, providers)
@@ -63,7 +63,7 @@ object DialogForms {
                                 name = v[0].ifBlank { null },
                                 created_at = Instant.now().toString(),
                                 transaction_count = 0,
-                                notes = v.getOrElse(6) { "" }
+                                notes = ""
                             )
                         )
                         repo.setCustomerPackageExact(sender, packages[v[3]], v[4], v[5] != "Off")

@@ -184,6 +184,32 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
             }
         })
         parent.addView(box, parent.indexOfChild(binding.switchSmsRefund) + 1)
+        parent.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "View / edit automatic SMS texts"; isAllCaps = false
+            setOnClickListener { editAutoTexts() }
+        }, parent.indexOfChild(binding.switchSmsRefund) + 1)
+    }
+
+    private fun editAutoTexts() {
+        val ctx = requireContext(); val out = com.hage.system.data.SmsOut
+        val d = resources.displayMetrics.density
+        val box = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), 0) }
+        val titles = linkedMapOf(out.AUTO_TOPUP to "Top-up needed", out.AUTO_EXTRA to "Extra kept", out.AUTO_REFUND to "Refund done")
+        val inputs = titles.map { (key, title) ->
+            box.addView(android.widget.TextView(ctx).apply { text = title; setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, (8 * d).toInt(), 0, 0) })
+            key to android.widget.EditText(ctx).apply { setText(out.template(ctx, key)); textSize = 13f; minLines = 3 }.also { box.addView(it) }
+        }
+        box.addView(android.widget.TextView(ctx).apply {
+            textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted))
+            text = "Placeholders: {bundle} {missing} {paid} {extra} {total} {amount}. Each line is sent as its own SMS."
+        })
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Automatic SMS texts")
+            .setView(android.widget.ScrollView(ctx).apply { addView(box) })
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Reset") { _, _ -> inputs.forEach { (k, _) -> out.setTemplate(ctx, k, null) }; Toast.makeText(ctx, "Default texts restored", Toast.LENGTH_SHORT).show() }
+            .setPositiveButton("Save") { _, _ -> inputs.forEach { (k, e) -> out.setTemplate(ctx, k, e.text.toString().trim()) }; Toast.makeText(ctx, "Automatic SMS texts saved", Toast.LENGTH_SHORT).show() }
+            .show()
     }
 
     override fun onResume() {

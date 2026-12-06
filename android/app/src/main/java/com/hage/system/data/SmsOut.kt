@@ -65,18 +65,33 @@ object SmsOut {
     private fun n(v: Double) = "%,.0f".format(v)
 
     // Plain, friendly wording — no "You sent SLSH", "ZAAD" or "Tix", which Telesom blocks as fake payment receipts.
+    // Editable in Settings → Automatic SMS texts. Placeholders: {bundle} {paid} {missing} {extra} {total} {amount}.
+    val DEFAULT_TEXTS: Map<String, String> get() = linkedMapOf(
+        AUTO_TOPUP to "Hage: Mahadsanid. {bundle} wuxuu u baahan yahay {missing} kale. Fadlan ku dar si laguugu shubo.\n" +
+            "Hage: Thank you. {bundle} needs {missing} more. Please add it to receive your bundle.",
+        AUTO_EXTRA to "Hage: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
+            "Hage: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
+        AUTO_REFUND to "Hage: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
+            "Hage: Your saved {amount} has been returned to you. Thank you."
+    )
+    fun template(ctx: Context, key: String): String = prefs(ctx).getString("text_$key", null) ?: DEFAULT_TEXTS[key].orEmpty()
+    fun setTemplate(ctx: Context, key: String, text: String?) =
+        prefs(ctx).edit().apply { if (text.isNullOrBlank()) remove("text_$key") else putString("text_$key", text) }.apply()
+
+    private fun render(key: String, vararg v: Pair<String, String>): String {
+        var t = template(com.hage.system.HageApplication.instance, key)
+        v.forEach { (k, x) -> t = t.replace("{$k}", x) }
+        return t
+    }
+
     fun topupText(bundle: String, paid: Double, missing: Double) =
-        "Hage: Mahadsanid. $bundle wuxuu u baahan yahay ${n(missing)} kale. Fadlan ku dar si laguugu shubo.\n" +
-            "Hage: Thank you. $bundle needs ${n(missing)} more. Please add it to receive your bundle."
+        render(AUTO_TOPUP, "bundle" to bundle, "paid" to n(paid), "missing" to n(missing))
 
     fun extraText(bundle: String, extra: Double, wallet: Double) =
-        "Hage: $bundle waa laguu diray. ${n(extra)} ayaa kuu hartay, wadartaada waa ${n(wallet)}.\n" +
-            "Hage: Your $bundle is on its way. ${n(extra)} was saved for you, your total is ${n(wallet)}."
+        render(AUTO_EXTRA, "bundle" to bundle, "extra" to n(extra), "total" to n(wallet))
 
     @Suppress("UNUSED_PARAMETER")
-    fun refundText(amount: Double, tix: String?) =
-        "Hage: ${n(amount)}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
-            "Hage: Your saved ${n(amount)} has been returned to you. Thank you."
+    fun refundText(amount: Double, tix: String?) = render(AUTO_REFUND, "amount" to n(amount))
 
     /** Automatic message, if that type is switched on. Never throws. */
     /** 634411977 / 252634411977 → 0634411977; other numbers unchanged. Storage and USSD keep their own format. */

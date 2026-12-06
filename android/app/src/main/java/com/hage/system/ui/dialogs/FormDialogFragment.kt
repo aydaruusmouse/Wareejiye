@@ -74,6 +74,23 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
             fields += field
         }
 
+        // "Auto send" is an On/Off slider; the hidden field keeps "On" / "Off" for onSave.
+        hints.forEachIndexed { i, h ->
+            if (!h.equals("Auto send", ignoreCase = true)) return@forEachIndexed
+            val f = fields.getOrNull(i) ?: return@forEachIndexed
+            f.visibility = View.GONE
+            val card = f.parent as? android.view.ViewGroup ?: return@forEachIndexed
+            card.addView(com.google.android.material.switchmaterial.SwitchMaterial(requireContext()).apply {
+                isChecked = f.editText?.text?.toString() != "Off"
+                text = if (isChecked) "On" else "Off"
+                setOnCheckedChangeListener { _, on ->
+                    text = if (on) "On" else "Off"
+                    (f.editText as? android.widget.AutoCompleteTextView)?.setText(if (on) "On" else "Off", false)
+                        ?: f.editText?.setText(if (on) "On" else "Off")
+                }
+            })
+        }
+
         // Provider is never chosen by hand: it is always the data SIM created on SIM Routes.
         hints.forEachIndexed { i, h ->
             if (!h.startsWith("Provider", ignoreCase = true)) return@forEachIndexed
