@@ -90,20 +90,26 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         )
         val minAmount = FormDialogUi.addField(
             container, layoutInflater, "Min price",
-            // Price range of the bundle: min = its price. Old packages without a min use their price.
             value = args.getString(ARG_MIN)?.takeIf { (it.toDoubleOrNull() ?: 0.0) > 0 } ?: args.getString(ARG_PRICE).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         val maxAmount = FormDialogUi.addField(
             container, layoutInflater, "Max price",
-            value = args.getString(ARG_MAX).orEmpty(),
+            value = args.getString(ARG_PRICE).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         // Rows: Provider | Service, Min | Max price.
         FormDialogUi.pairRow(container, provider, service)
         FormDialogUi.pairRow(container, minAmount, maxAmount)
         minAmount.helperText = "Below min → ask top-up"
-        maxAmount.helperText = "Above max → rest to wallet"
+        maxAmount.helperText = "Min–max: bundle sent, no extra"
+        // Max amount sent automatically: above the max price up to this, the bundle is sent and the rest goes to the wallet.
+        val capAmount = FormDialogUi.addField(
+            container, layoutInflater, "Max amount (auto send)",
+            value = args.getString(ARG_MAX).orEmpty(),
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        )
+        capAmount.helperText = "Up to this: send + rest to wallet. Above: Pending"
         // Provider = the data SIM (the enabled non-Telesom SIM that sends bundles), picked automatically.
         if (provider.text().isBlank()) viewLifecycleOwner.lifecycleScope.launch {
             val sim = com.hage.system.HageApplication.instance.db.simRouteDao().getAll()
@@ -152,18 +158,19 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 provider = provider.text(),
                 service = service.text(),
                 autoSend = true,   // auto send is set per customer (Customer form), not per package
-                price = minAmount.text().toDoubleOrNull() ?: 0.0,   // bundle price = min of its range
+                price = maxAmount.text().toDoubleOrNull() ?: minAmount.text().toDoubleOrNull() ?: 0.0,   // charged = max price
                 data = data.text().toDoubleOrNull() ?: 0.0,
                 ussdCode = if (ussdCode.text().isBlank() || ussdAmount.text().isBlank()) "" else buildUssd(),
                 bundleValue = args.getString(ARG_BUNDLE_VALUE)?.toDoubleOrNull() ?: 0.0,
                 minAmount = minAmount.text().toDoubleOrNull() ?: 0.0,
-                maxAmount = maxAmount.text().toDoubleOrNull() ?: 0.0
+                maxAmount = capAmount.text().toDoubleOrNull() ?: 0.0
             )
             val error = when {
                 input.provider.isBlank() -> "Choose a provider"
                 input.service.isBlank() -> "Choose a service"
-                input.price <= 0 -> "Enter the min price"
-                input.maxAmount > 0 && input.maxAmount < input.price -> "Max price must be at least the min price"
+                input.minAmount <= 0 -> "Enter the min price"
+                input.price < input.minAmount -> "Max price must be at least the min price"
+                input.maxAmount > 0 && input.maxAmount < input.price -> "Max amount must be at least the max price"
                 input.minAmount > 0 && input.maxAmount > 0 && input.maxAmount < input.minAmount -> "Maximum must be more than minimum"
                 else -> null
             }

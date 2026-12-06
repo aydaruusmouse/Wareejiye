@@ -192,17 +192,17 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             val total = parsed.amount + customer.balance
             fun covers(p: com.hage.system.data.PriceEntryEntity): Boolean {
                 val min = if (p.min_amount > 0) p.min_amount else p.amount
-                val max = if (p.max_amount > 0) p.max_amount else p.amount
-                return total in min..max
+                val cap = if (p.max_amount > 0) p.max_amount else p.amount   // max amount sent automatically
+                return total in min..cap
             }
             fun pick(list: List<com.hage.system.data.PriceEntryEntity>) =
-                list.firstOrNull { it.amount == total } ?: list.filter { covers(it) }.maxByOrNull { it.amount }
+                list.firstOrNull { it.amount == total }
+                    ?: list.filter { total in (if (it.min_amount > 0) it.min_amount else it.amount)..it.amount }.maxByOrNull { it.amount }  // price range
+                    ?: list.filter { covers(it) }.maxByOrNull { it.amount }                                                            // up to max amount
             // 1) A bundle of the customer's own service the money pays for.
             // 2) Else a bundle of the same family (e.g. a 0.5/1 customer who sends the price of the 0.12 or 0.25 bundle).
             // 3) Else wait for a top-up towards the cheapest bundle of the family.
-            fun minOf(p: com.hage.system.data.PriceEntryEntity) = if (p.min_amount > 0) p.min_amount else p.amount
             pick(sameService) ?: pick(family)
-                ?: family.filter { minOf(it) <= total }.maxByOrNull { it.amount }   // above max: biggest reachable bundle, rest → wallet
                 ?: family.minByOrNull { it.amount } ?: sameService.minByOrNull { it.amount }
         } else null
         if (exact != null) Log.i(tag, "Balance rules package: ${exact.service} price=${exact.amount} min=${exact.min_amount} max=${exact.max_amount}")
@@ -250,17 +250,19 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
     ): String {
         val total = customer.balance + parsed.amount
         val min = if (p.min_amount > 0) p.min_amount else p.amount
-        // Accepted range min..max is paid in full for the bundle (no extra). Above max: bundle sent, total − max goes to the
-        // customer's wallet. No max set → the price is the max.
-        val max = if (p.max_amount > 0) p.max_amount else p.amount
+        // Price range min..price (e.g. 1500–2000): bundle sent, no extra. Price..max amount (e.g. 2001–2599): bundle sent,
+        // total − price goes to the customer's wallet. Above max amount (e.g. 3000) with no bundle matching: Pending.
+        val max = if (p.max_amount > 0) maxOf(p.max_amount, p.amount) else p.amount
         fun fmt(v: Double) = "%,.0f".format(v)
         val waiting = db.transactionDao().getAll().filter { it.sender == parsed.senderNumber && it.status == "Pending" && it.hold_reason == HOLD_TOPUP }
         val (id, newBalance) = when {
             total < min -> createTx(parsed, "Pending", HOLD_TOPUP, recharge, p.service, p.provider, p.data_cost, fp,
                 "Waiting for top-up: has ${fmt(total)} of minimum ${fmt(min)}") to total
+            total > max -> createTx(parsed, "Pending", HOLD_KEPT_BALANCE, recharge, p.service, p.provider, p.data_cost, fp,
+                "Above max amount ${fmt(max)} and no bundle range matches — ${fmt(total)} kept as customer balance (send manually or refund)") to total
             else -> {
                 val hold = if (p.auto_send && pkgAutoSend) null else HOLD_AUTO_SEND_OFF
-                val excess = maxOf(0.0, total - max)
+                val excess = maxOf(0.0, total - p.amount)
                 val note = listOfNotNull(registeredOn, if (excess > 0) "Excess ${fmt(excess)} kept as customer balance" else null)
                     .joinToString(" · ").ifBlank { null }
                 val newId = createTx(parsed, "Pending", hold, recharge, p.service, p.provider, p.data_cost, fp, note)
@@ -280,8 +282,8 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         when {
             total < min -> com.hage.system.data.SmsOut.auto(app, db, com.hage.system.data.SmsOut.AUTO_TOPUP, parsed.senderNumber,
                 com.hage.system.data.SmsOut.topupText(bundleName, total, min - total))
-            total > max -> com.hage.system.data.SmsOut.auto(app, db, com.hage.system.data.SmsOut.AUTO_EXTRA, parsed.senderNumber,
-                com.hage.system.data.SmsOut.extraText(bundleName, total - max, newBalance))
+            total <= max && total > p.amount -> com.hage.system.data.SmsOut.auto(app, db, com.hage.system.data.SmsOut.AUTO_EXTRA, parsed.senderNumber,
+                com.hage.system.data.SmsOut.extraText(bundleName, total - p.amount, newBalance))
         }
         Log.i(tag, "Balance rules: sender=${parsed.senderNumber} paid=${parsed.amount} total=$total min=$min max=$max → balance=$newBalance")
         return id
