@@ -45,7 +45,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
 
         val column = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
         header = LayoutSectionHeaderBinding.inflate(layoutInflater, column, true)
-        header.sectionTitle.text = "MANAGE PACKAGES"
+        header.sectionTitle.text = "Manage Packages"
         header.btnRefresh.setOnClickListener { reload() }
         header.btnFilter.setOnClickListener { showFilter() }
         column.addView(com.google.android.material.button.MaterialButton(requireContext(), null,
@@ -90,7 +90,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         adapter.catNames = com.hage.system.data.Categories.all(requireContext(), all)
         adapter.items = serviceFilter?.let { f -> all.filter { it.service == f } } ?: all
         adapter.notifyDataSetChanged()
-        header.sectionTitle.text = serviceFilter?.let { "MANAGE PACKAGES · $it" } ?: "MANAGE PACKAGES"
+        header.sectionTitle.text = serviceFilter?.let { "Manage Packages · $it" } ?: "Manage Packages"
     }
 
     private fun showFilter() {
@@ -204,21 +204,45 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         }
     }
 
-    /** Category list: tap to rename, or add a new category (name + USSD code). */
+    /** Category list: one row per category (name, USSD code, bundle count, chevron) and an Add button. */
     private fun showCategories() {
         viewLifecycleOwner.lifecycleScope.launch {
             val ctx = requireContext()
+            val d = resources.displayMetrics.density
+            fun dp(v: Int) = (v * d).toInt()
             val prices = repo.allPrices()
             val C = com.hage.system.data.Categories
             val cats = C.all(ctx, prices)
-            val rows = cats.map { (code, name) -> C.label(code, name) + "  (" + prices.count { C.codeOf(it) == code } + " bundles)" }
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-                .setTitle("Package categories")
-                .setItems((rows + "＋ Add category").toTypedArray()) { _, i ->
-                    val code = cats.keys.toList().getOrNull(i)
-                    editCategory(code, code?.let { cats[it] })
+            var dialog: androidx.appcompat.app.AlertDialog? = null
+            val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(4)) }
+            cats.forEach { (code, name) ->
+                val count = prices.count { C.codeOf(it) == code }
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.bg_card); setPadding(dp(14), dp(10), dp(10), dp(10))
+                    isClickable = true; isFocusable = true
+                    foreground = androidx.core.content.ContextCompat.getDrawable(ctx, android.R.drawable.list_selector_background)
+                    setOnClickListener { dialog?.dismiss(); editCategory(code, name) }
                 }
-                .setNegativeButton("Close", null).show()
+                row.addView(TextView(ctx).apply {
+                    text = name.take(1).uppercase(); textSize = 15f; gravity = android.view.Gravity.CENTER
+                    setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(ctx.getColor(R.color.hage_primary))
+                    setBackgroundResource(R.drawable.bg_card)
+                }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+                val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                texts.addView(TextView(ctx).apply { text = name; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(ctx.getColor(R.color.hage_on_surface)) })
+                texts.addView(TextView(ctx).apply { text = "USSD *$code#  ·  $count bundle" + (if (count == 1) "" else "s"); textSize = 12f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+                row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(ctx).apply { text = "›"; textSize = 22f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+            if (cats.isEmpty()) list.addView(TextView(ctx).apply { text = "No categories yet"; setTextColor(ctx.getColor(R.color.hage_muted)); setPadding(0, dp(12), 0, dp(12)) })
+            dialog = MaterialAlertDialogBuilder(ctx)
+                .setTitle("Package categories")
+                .setView(android.widget.ScrollView(ctx).apply { addView(list) })
+                .setPositiveButton("＋ Add category") { _, _ -> editCategory(null, null) }
+                .setNegativeButton("Close", null)
+                .show()
         }
     }
 

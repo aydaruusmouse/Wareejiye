@@ -102,6 +102,8 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             override fun afterTextChanged(e: Editable?) = showChosen()
         })
         val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
+        // Selection only (no typing) for Payment and Package category.
+        listOf(payment, pkg).forEach { (it.editText as? android.widget.AutoCompleteTextView)?.apply { inputType = InputType.TYPE_NULL; keyListener = null; isCursorVisible = false } }
         FormDialogUi.pairRow(c, sender, recharge)
         // Package category on its own row; Payment | Amount (pre-orders have no Payment, so Amount stays alone).
         if (!preOrder) FormDialogUi.pairRow(c, payment, amount)
