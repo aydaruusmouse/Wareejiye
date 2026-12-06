@@ -49,11 +49,15 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
     private fun loadPackageChoices(paid: Double) {
         lifecycleScope.launch {
             // Category (Casri *134#, Unlimited *137# …); the amount paid picks the bundle inside it.
-            val prices = repo.allPrices().filter { it.enabled }
+            val everything = repo.allPrices()
+            val prices = everything.filter { it.enabled }
             val C = com.hage.system.data.Categories
-            val cats = C.all(requireContext(), prices)
+            val cats = C.all(requireContext(), everything)   // every category, also ones priced in $ or disabled
             packageIds = cats.entries.mapNotNull { (code, name) ->
-                val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid) ?: return@mapNotNull null
+                val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid)
+                    ?: prices.filter { C.codeOf(it) == code }.minByOrNull { it.amount }
+                    ?: everything.filter { C.codeOf(it) == code }.minByOrNull { it.amount }
+                    ?: return@mapNotNull null
                 val fits = C.bundleFor(prices, code, paid) != null
                 (if (fits) "✓ " else "") + C.label(code, name) + " → " + repo.packageLabel(b) to b.id
             }.toMap()
@@ -62,6 +66,15 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             )
             binding.layoutService.hint = "Package category"
             binding.layoutService.helperText = "Paid " + "%,.0f".format(paid) + " — the bundle is chosen from the category (✓ = amount is enough)"
+        }
+    }
+
+    /** Open fully so the whole form fits on screen without dragging it up. */
+    override fun onStart() {
+        super.onStart()
+        (dialog as? com.google.android.material.bottomsheet.BottomSheetDialog)?.behavior?.apply {
+            skipCollapsed = true
+            state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         }
     }
 
