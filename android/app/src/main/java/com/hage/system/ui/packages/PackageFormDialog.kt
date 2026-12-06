@@ -82,7 +82,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val service = addDropdown(container, "Service", cats.values.toTypedArray(), startName)
         (service.editText as? android.widget.AutoCompleteTextView)?.apply { inputType = InputType.TYPE_NULL; keyListener = null }
 
-        val autoSend = addAutoSendSwitch(container, args.getBoolean(ARG_AUTO_SEND, true))
 
         val data = FormDialogUi.addField(
             container, layoutInflater, "Data (ex: 12)",
@@ -152,7 +151,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                 business = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS,
                 provider = provider.text(),
                 service = service.text(),
-                autoSend = autoSend.isChecked,
+                autoSend = true,   // auto send is set per customer (Customer form), not per package
                 price = minAmount.text().toDoubleOrNull() ?: 0.0,   // bundle price = min of its range
                 data = data.text().toDoubleOrNull() ?: 0.0,
                 ussdCode = if (ussdCode.text().isBlank() || ussdAmount.text().isBlank()) "" else buildUssd(),

@@ -106,7 +106,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                             ?: all.firstOrNull { pkg != null && it.service == pkg.service })
                             ?.let { p -> com.hage.system.data.Categories.codeOf(p) }
                             ?.let { code -> choices.keys.firstOrNull { it.endsWith("*$code#") } }.orEmpty()
-                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), choices, providerChoices()) {
+                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices()) {
                             host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
                         }.show(host.parentFragmentManager, "edit_customer")
                     }

@@ -170,7 +170,7 @@ class HageRepository(private val db: HageRoomDatabase) {
             .associate { packageLabel(it) to it.id }
 
     /** Sets the sender's package to one exact price entry and its provider (SIM number). */
-    suspend fun setCustomerPackageExact(sender: String, priceId: String?, provider: String) {
+    suspend fun setCustomerPackageExact(sender: String, priceId: String?, provider: String, autoSend: Boolean? = null) {
         val price = priceId?.let { db.priceDao().getById(it) } ?: return
         val existing = db.customerPackageDao().getAnyBySender(sender)
         db.customerPackageDao().upsert(
@@ -182,7 +182,8 @@ class HageRepository(private val db: HageRoomDatabase) {
                 service = price.service,
                 provider = provider.ifBlank { existing?.provider.orEmpty() },
                 price = price.amount,
-                data_cost = price.data_cost
+                data_cost = price.data_cost,
+                auto_send = autoSend ?: existing?.auto_send ?: true
             )
         )
         db.customerDao().getByPhone(sender)?.let { db.customerDao().upsert(it.copy(preferred_service = price.service)) }
