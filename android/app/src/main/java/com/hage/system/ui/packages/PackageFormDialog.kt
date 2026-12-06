@@ -111,11 +111,17 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         )
         capAmount.helperText = "Up to this: send + rest to wallet. Above: Pending"
         // Provider = the data SIM (the enabled non-Telesom SIM that sends bundles), picked automatically.
-        if (provider.text().isBlank()) viewLifecycleOwner.lifecycleScope.launch {
+        // Not selectable: always the data SIM created on SIM Routes.
+        (provider.editText as? android.widget.AutoCompleteTextView)?.apply {
+            isEnabled = false; setAdapter(null); keyListener = null
+        }
+        provider.endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
+        provider.helperText = "Data SIM"
+        viewLifecycleOwner.lifecycleScope.launch {
             val sim = com.hage.system.HageApplication.instance.db.simRouteDao().getAll()
                 .firstOrNull { it.enabled && !it.network.equals("Telesom", true) }?.sim_no
-            val opts = args.getStringArray(ARG_PROVIDERS).orEmpty()
-            (sim?.takeIf { it in opts } ?: opts.firstOrNull())?.let { (provider.editText as? android.widget.AutoCompleteTextView)?.setText(it, false) }
+            (provider.editText as? android.widget.AutoCompleteTextView)?.setText(sim ?: provider.text().ifBlank { "" }, false)
+            if (sim == null) provider.helperText = "No data SIM — add one on SIM Routes"
         }
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
