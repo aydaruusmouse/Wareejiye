@@ -71,11 +71,11 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
         val container = binding.fieldsContainer
         val provider = addDropdown(container, "Provider", args.getStringArray(ARG_PROVIDERS).orEmpty(), args.getString(ARG_PROVIDER).orEmpty())
-        // Service is typed freely (e.g. "Casri Bundle"); other forms pick packages from dropdowns.
-        val service = FormDialogUi.addField(
-            container, layoutInflater, "Service",
-            value = args.getString(ARG_SERVICE).orEmpty()
-        )
+        // Service: dropdown of the package categories (Casri Bundle, Dhamays Unlimited, VIP bundle …) plus names in use.
+        val serviceOptions = (com.hage.system.data.Categories.all(requireContext(), emptyList()).values +
+            listOf("Casri Bundle", "Dhamays Unlimited", "VIP bundle") +
+            args.getStringArray(ARG_SERVICES).orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        val service = addDropdown(container, "Service", serviceOptions.toTypedArray(), args.getString(ARG_SERVICE).orEmpty())
 
         val autoSend = addAutoSendSwitch(container, args.getBoolean(ARG_AUTO_SEND, true))
 
