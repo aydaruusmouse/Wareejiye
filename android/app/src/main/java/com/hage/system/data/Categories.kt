@@ -9,7 +9,7 @@ import android.content.Context
  */
 object Categories {
     private const val PREFS = "hage_categories"
-    private val DEFAULTS = linkedMapOf("134" to "Casri", "137" to "Unlimited", "136" to "Cupped")
+    private val DEFAULTS = linkedMapOf("134" to "Casri Bundle", "137" to "Dhamays Unlimited", "136" to "VIP bundle")
 
     /** USSD short code of a package: "*134*{RECHARGE}*12*{PIN}#" → "134"; "" when the code has none. */
     fun codeOf(p: PriceEntryEntity): String =

@@ -112,7 +112,9 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
             status = if (pkg.enabled) "Active" else "Disabled",
             rows = listOf(
                 DetailRow("Provider", pkg.provider),
-                DetailRow("Service", pkg.service),
+                DetailRow("Service", com.hage.system.data.Categories.codeOf(pkg).let { c ->
+                    com.hage.system.data.Categories.all(requireContext(), listOf(pkg))[c] } ?: pkg.service),
+                DetailRow("Bundle name", pkg.service),
                 DetailRow("Price", com.hage.system.ui.formatSlsh(pkg.amount)),
                 DetailRow("Data", formatMoney(pkg.data_cost)),
                 DetailRow("Auto Send", if (pkg.auto_send) "Yes" else "No — operator sends manually"),
@@ -262,10 +264,9 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val p = items[position]
             val b = holder.binding
-            b.textTitle.text = com.hage.system.data.Categories.codeOf(p).let { code ->
-                if (code.isEmpty()) "No category" else com.hage.system.data.Categories.label(code, catNames[code] ?: code) }
+            b.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
             b.textProvider.text = p.provider
-            b.textService.text = p.service
+            b.textService.text = com.hage.system.data.Categories.codeOf(p).let { catNames[it] } ?: p.service
             b.textPrice.text = com.hage.system.ui.formatSlsh(p.amount)
             b.textData.text = formatMoney(p.data_cost)
             setPill(b.textAutoSend, p.auto_send)
