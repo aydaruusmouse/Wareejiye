@@ -72,10 +72,13 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val container = binding.fieldsContainer
         val provider = addDropdown(container, "Provider", args.getStringArray(ARG_PROVIDERS).orEmpty(), args.getString(ARG_PROVIDER).orEmpty())
         // Service: dropdown of the package categories (Casri Bundle, Dhamays Unlimited, VIP bundle …) plus names in use.
-        val serviceOptions = (com.hage.system.data.Categories.all(requireContext(), emptyList()).values +
-            listOf("Casri Bundle", "Dhamays Unlimited", "VIP bundle") +
-            args.getStringArray(ARG_SERVICES).orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
-        val service = addDropdown(container, "Service", serviceOptions.toTypedArray(), args.getString(ARG_SERVICE).orEmpty())
+        // Service = one of the package categories only (created on Packages → Categories). The category sets the USSD code.
+        val cats = com.hage.system.data.Categories.known(requireContext())          // code → name
+        val existingCode = USSD_TEMPLATE.find(args.getString(ARG_USSD).orEmpty())?.groupValues?.get(1)
+        val startName = existingCode?.let { cats[it] }
+            ?: cats.values.firstOrNull { it.equals(args.getString(ARG_SERVICE).orEmpty(), true) }.orEmpty()
+        val service = addDropdown(container, "Service", cats.values.toTypedArray(), startName)
+        (service.editText as? android.widget.AutoCompleteTextView)?.apply { inputType = InputType.TYPE_NULL; keyListener = null }
 
         val autoSend = addAutoSendSwitch(container, args.getBoolean(ARG_AUTO_SEND, true))
 
@@ -106,10 +109,17 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues
         val ussdCode = FormDialogUi.addField(
-            container, layoutInflater, "USSD code (134 limited · 137 unlimited)",
-            value = parts?.get(1) ?: "134",
+            container, layoutInflater, "USSD code",
+            value = cats.entries.firstOrNull { it.value == startName }?.key ?: parts?.get(1).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
+        // Read-only: comes from the chosen category.
+        ussdCode.editText?.apply { isFocusable = false; isCursorVisible = false; keyListener = null }
+        ussdCode.helperText = "Set by the Service category"
+        (service.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ ->
+            val code = cats.entries.firstOrNull { it.value == service.text() }?.key.orEmpty()
+            ussdCode.editText?.setText(code)
+        }
         val ussdAmount = FormDialogUi.addField(
             container, layoutInflater, "USSD amount (ex: 12)",
             value = parts?.get(2).orEmpty(),

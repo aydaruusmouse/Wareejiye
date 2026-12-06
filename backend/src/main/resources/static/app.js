@@ -293,7 +293,7 @@ async function loadSub() {
         <td>${esc(t.service) || "—"}</td><td>${num(t.price)}</td><td>${esc(t.sim_no) || "—"}</td><td class="muted">${esc(t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">No records</td></tr>`);
   }
   if (S.sub === "customers") {
-    const rows = await api(`${base}/customers`); S.custRows = rows;
+    const rows = await api(`${base}/customers`); S.custRows = rows; S.custShow = 10;
     $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package category</th><th>SIM</th><th>Status</th></tr>` +
       (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No customers synced yet</td></tr>`);
   }
@@ -307,6 +307,18 @@ async function loadSub() {
   }
   if (S.sub === "bactivity") $("#bAuditTable").innerHTML = auditRows(await api(`${base}/audit`));
   applyTableFilters();
+}
+/** Customers table: show 10 at a time; "View more" adds 10 (search/status filter look at all rows). */
+function pageCustomers() {
+  const t = $("#custTable"); if (!t) return;
+  const rows = [...t.querySelectorAll("tr")].slice(1).filter((r) => !r.classList.contains("no-match") && !r.querySelector(".empty") && r.style.display !== "none");
+  rows.forEach((r, i) => r.classList.toggle("paged-out", i >= (S.custShow || 10)));
+  let more = $("#custMore");
+  if (!more) { more = document.createElement("button"); more.id = "custMore"; more.className = "btn ghost"; more.style.cssText = "display:block;margin:12px auto";
+    more.onclick = () => { S.custShow = (S.custShow || 10) + 10; pageCustomers(); }; t.parentElement.after(more); }
+  const left = rows.length - (S.custShow || 10);
+  more.style.display = left > 0 ? "block" : "none";
+  more.textContent = `View more (${Math.min(10, left)} of ${left} remaining)`;
 }
 /** Client-side search + status filter for the business tabs (Customers, Payments, Phones, Activity). */
 function applyTableFilters() {
@@ -327,6 +339,7 @@ function applyTableFilters() {
     if (!none) { none = t.insertRow(); none.className = "no-match"; none.innerHTML = `<td colspan="${rows[0].cells.length}" class="empty">No matches</td>`; }
     none.style.display = shown ? "none" : "";
   });
+  pageCustomers();
 }
 $$("input.tfilter").forEach((i) => (i.oninput = applyTableFilters));
 $$("select.tfilter-sel").forEach((s) => (s.onchange = applyTableFilters));

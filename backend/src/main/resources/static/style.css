@@ -238,3 +238,4 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 .btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
 .btn.danger-solid:hover { background: #C92A2D; border-color: #C92A2D; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
+tr.paged-out{display:none !important}

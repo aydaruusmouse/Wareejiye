@@ -25,6 +25,15 @@ object Categories {
         return out
     }
 
+    /** Every category the business has: built-in ones plus those added on the Packages page (code → name). */
+    fun known(ctx: Context): LinkedHashMap<String, String> {
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapValues { it.value.toString() }
+        val out = LinkedHashMap<String, String>()
+        DEFAULTS.forEach { (c, n) -> out[c] = saved[c] ?: n }
+        saved.forEach { (c, n) -> out.putIfAbsent(c, n) }
+        return out
+    }
+
     fun save(ctx: Context, code: String, name: String) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(code.filter { it.isDigit() }, name.trim()).apply()
 
