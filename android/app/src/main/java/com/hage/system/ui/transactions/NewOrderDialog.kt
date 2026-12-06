@@ -68,8 +68,9 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
     private suspend fun build() {
         val c = binding.fieldsContainer
         val customers = repo.allCustomers().filter { it.status != "Inactive" }
-        val packages = repo.packageChoices()                      // label → price id
-        val labelById = packages.entries.associate { (label, id) -> id to label }
+        val allPkgs = repo.allPrices()
+        val cats = com.hage.system.data.Categories.all(requireContext(), allPkgs.filter { it.enabled })
+        val catByLabel = cats.entries.associate { (code, n) -> com.hage.system.data.Categories.label(code, n) to code }
 
         // Sender: type a number, or pick an existing customer ("634411977 — khalis").
         val senderOptions = customers.map { cu -> cu.phone + (cu.name?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "") }
@@ -77,7 +78,29 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         (sender.editText)?.inputType = InputType.TYPE_CLASS_PHONE
         val name = FormDialogUi.addField(c, layoutInflater, "Customer name (new customers)")
         val recharge = FormDialogUi.addField(c, layoutInflater, "Recharge", inputType = InputType.TYPE_CLASS_PHONE)
-        val pkg = FormDialogUi.addDropdown(c, "Package", packages.keys.toList(), "")
+        val pkg = FormDialogUi.addDropdown(c, "Package category", catByLabel.keys.toList(), "")
+        val amount = FormDialogUi.addField(c, layoutInflater, "Amount (SLSH or \$)",
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        // Bundle chosen from category + amount, shown under the amount.
+        fun chosen(): com.hage.system.data.PriceEntryEntity? {
+            val code = catByLabel[pkg.text()] ?: return null
+            val a = amount.text().replace(",", "").toDoubleOrNull() ?: return null
+            return com.hage.system.data.Categories.bundleFor(allPkgs, code, a)
+        }
+        fun showChosen() {
+            val b = chosen()
+            amount.helperText = when {
+                pkg.text().isBlank() || amount.text().isBlank() -> null
+                b == null -> "No bundle in this category for that amount"
+                else -> "→ " + repo.packageLabel(b)
+            }
+        }
+        (pkg.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ -> showChosen() }
+        amount.editText?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
+            override fun afterTextChanged(e: Editable?) = showChosen()
+        })
         val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
@@ -104,8 +127,12 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                             recharge.editText?.setText(cust.recharge_number); recharge.tag = "auto"
                         }
                         if (cp != null) {
-                            val match = repo.allPrices().firstOrNull { it.service == cp.service && it.amount == cp.price }
-                            match?.let { labelById[it.id] }?.let { (pkg.editText as? android.widget.AutoCompleteTextView)?.setText(it, false) }
+                            val match = allPkgs.firstOrNull { it.service == cp.service && it.amount == cp.price }
+                                ?: allPkgs.firstOrNull { it.service == cp.service }
+                            val code = match?.let { com.hage.system.data.Categories.codeOf(it) }
+                            cats[code]?.let { n -> (pkg.editText as? android.widget.AutoCompleteTextView)?.setText(com.hage.system.data.Categories.label(code!!, n), false) }
+                            if (amount.text().isBlank() && match != null) amount.editText?.setText("%.0f".format(match.amount).let { if (match.amount < 100) match.amount.toString() else it })
+                            showChosen()
                         }
                     } else {
                         sender.helperText = "New customer — will be saved"
@@ -119,11 +146,13 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
         fun submit(sendNow: Boolean) {
             val number = senderNumber()
-            val priceId = packages[pkg.text()]
+            val priceId = chosen()?.id
             val error = when {
                 number.length < 6 -> "Enter the sender number"
                 recharge.text().filter { it.isDigit() }.length < 6 -> "Enter the recharge number"
-                priceId == null -> "Choose a package"
+                pkg.text().isBlank() -> "Choose a package category"
+                amount.text().isBlank() -> "Enter the amount"
+                priceId == null -> "No bundle in this category for that amount"
                 !preOrder && payment.text() !in listOf("Paid", "Debit") -> "Choose Paid or Debit"
                 else -> null
             }

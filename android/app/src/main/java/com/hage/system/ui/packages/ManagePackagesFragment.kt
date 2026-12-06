@@ -48,6 +48,13 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         header.sectionTitle.text = "MANAGE PACKAGES"
         header.btnRefresh.setOnClickListener { reload() }
         header.btnFilter.setOnClickListener { showFilter() }
+        column.addView(com.google.android.material.button.MaterialButton(requireContext(), null,
+            com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Categories (Casri *134#, Unlimited *137# …)"
+            isAllCaps = false; textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(48, 8, 48, 8) }
+            setOnClickListener { showCategories() }
+        })
         column.addView(RecyclerView(requireContext()).apply {
             layoutManager = LinearLayoutManager(context)
             adapter = this@ManagePackagesFragment.adapter
@@ -80,6 +87,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
 
     private suspend fun refresh() {
         val all = repo.allPrices()
+        adapter.catNames = com.hage.system.data.Categories.all(requireContext(), all)
         adapter.items = serviceFilter?.let { f -> all.filter { it.service == f } } ?: all
         adapter.notifyDataSetChanged()
         header.sectionTitle.text = serviceFilter?.let { "MANAGE PACKAGES · $it" } ?: "MANAGE PACKAGES"
@@ -194,7 +202,52 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         }
     }
 
+    /** Category list: tap to rename, or add a new category (name + USSD code). */
+    private fun showCategories() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = requireContext()
+            val prices = repo.allPrices()
+            val C = com.hage.system.data.Categories
+            val cats = C.all(ctx, prices)
+            val rows = cats.map { (code, name) -> C.label(code, name) + "  (" + prices.count { C.codeOf(it) == code } + " bundles)" }
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                .setTitle("Package categories")
+                .setItems((rows + "＋ Add category").toTypedArray()) { _, i ->
+                    val code = cats.keys.toList().getOrNull(i)
+                    editCategory(code, code?.let { cats[it] })
+                }
+                .setNegativeButton("Close", null).show()
+        }
+    }
+
+    private fun editCategory(code: String?, name: String?) {
+        val ctx = requireContext()
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(56, 16, 56, 0) }
+        val nameIn = android.widget.EditText(ctx).apply { hint = "Name (e.g. Casri)"; setText(name.orEmpty()) }
+        val codeIn = android.widget.EditText(ctx).apply {
+            hint = "USSD code (e.g. 134)"; setText(code.orEmpty()); inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            isEnabled = code == null
+        }
+        box.addView(nameIn); box.addView(codeIn)
+        box.addView(TextView(ctx).apply {
+            textSize = 12f
+            text = "Bundles join a category through their USSD code: a package dialled as *134*{RECHARGE}*…# is in category 134."
+        })
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(if (code == null) "New category" else "Category *$code#")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val c = codeIn.text.toString().filter { it.isDigit() }
+                val n = nameIn.text.toString().trim()
+                if (c.isEmpty() || n.isEmpty()) { android.widget.Toast.makeText(ctx, "Enter a name and a USSD code", android.widget.Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                com.hage.system.data.Categories.save(ctx, c, n); reload()
+            }.show()
+    }
+
+
     private class Adapter : RecyclerView.Adapter<Adapter.VH>() {
+        var catNames: Map<String, String> = emptyMap()
         var items = listOf<PriceEntryEntity>()
         var onToggle: (PriceEntryEntity, Boolean) -> Unit = { _, _ -> }
         var onClick: (PriceEntryEntity) -> Unit = {}
@@ -209,7 +262,8 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val p = items[position]
             val b = holder.binding
-            b.textTitle.text = com.hage.system.ussd.OperatorPrefs.DEFAULT_BUSINESS
+            b.textTitle.text = com.hage.system.data.Categories.codeOf(p).let { code ->
+                if (code.isEmpty()) "No category" else com.hage.system.data.Categories.label(code, catNames[code] ?: code) }
             b.textProvider.text = p.provider
             b.textService.text = p.service
             b.textPrice.text = com.hage.system.ui.formatSlsh(p.amount)

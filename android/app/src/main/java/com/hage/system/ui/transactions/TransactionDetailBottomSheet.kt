@@ -48,18 +48,20 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
 
     private fun loadPackageChoices(paid: Double) {
         lifecycleScope.launch {
+            // Category (Casri *134#, Unlimited *137# …); the amount paid picks the bundle inside it.
             val prices = repo.allPrices().filter { it.enabled }
-            fun covers(p: com.hage.system.data.PriceEntryEntity) =
-                paid in (if (p.min_amount > 0) p.min_amount else p.amount)..(if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE)
-            // Full details (e.g. "Casri Bundle · $0.12 · price 1,500"); bundles the payment covers come first.
-            val ordered = prices.sortedWith(compareBy({ it.amount }, { it.service }))   // cheapest first
-            packageIds = ordered.associate { (if (covers(it)) "✓ " else "") + repo.packageLabel(it) to it.id }
+            val C = com.hage.system.data.Categories
+            val cats = C.all(requireContext(), prices)
+            packageIds = cats.entries.mapNotNull { (code, name) ->
+                val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid) ?: return@mapNotNull null
+                val fits = C.bundleFor(prices, code, paid) != null
+                (if (fits) "✓ " else "") + C.label(code, name) + " → " + repo.packageLabel(b) to b.id
+            }.toMap()
             binding.inputService.setAdapter(
                 android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())
             )
-            val n = prices.count { covers(it) }
-            binding.layoutService.helperText = if (n == 0) "No bundle covers SLSH " + "%,.0f".format(paid) + " — the order will stay Invalid"
-            else "✓ = bundles that SLSH " + "%,.0f".format(paid) + " pays for"
+            binding.layoutService.hint = "Package category"
+            binding.layoutService.helperText = "Paid " + "%,.0f".format(paid) + " — the bundle is chosen from the category (✓ = amount is enough)"
         }
     }
 
