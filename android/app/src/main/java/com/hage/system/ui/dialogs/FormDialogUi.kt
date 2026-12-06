@@ -59,9 +59,10 @@ object FormDialogUi {
     fun pairRow(container: LinearLayout, left: android.view.View, right: android.view.View) {
         val a = left.parent as? android.view.View ?: return
         val b = right.parent as? android.view.View ?: return
-        val index = container.indexOfChild(a)
-        if (index < 0) return
+        val ia = container.indexOfChild(a); val ib = container.indexOfChild(b)
+        if (ia < 0 || ib < 0) return
         container.removeView(a); container.removeView(b)
+        val index = minOf(ia, ib).coerceAtMost(container.childCount)   // works even when the two fields are not next to each other
         val gap = container.context.resources.getDimensionPixelSize(R.dimen.space_sm)
         val row = LinearLayout(container.context).apply {
             orientation = LinearLayout.HORIZONTAL

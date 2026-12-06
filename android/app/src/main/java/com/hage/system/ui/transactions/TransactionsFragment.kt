@@ -182,9 +182,9 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
     }
 
     /** Date period for the list (inclusive). Defaults to today. */
-    private var periodStart: java.time.LocalDate = java.time.LocalDate.now()
+    private var periodStart: java.time.LocalDate = java.time.LocalDate.now().withDayOfMonth(1)   // default: this month
     private var periodEnd: java.time.LocalDate = java.time.LocalDate.now()
-    private var periodLabel = "Today"
+    private var periodLabel = "This month"
 
     private fun inPeriod(iso: String): Boolean = try {
         val d = java.time.Instant.parse(iso).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
