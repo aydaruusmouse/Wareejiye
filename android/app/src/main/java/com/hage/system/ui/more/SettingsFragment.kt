@@ -54,6 +54,7 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
         }
 
         setupSms()
+        setupSmsWake()
         binding.inputBundleSteps.setText(prefs.bundleUssdSteps)
         binding.inputPin.setText(prefs.pin)
 
@@ -133,6 +134,56 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
                 sw.isChecked = out.enabled(ctx, key)
                 sw.setOnCheckedChangeListener { _, on -> out.setEnabled(ctx, key, on) }
             }
+    }
+
+    /** SMS wake-up call: number to call, quiet minutes before calling, call length. Added under the SMS switches. */
+    private fun setupSmsWake() {
+        val ctx = requireContext()
+        val w = com.hage.system.data.SmsWake
+        val parent = binding.switchSmsRefund.parent as? android.view.ViewGroup ?: return
+        val d = resources.displayMetrics.density
+        val box = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(0, (12 * d).toInt(), 0, 0) }
+        box.addView(android.widget.TextView(ctx).apply {
+            text = "SMS wake-up call"; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ctx.getColor(com.hage.system.R.color.hage_on_surface))
+        })
+        box.addView(android.widget.TextView(ctx).apply {
+            text = "If no payment SMS comes from 222 or 898 for the set minutes, the phone calls this number and hangs up so waiting SMS arrive."
+            textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted))
+        })
+        val sw = com.google.android.material.switchmaterial.SwitchMaterial(ctx).apply { text = "Wake-up call on"; isChecked = w.enabled(ctx) }
+        box.addView(sw)
+        fun field(hint: String, value: String, number: Boolean = true) = com.google.android.material.textfield.TextInputLayout(ctx).apply {
+            this.hint = hint
+            addView(com.google.android.material.textfield.TextInputEditText(context).apply {
+                setText(value); textSize = 13f
+                inputType = if (number) android.text.InputType.TYPE_CLASS_NUMBER else android.text.InputType.TYPE_CLASS_PHONE
+            })
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = (6 * d).toInt() }
+        }
+        val num = field("Dial", w.number(ctx), number = false)
+        val mins = field("Every (min)", w.minutes(ctx).toString())
+        val secs = field("Call (sec)", w.seconds(ctx).toString())
+        box.addView(android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(num); addView(mins); addView(secs) })
+        val last = android.widget.TextView(ctx).apply { textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted)) }
+        fun showLast() { last.text = w.lastDial(ctx).takeIf { it > 0 }?.let { "Last call: " + com.hage.system.ui.formatTime(java.time.Instant.ofEpochMilli(it).toString()) } ?: "Not called yet" }
+        showLast(); box.addView(last)
+        box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
+            text = "Save wake-up call"; isAllCaps = false
+            setOnClickListener {
+                val m = mins.editText?.text?.toString()?.toIntOrNull() ?: 10
+                val s = secs.editText?.text?.toString()?.toIntOrNull() ?: 5
+                val n = num.editText?.text?.toString().orEmpty()
+                if (sw.isChecked && n.isBlank()) { Toast.makeText(ctx, "Enter the number to dial", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                w.save(ctx, sw.isChecked, n, m, s)
+                if (sw.isChecked && android.os.Build.VERSION.SDK_INT >= 28 &&
+                    ctx.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(arrayOf(android.Manifest.permission.ANSWER_PHONE_CALLS, android.Manifest.permission.CALL_PHONE), 77)
+                Toast.makeText(ctx, if (sw.isChecked) "Calls $n after $m min without payment SMS, for $s s" else "Wake-up call off", Toast.LENGTH_LONG).show()
+                showLast()
+            }
+        })
+        parent.addView(box, parent.indexOfChild(binding.switchSmsRefund) + 1)
     }
 
     override fun onResume() {

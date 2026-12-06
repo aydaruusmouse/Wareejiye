@@ -100,6 +100,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
 
     suspend fun processSms(sms: SmsMessageEntity): String? {
         if (sms.processed || sms.sim_type != "provider_a") return null
+        if (isPaymentSender(sms.phone)) com.hage.system.data.SmsWake.markPayment(com.hage.system.HageApplication.instance)
 
         if (!isPaymentSender(sms.phone)) {
             Log.w(tag, "SMS from ${sms.phone} is not a payment short code $PAYMENT_SENDERS — ignored")

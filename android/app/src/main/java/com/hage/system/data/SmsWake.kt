@@ -1,0 +1,57 @@
+package com.hage.system.data
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.telecom.TelecomManager
+import android.util.Log
+import kotlinx.coroutines.delay
+
+/**
+ * SMS wake-up call (Settings → SMS wake-up call). When no payment SMS has come from 222 / 898 for [minutes], the phone
+ * calls [number] (e.g. 130) for [seconds] and hangs up, which makes the network deliver waiting SMS. Repeats every
+ * [minutes] while no payment SMS arrives.
+ */
+object SmsWake {
+    private const val PREFS = "hage_sms_wake"
+    private const val TAG = "HageSmsWake"
+
+    private fun p(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun enabled(ctx: Context) = p(ctx).getBoolean("enabled", false)
+    fun number(ctx: Context) = p(ctx).getString("number", "130").orEmpty()
+    fun minutes(ctx: Context) = p(ctx).getInt("minutes", 10)
+    fun seconds(ctx: Context) = p(ctx).getInt("seconds", 5)
+
+    fun save(ctx: Context, enabled: Boolean, number: String, minutes: Int, seconds: Int) {
+        p(ctx).edit().putBoolean("enabled", enabled).putString("number", number.trim())
+            .putInt("minutes", minutes.coerceIn(1, 1440)).putInt("seconds", seconds.coerceIn(2, 60))
+            .putLong("last_dial", System.currentTimeMillis()).apply()   // start counting from now
+    }
+
+    /** A payment SMS (222 / 898) arrived: restart the countdown. */
+    fun markPayment(ctx: Context) = p(ctx).edit().putLong("last_payment", System.currentTimeMillis()).apply()
+
+    fun lastDial(ctx: Context) = p(ctx).getLong("last_dial", 0L)
+
+    /** Called from the monitor loop; dials when the quiet time has passed. [busy] = a bundle is being sent right now. */
+    suspend fun checkAndDial(ctx: Context, busy: Boolean) {
+        if (!enabled(ctx) || busy) return
+        val num = number(ctx).filter { it.isDigit() || it == '*' || it == '#' }
+        if (num.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val last = maxOf(p(ctx).getLong("last_payment", 0L), lastDial(ctx))
+        if (now - last < minutes(ctx) * 60_000L) return
+        p(ctx).edit().putLong("last_dial", now).apply()
+        val telecom = ctx.getSystemService(TelecomManager::class.java) ?: return
+        try {
+            Log.i(TAG, "No payment SMS for ${minutes(ctx)} min — calling $num for ${seconds(ctx)} s")
+            telecom.placeCall(Uri.fromParts("tel", num, null), Bundle())
+            delay(seconds(ctx) * 1000L)
+            @Suppress("DEPRECATION")
+            runCatching { telecom.endCall() }.onFailure { Log.w(TAG, "Could not hang up: ${it.message}") }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Call permission missing: ${e.message}")
+        }
+    }
+}
