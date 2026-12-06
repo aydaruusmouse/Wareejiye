@@ -50,27 +50,26 @@ open class SimRoutesFragment : Fragment() {
         }
         ListHeader.attach(this, view, headerTitle,
             // Refresh dials *999# on each enabled SIM and saves the reseller balance it reads.
-            onRefresh = {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    android.widget.Toast.makeText(requireContext(), "Checking reseller balance (*999#)…", android.widget.Toast.LENGTH_SHORT).show()
-                    for (route in repo.allSimRoutes().filter { it.enabled }) {
-                        val (balance, reply) = com.hage.system.moduleB.BundleUssdDispatcher
-                            .checkResellerBalance(requireContext(), route)
-                        if (balance != null) repo.saveSimRoute(route.copy(balance = balance))
-                        android.widget.Toast.makeText(
-                            requireContext(),
-                            if (balance != null) "SIM ${route.sim_no}: balance $balance"
-                            else "SIM ${route.sim_no}: could not read *999# reply — ${reply.ifBlank { "no reply" }.take(80)}",
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    reload()
-                }
-            },
+            // Header refresh only reloads the list; each SIM has its own 🔄 to check its balance.
+            onRefresh = { viewLifecycleOwner.lifecycleScope.launch { reload() } },
             onQuery = { q -> query = q; viewLifecycleOwner.lifecycleScope.launch { reload() } })
         view.findViewById<View>(R.id.fab).setOnClickListener {
             DialogForms.registerSim(requireContext(), repo) { viewLifecycleOwner.lifecycleScope.launch { reload() } }
                 .show(parentFragmentManager, "reg_sim")
+        }
+        // Per-SIM refresh: dials *999# on that SIM only (Somtel reseller SIMs).
+        adapter.onRefresh = { route ->
+            viewLifecycleOwner.lifecycleScope.launch {
+                val ctx = requireContext()
+                android.widget.Toast.makeText(ctx, "Checking SIM ${route.sim_no} (*999#)…", android.widget.Toast.LENGTH_SHORT).show()
+                val (balance, reply) = com.hage.system.moduleB.BundleUssdDispatcher.checkResellerBalance(ctx, route)
+                if (balance != null) repo.saveSimRoute(route.copy(balance = balance))
+                android.widget.Toast.makeText(ctx,
+                    if (balance != null) "SIM ${route.sim_no}: balance $balance"
+                    else "SIM ${route.sim_no}: could not read *999# reply — ${reply.ifBlank { "no reply" }.take(80)}",
+                    android.widget.Toast.LENGTH_LONG).show()
+                reload()
+            }
         }
         adapter.onToggle = { id, enabled ->
             viewLifecycleOwner.lifecycleScope.launch { repo.toggleSimRoute(id, enabled) }
@@ -100,6 +99,7 @@ open class SimRoutesFragment : Fragment() {
         var onToggle: (String, Boolean) -> Unit = { _, _ -> }
         var onEdit: (SimRouteEntity) -> Unit = {}
         var onDelete: (SimRouteEntity) -> Unit = {}
+        var onRefresh: (SimRouteEntity) -> Unit = {}
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RouteVH {
             val v = LayoutInflater.from(parent.context).inflate(R.layout.item_sim_route, parent, false)
@@ -120,6 +120,10 @@ open class SimRoutesFragment : Fragment() {
             holder.toggle.setOnCheckedChangeListener { _: CompoundButton, checked ->
                 onToggle(r.id, checked)
             }
+            // Telesom is the wallet SIM (no reseller *999# balance), so only Somtel SIMs get a refresh button.
+            val telesom = r.network.equals("Telesom", true)
+            holder.refresh.visibility = if (telesom || !r.enabled) View.GONE else View.VISIBLE
+            holder.refresh.setOnClickListener { onRefresh(r) }
             holder.itemView.setOnClickListener { onEdit(r) }
             holder.itemView.setOnLongClickListener { onDelete(r); true }
         }
@@ -132,5 +136,6 @@ open class SimRoutesFragment : Fragment() {
         val balance: TextView = view.findViewById(R.id.textBalance)
         val pin: TextView = view.findViewById(R.id.textPin)
         val toggle: SwitchMaterial = view.findViewById(R.id.switchEnabled)
+        val refresh: View = view.findViewById(R.id.btnRefreshSim)
     }
 }
