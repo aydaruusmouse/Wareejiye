@@ -272,6 +272,8 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
             setPill(b.textAutoSend, p.auto_send)
             b.switchEnabled.setOnCheckedChangeListener(null)
             b.switchEnabled.isChecked = p.enabled
+            b.switchEnabled.text = if (p.enabled) "Active" else "Inactive"
+            b.switchEnabled.setTextColor(if (p.enabled) 0xFF1B8A3A.toInt() else 0xFF9E9E9E.toInt())
             b.switchEnabled.setOnCheckedChangeListener { _, checked -> onToggle(p, checked) }
             b.root.alpha = if (p.enabled) 1f else 0.6f
             b.root.setOnClickListener { onClick(p) }
