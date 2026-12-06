@@ -30,12 +30,12 @@ object SmsWake {
     }
 
     /** A payment SMS (222 / 898) arrived: restart the countdown. */
-    fun markPayment(ctx: Context) = p(ctx).edit().putLong("last_payment", System.currentTimeMillis()).apply()
+    fun markPayment(ctx: Context) = p(ctx).edit().putLong("last_payment", System.currentTimeMillis()).commit()
 
     fun lastDial(ctx: Context) = p(ctx).getLong("last_dial", 0L)
 
     /** Called from the monitor loop; dials when the quiet time has passed. [busy] = a bundle is being sent right now. */
-    suspend fun checkAndDial(ctx: Context, busy: Boolean) {
+    suspend fun checkAndDial(ctx: Context, busy: Boolean, paymentWaiting: suspend () -> Boolean = { false }) {
         if (!enabled(ctx) || busy) return
         val num = number(ctx).filter { it.isDigit() || it == '*' || it == '#' }
         if (num.isEmpty()) return
@@ -47,9 +47,12 @@ object SmsWake {
         try {
             Log.i(TAG, "No payment SMS for ${minutes(ctx)} min — calling $num for ${seconds(ctx)} s")
             telecom.placeCall(Uri.fromParts("tel", num, null), Bundle())
-            delay(seconds(ctx) * 1000L)
+            // Hang up as soon as a payment SMS arrives (or after the set seconds), so the bundle can be sent.
+            val until = now + seconds(ctx) * 1000L
+            while (System.currentTimeMillis() < until && p(ctx).getLong("last_payment", 0L) < now && !paymentWaiting()) delay(700)
             @Suppress("DEPRECATION")
             runCatching { telecom.endCall() }.onFailure { Log.w(TAG, "Could not hang up: ${it.message}") }
+            delay(2500)   // let the line free up before any bundle USSD is dialled
         } catch (e: SecurityException) {
             Log.w(TAG, "Call permission missing: ${e.message}")
         }

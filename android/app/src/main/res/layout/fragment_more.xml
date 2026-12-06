@@ -123,13 +123,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Rate converts shilling payments to USD in Reports. PIN is used when a SIM has no PIN of its own."
-                android:textColor="@color/hage_muted"
-                android:textSize="12sp" />
 
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"

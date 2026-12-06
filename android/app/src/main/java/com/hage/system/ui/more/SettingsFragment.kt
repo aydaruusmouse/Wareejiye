@@ -147,10 +147,6 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
             text = "SMS wake-up call"; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ctx.getColor(com.hage.system.R.color.hage_on_surface))
         })
-        box.addView(android.widget.TextView(ctx).apply {
-            text = "If no payment SMS comes from 222 or 898 for the set minutes, the phone calls this number and hangs up so waiting SMS arrive."
-            textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted))
-        })
         val sw = com.google.android.material.switchmaterial.SwitchMaterial(ctx).apply { text = "Wake-up call on"; isChecked = w.enabled(ctx) }
         box.addView(sw)
         fun field(hint: String, value: String, number: Boolean = true) = com.google.android.material.textfield.TextInputLayout(ctx).apply {
@@ -196,31 +192,36 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
             box.setPadding(0, 0, 0, 0); box.removeViewAt(0)   // section header replaces the bold title
             card.addView(box); root.addView(card, at + 1, android.widget.LinearLayout.LayoutParams(-1, -2).apply { leftMargin = (16 * d).toInt(); rightMargin = (16 * d).toInt() })
         } else parent.addView(box, parent.indexOfChild(binding.switchSmsRefund) + 1)
-        parent.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "View / edit automatic SMS texts"; isAllCaps = false
-            setOnClickListener { editAutoTexts() }
-        }, parent.indexOfChild(binding.switchSmsRefund) + 1)
+        // Edit button next to each automatic SMS switch.
+        val out = com.hage.system.data.SmsOut
+        listOf(binding.switchSmsTopup to out.AUTO_TOPUP, binding.switchSmsExtra to out.AUTO_EXTRA, binding.switchSmsRefund to out.AUTO_REFUND).forEach { (sw, key) ->
+            val i = parent.indexOfChild(sw); parent.removeView(sw)
+            val row = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(sw, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(android.widget.ImageButton(ctx).apply {
+                setImageResource(android.R.drawable.ic_menu_edit); contentDescription = "Edit text"
+                background = null; setColorFilter(ctx.getColor(com.hage.system.R.color.hage_primary))
+                setOnClickListener { editAutoText(key, sw.text.toString()) }
+            }, android.widget.LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()))
+            parent.addView(row, i)
+        }
     }
 
-    private fun editAutoTexts() {
+    private fun editAutoText(key: String, title: String) {
         val ctx = requireContext(); val out = com.hage.system.data.SmsOut
         val d = resources.displayMetrics.density
-        val box = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), 0) }
-        val titles = linkedMapOf(out.AUTO_TOPUP to "Top-up needed", out.AUTO_EXTRA to "Extra kept", out.AUTO_REFUND to "Refund done")
-        val inputs = titles.map { (key, title) ->
-            box.addView(android.widget.TextView(ctx).apply { text = title; setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, (8 * d).toInt(), 0, 0) })
-            key to android.widget.EditText(ctx).apply { setText(out.template(ctx, key)); textSize = 13f; minLines = 3 }.also { box.addView(it) }
+        val input = android.widget.EditText(ctx).apply { setText(out.template(ctx, key)); textSize = 13f; minLines = 4 }
+        val box = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (8 * d).toInt(), (20 * d).toInt(), 0)
+            addView(input)
+            addView(android.widget.TextView(ctx).apply { textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted))
+                text = "{bundle} {missing} {paid} {extra} {total} {amount}" })
         }
-        box.addView(android.widget.TextView(ctx).apply {
-            textSize = 12f; setTextColor(ctx.getColor(com.hage.system.R.color.hage_muted))
-            text = "Placeholders: {bundle} {missing} {paid} {extra} {total} {amount}. Each line is sent as its own SMS."
-        })
         com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
-            .setTitle("Automatic SMS texts")
-            .setView(android.widget.ScrollView(ctx).apply { addView(box) })
+            .setTitle(title).setView(box)
             .setNegativeButton("Cancel", null)
-            .setNeutralButton("Reset") { _, _ -> inputs.forEach { (k, _) -> out.setTemplate(ctx, k, null) }; Toast.makeText(ctx, "Default texts restored", Toast.LENGTH_SHORT).show() }
-            .setPositiveButton("Save") { _, _ -> inputs.forEach { (k, e) -> out.setTemplate(ctx, k, e.text.toString().trim()) }; Toast.makeText(ctx, "Automatic SMS texts saved", Toast.LENGTH_SHORT).show() }
+            .setNeutralButton("Default") { _, _ -> out.setTemplate(ctx, key, null); Toast.makeText(ctx, "Default text restored", Toast.LENGTH_SHORT).show() }
+            .setPositiveButton("Save") { _, _ -> out.setTemplate(ctx, key, input.text.toString().trim()); Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() }
             .show()
     }
 

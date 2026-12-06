@@ -76,7 +76,9 @@ class HageMonitorService : Service() {
                 HageRepository(db).cleanupPreOrders()
                 com.hage.system.data.BackendSync.syncIfDue(this, db)
                 // No payment SMS for a while → wake-up call (Settings → SMS wake-up call). Never during a bundle send.
-                com.hage.system.data.SmsWake.checkAndDial(this, db.transactionDao().getAll().any { it.status == "Processing" })
+                com.hage.system.data.SmsWake.checkAndDial(this, db.transactionDao().getAll().any { it.status == "Processing" }) {
+                    db.smsDao().getAll().any { !it.processed && com.hage.system.moduleA.isPaymentSender(it.phone) }   // payment came in → hang up
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Monitor loop error", e)
             }
