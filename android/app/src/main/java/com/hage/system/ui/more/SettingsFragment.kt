@@ -183,7 +183,19 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
                 showLast()
             }
         })
-        parent.addView(box, parent.indexOfChild(binding.switchSmsRefund) + 1)
+        // Own section under "Automatic customer SMS".
+        val root = parent.parent as? android.view.ViewGroup
+        if (root != null) {
+            val at = root.indexOfChild(parent) + 1
+            root.addView(android.widget.TextView(ctx, null, 0, com.hage.system.R.style.ProfileSection).apply { text = "SMS wake-up call" }, at,
+                android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (20 * d).toInt() })
+            val card = android.widget.LinearLayout(ctx, null, 0, com.hage.system.R.style.ProfileCard).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(paddingLeft, (12 * d).toInt(), paddingRight, (12 * d).toInt())
+            }
+            box.setPadding(0, 0, 0, 0); box.removeViewAt(0)   // section header replaces the bold title
+            card.addView(box); root.addView(card, at + 1, android.widget.LinearLayout.LayoutParams(-1, -2).apply { leftMargin = (16 * d).toInt(); rightMargin = (16 * d).toInt() })
+        } else parent.addView(box, parent.indexOfChild(binding.switchSmsRefund) + 1)
         parent.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "View / edit automatic SMS texts"; isAllCaps = false
             setOnClickListener { editAutoTexts() }

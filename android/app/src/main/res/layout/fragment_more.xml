@@ -54,77 +54,97 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Profit & exchange rate -->
-        <TextView style="@style/ProfileSection" android:text="Exchange rate" />
-        <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">
+        <!-- Exchange rate + reseller PIN on one row -->
+        <TextView style="@style/ProfileSection" android:text="Rates &amp; security" />
+        <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/HageTextInput"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="Exchange rate: SLSH for $1"
-                app:helperText="Used to convert shilling payments to USD">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/inputSlshRate"
-                    android:layout_width="match_parent"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:inputType="numberDecimal" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/HageTextInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="SLSH per $1">
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/inputSlshRate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberDecimal"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveProfit"
+                        style="@style/HageButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="6dp"
+                        android:textSize="13sp"
+                        android:text="Save rate" />
+                </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveProfit"
-                style="@style/HageButton"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="12dp"
-                android:text="Save exchange rate" />
-        </LinearLayout>
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/HageTextInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="Reseller PIN"
+                        app:endIconMode="password_toggle">
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/inputPin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberPassword"
+                            android:textColor="@color/hage_on_surface"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSaveSettings"
+                        style="@style/HageButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="6dp"
+                        android:textSize="13sp"
+                        android:text="Save PIN" />
+                </LinearLayout>
+            </LinearLayout>
 
-        <!-- USSD steps & PIN -->
-        <TextView style="@style/ProfileSection" android:text="Reseller PIN" />
-        <LinearLayout style="@style/ProfileCard" android:paddingVertical="16dp">
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/HageTextInput"
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="One step per line"
+                android:layout_marginTop="8dp"
+                android:text="Rate converts shilling payments to USD in Reports. PIN is used when a SIM has no PIN of its own."
+                android:textColor="@color/hage_muted"
+                android:textSize="12sp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputBundleSteps"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="top"
-                    android:inputType="textMultiLine"
-                    android:minLines="4"
-                    android:textColor="@color/hage_on_surface"
-                    android:textSize="14sp" />
+                    android:inputType="textMultiLine" />
             </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/HageTextInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:hint="Service PIN (used when the SIM has no PIN)">
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/inputPin"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:inputType="numberPassword"
-                    android:textColor="@color/hage_on_surface" />
-            </com.google.android.material.textfield.TextInputLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveSettings"
-                style="@style/HageButton"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="12dp"
-                android:text="Save PIN" />
         </LinearLayout>
 
         <!-- Customer SMS -->
-        <TextView style="@style/ProfileSection" android:text="Customer SMS" />
+        <TextView style="@style/ProfileSection" android:text="Automatic customer SMS" />
         <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
 
             <com.google.android.material.textfield.TextInputLayout
@@ -144,17 +164,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Tell customer to top up (paid too little)" />
+                android:text="Top-up needed (paid too little)"
+                android:textSize="14sp" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switchSmsExtra"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tell customer the extra is kept in the wallet" />
+                android:text="Extra kept in wallet"
+                android:textSize="14sp" />
             <com.google.android.material.switchmaterial.SwitchMaterial
                 android:id="@+id/switchSmsRefund"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tell customer the refund is done" />
+                android:text="Refund done"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- Cloud sync -->
@@ -172,8 +195,9 @@
                 android:id="@+id/btnSaveServer"
                 style="@style/HageButton.Outlined"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="12dp"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:textSize="13sp"
                 android:text="Sync now" />
         </LinearLayout>
     </LinearLayout>
