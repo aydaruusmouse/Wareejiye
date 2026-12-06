@@ -93,18 +93,19 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         val minAmount = FormDialogUi.addField(
-            container, layoutInflater, "Min payment",
+            container, layoutInflater, "Min price",
             value = args.getString(ARG_MIN).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         val maxAmount = FormDialogUi.addField(
-            container, layoutInflater, "Max payment",
+            container, layoutInflater, "Max price",
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
         // Pairs on one row: Price | Data, Min | Max (Provider and Service keep their own rows).
         FormDialogUi.pairRow(container, price, data)
         FormDialogUi.pairRow(container, minAmount, maxAmount)
+        maxAmount.helperText = "Min–max: bundle sent, no extra. Above max → rest to wallet. Below min → top-up"
         // USSD is a fixed template: *CODE*{RECHARGE}*AMOUNT*{PIN}# — only CODE and AMOUNT are typed.
         val existingUssd = args.getString(ARG_USSD).orEmpty()
         val parts = USSD_TEMPLATE.find(existingUssd)?.groupValues

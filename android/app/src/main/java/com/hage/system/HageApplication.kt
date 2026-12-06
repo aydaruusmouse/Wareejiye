@@ -22,6 +22,21 @@ class HageApplication : Application() {
         // One-time customer import: files/import_customers.csv (sender,recharge,bundle,price,status,notes — Dire export).
         // Customer gets the package category of its bundle (Casri Bundle *134#, Dhamays Unlimited *137#, VIP bundle *136#).
         java.io.File(filesDir, "import_customers.csv").takeIf { it.exists() }?.let { f -> appScope.launch {
+            // Packages copied from another phone first: files/import_packages.tsv (one bundle per line, tab separated).
+            java.io.File(filesDir, "import_packages.tsv").takeIf { it.exists() }?.let { pf ->
+                var n = 0
+                pf.readLines().filter { it.isNotBlank() }.forEach { l ->
+                    val v = l.split("	")
+                    if (v.size < 11) return@forEach
+                    db.priceDao().upsert(com.hage.system.data.PriceEntryEntity(
+                        id = v[0], amount = v[1].toDouble(), service = v[2], provider = v[3], data_cost = v[4].toDouble(),
+                        ussd_service_code = v[5], enabled = v[6] == "1", auto_send = v[7] == "1",
+                        bundle_value = v[8].toDoubleOrNull() ?: 0.0, min_amount = v[9].toDoubleOrNull() ?: 0.0, max_amount = v[10].toDoubleOrNull() ?: 0.0))
+                    n++
+                }
+                pf.renameTo(java.io.File(filesDir, "import_packages.done.tsv"))
+                android.util.Log.i("HageImport", "Imported packages: $n")
+            }
             val prices = db.priceDao().getAll()
             val codeByName = mapOf("casri bundle" to "134", "dhamays unlimited" to "137", "vip bundle" to "136")
             val now = java.time.Instant.now().toString()

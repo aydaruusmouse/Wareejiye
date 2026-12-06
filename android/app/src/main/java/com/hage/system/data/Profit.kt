@@ -43,13 +43,13 @@ object Profit {
         EXCESS.find(tx.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull()?.let { return it }
         val pkg = packages.filter { it.service == tx.service }.let { l -> l.firstOrNull { kotlin.math.abs(it.data_cost - tx.data) < 0.0001 } ?: l.singleOrNull() }
             ?: return 0.0
-        return (tx.price - pkg.amount).takeIf { it > 0.0 } ?: 0.0
+        val max = if (pkg.max_amount > 0) pkg.max_amount else pkg.amount   // within min..max nothing is extra
+        return (tx.price - max).takeIf { it > 0.0 } ?: 0.0
     }
 
     /** Price of the bundle actually sent (package with the order's service + Data), else paid − extra. */
     fun bundlePrice(tx: TransactionEntity, packages: List<PriceEntryEntity>): Double =
-        packages.filter { it.service == tx.service }.let { l -> l.firstOrNull { kotlin.math.abs(it.data_cost - tx.data) < 0.0001 } ?: l.singleOrNull() }
-            ?.amount ?: (tx.price - extraPaid(tx, packages))
+        tx.price - extraPaid(tx, packages)   // what the bundle was charged: paid minus what went to the wallet
 
     private val EXCESS = Regex("""Excess ([\d,]+(?:\.\d+)?) kept""")
 
