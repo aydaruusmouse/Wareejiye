@@ -1,6 +1,8 @@
 package com.hage.system.ui.dialogs
 
 import android.os.Bundle
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -70,6 +72,22 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
                     hint.contains("PIN", ignoreCase = true)
             )
             fields += field
+        }
+
+        // Provider is never chosen by hand: it is always the data SIM created on SIM Routes.
+        hints.forEachIndexed { i, h ->
+            if (!h.startsWith("Provider", ignoreCase = true)) return@forEachIndexed
+            val f = fields.getOrNull(i) ?: return@forEachIndexed
+            (f.editText as? android.widget.AutoCompleteTextView)?.setAdapter(null)
+            f.editText?.apply { isEnabled = false; keyListener = null }
+            f.endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
+            f.helperText = "Data SIM"
+            viewLifecycleOwner.lifecycleScope.launch {
+                val sim = com.hage.system.HageApplication.instance.db.simRouteDao().getAll()
+                    .firstOrNull { it.enabled && !it.network.equals("Telesom", true) }?.sim_no
+                if (sim != null) (f.editText as? android.widget.AutoCompleteTextView)?.setText(sim, false) ?: f.editText?.setText(sim)
+                else f.helperText = "No data SIM — add one on SIM Routes"
+            }
         }
 
         // Side by side, like Dire: short related fields share a row so the form fits without scrolling.
