@@ -19,6 +19,7 @@ class HageApplication : Application() {
         db = HageRoomDatabase.get(this)
         // One-time rollback of the 0-prefix change (0634411977 → 634411977), then resend failed automatic SMS once.
         val mig = getSharedPreferences("hage_migrations", MODE_PRIVATE)
+        appScope.launch { com.hage.system.data.SimPins.migrate(this@HageApplication, db) }
         // One-time customer import: files/import_customers.csv (sender,recharge,bundle,price,status,notes — Dire export).
         // Customer gets the package category of its bundle (Casri Bundle *134#, Dhamays Unlimited *137#, VIP bundle *136#).
         java.io.File(filesDir, "import_customers.csv").takeIf { it.exists() }?.let { f -> appScope.launch {

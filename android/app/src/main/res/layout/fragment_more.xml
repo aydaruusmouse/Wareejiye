@@ -55,7 +55,7 @@
         </LinearLayout>
 
         <!-- Exchange rate + reseller PIN on one row -->
-        <TextView style="@style/ProfileSection" android:text="Rates &amp; security" />
+        <TextView style="@style/ProfileSection" android:text="Rates &amp; security (PINs)" />
         <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
 
             <LinearLayout
@@ -102,10 +102,23 @@
                         style="@style/HageTextInput"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:hint="Reseller PIN"
-                        app:endIconMode="password_toggle">
+                        android:hint="Reseller PIN (data SIM)">
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/inputPin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="numberPassword"
+                            android:textColor="@color/hage_on_surface"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.textfield.TextInputLayout
+                        style="@style/HageTextInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:hint="Money PIN (Telesom)">
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/inputMoneyPin"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:inputType="numberPassword"

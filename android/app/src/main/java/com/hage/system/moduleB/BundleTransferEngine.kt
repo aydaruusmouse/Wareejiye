@@ -128,7 +128,7 @@ object BundleUssdDispatcher {
             return@withContext BundleDispatchResult(false, "Invalid recharge number")
         }
 
-        val pin = route.sim_pin.ifBlank { prefs.pin }
+        val pin = com.hage.system.data.SimPins.forRoute(context, route)
         // A package code that is a full USSD (e.g. *134*{RECHARGE}*50*{PIN}#) is sent as one stacked dial.
         val steps = if (serviceCode.trim().startsWith("*")) {
             expandBundleSteps(serviceCode, pin, recharge, "")

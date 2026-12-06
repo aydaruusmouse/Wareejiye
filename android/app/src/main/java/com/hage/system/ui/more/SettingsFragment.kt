@@ -56,7 +56,7 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
         setupSms()
         setupSmsWake()
         binding.inputBundleSteps.setText(prefs.bundleUssdSteps)
-        binding.inputPin.setText(prefs.pin)
+        setupSecurity(prefs)
 
         // Exchange rate (SLSH → USD) used by Reports
         val pd = com.hage.system.data.Profit
@@ -72,10 +72,15 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
         }
 
         binding.btnSaveSettings.setOnClickListener {
-            prefs.pin = binding.inputPin.text?.toString().orEmpty()
+            if (!securityUnlocked) { unlockSecurity(); return@setOnClickListener }
+            val r = binding.inputPin.text?.toString().orEmpty().trim()
+            val m = binding.inputMoneyPin.text?.toString().orEmpty().trim()
+            if (r.isNotEmpty()) prefs.pin = r                 // empty = keep the saved PIN
+            if (m.isNotEmpty()) prefs.moneyPin = m
             prefs.useAccessibilityUssdPin = true
             UssdPinBridge.applyRuntimeUssdTimings(prefs)
-            Toast.makeText(requireContext(), "PIN saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), if (r.isEmpty() && m.isEmpty()) "No change" else "PIN saved", Toast.LENGTH_SHORT).show()
+            setupSecurity(prefs)   // lock again
         }
 
         binding.btnAccessibility.setOnClickListener {
@@ -223,6 +228,38 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
             .setNeutralButton("Default") { _, _ -> out.setTemplate(ctx, key, null); Toast.makeText(ctx, "Default text restored", Toast.LENGTH_SHORT).show() }
             .setPositiveButton("Save") { _, _ -> out.setTemplate(ctx, key, input.text.toString().trim()); Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() }
             .show()
+    }
+
+    // PINs are locked behind the phone's screen lock; values are never shown, only replaced.
+    private var securityUnlocked = false
+    private val unlockLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) openSecurity()
+    }
+
+    private fun setupSecurity(prefs: SecurePrefs) {
+        securityUnlocked = false
+        listOf(binding.inputPin to prefs.hasResellerPin, binding.inputMoneyPin to prefs.moneyPin.isNotBlank()).forEach { (e, set) ->
+            e.setText(""); e.isEnabled = false
+            (e.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = if (set) "Saved ••••" else "Not set"
+        }
+        binding.btnSaveSettings.text = "Unlock to change"
+    }
+
+    private fun unlockSecurity() {
+        val km = requireContext().getSystemService(android.app.KeyguardManager::class.java)
+        if (km == null || !km.isDeviceSecure) { openSecurity(); return }   // no screen lock on this phone
+        @Suppress("DEPRECATION")
+        km.createConfirmDeviceCredentialIntent("Unlock PINs", "Confirm it's you to change the reseller or money PIN")
+            ?.let { unlockLauncher.launch(it) } ?: openSecurity()
+    }
+
+    private fun openSecurity() {
+        securityUnlocked = true
+        listOf(binding.inputPin, binding.inputMoneyPin).forEach {
+            it.isEnabled = true
+            (it.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = "Type new PIN, or leave empty to keep"
+        }
+        binding.btnSaveSettings.text = "Save PINs"
     }
 
     override fun onResume() {

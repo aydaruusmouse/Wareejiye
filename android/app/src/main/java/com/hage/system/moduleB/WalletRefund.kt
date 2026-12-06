@@ -33,12 +33,13 @@ object WalletRefund {
         if (amount <= 0) return Result(false, "Wallet is empty")
         val route = db.simRouteDao().getAll().firstOrNull { it.enabled && it.network.equals(TELESOM, true) }
             ?: return Result(false, "No Telesom SIM — set 'SIM phone: Telesom' on the SIM that receives payments")
-        if (route.sim_pin.isBlank()) return Result(false, "Set the PIN on the Telesom SIM ${route.sim_no} first")
+        val pin = com.hage.system.data.SimPins.forRoute(context, route)
+        if (pin.isBlank()) return Result(false, "Set the Money PIN in Settings → Security first")
 
         val phone = customer.phone.filter { it.isDigit() }
         val code = "*220*$phone*${"%.0f".format(amount)}#"
         Log.i(TAG, "Refund ${"%.0f".format(amount)} to $phone via SIM ${route.sim_no}")
-        val results = SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, route.sim_pin)
+        val results = SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, pin)
 
         val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
         val failed = results.filterIsInstance<UssdResult.Failure>().firstOrNull()

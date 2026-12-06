@@ -114,7 +114,7 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
             val r = byHint.entries.firstOrNull { it.key.startsWith(b) }?.value
             if (l != null && r != null) FormDialogUi.pairRow(binding.fieldsContainer, l, r)
         }
-        pair("sender", "recharge"); pair("package", "provider"); pair("auto send", "notes")
+        pair("sender", "recharge"); pair("package", "provider")
 
         binding.btnSave.setOnClickListener {
             onSave(fields.map { it.editText?.text?.toString().orEmpty() })

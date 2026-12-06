@@ -41,12 +41,12 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Recharge number", "Package category", "Provider (SIM)", "Auto send"),
-            listOf("", "", "", "", providers.firstOrNull().orEmpty(), "On"),
+            listOf("Name", "Sender phone", "Recharge number", "Auto send", "Package category", "Provider (SIM)"),
+            listOf("", "", "", "On", "", providers.firstOrNull().orEmpty()),
             dropdowns = buildMap {
-                if (packages.isNotEmpty()) put(3, packages.keys.toList())
-                if (providers.isNotEmpty()) put(4, providers)
-                put(5, listOf("On", "Off"))
+                put(3, listOf("On", "Off"))
+                if (packages.isNotEmpty()) put(4, packages.keys.toList())
+                if (providers.isNotEmpty()) put(5, providers)
             }
         ).apply {
             onSave = { v ->
@@ -59,14 +59,14 @@ object DialogForms {
                                 phone = sender,
                                 recharge_number = v[2].trim(),
                                 preferred_service = "",
-                                preferred_provider = v[4],
+                                preferred_provider = v[5],
                                 name = v[0].ifBlank { null },
                                 created_at = Instant.now().toString(),
                                 transaction_count = 0,
                                 notes = ""
                             )
                         )
-                        repo.setCustomerPackageExact(sender, packages[v[3]], v[4], v[5] != "Off")
+                        repo.setCustomerPackageExact(sender, packages[v[4]], v[5], v[3] != "Off")
                     }
                     onDone()
                 }
@@ -86,13 +86,13 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Recharge number", "Package category", "Provider (SIM)", "Auto send", "Notes"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, currentPackage,
-                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, if (currentAutoSend) "On" else "Off", existing.notes),
+            listOf("Name", "Recharge number", "Auto send", "Package category", "Provider (SIM)", "Notes"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, if (currentAutoSend) "On" else "Off", currentPackage,
+                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, existing.notes),
             dropdowns = buildMap {
-                if (packages.isNotEmpty()) put(2, packages.keys.toList())
-                if (providers.isNotEmpty()) put(3, providers)
-                put(4, listOf("On", "Off"))
+                put(2, listOf("On", "Off"))
+                if (packages.isNotEmpty()) put(3, packages.keys.toList())
+                if (providers.isNotEmpty()) put(4, providers)
             }
         ).apply {
             onSave = { v ->
@@ -102,11 +102,11 @@ object DialogForms {
                             existing.copy(
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim(),
-                                preferred_provider = v[3],
+                                preferred_provider = v[4],
                                 notes = v.getOrElse(5) { "" }
                             )
                         )
-                        repo.setCustomerPackageExact(existing.phone, packages[v[2]], v[3], v[4] != "Off")
+                        repo.setCustomerPackageExact(existing.phone, packages[v[3]], v[4], v[2] != "Off")
                     }
                     onDone()
                 }
@@ -218,11 +218,11 @@ object DialogForms {
     private fun simForm(ctx: android.content.Context, repo: HageRepository, existing: SimRouteEntity?, onDone: () -> Unit): FormDialogFragment {
         val sims = com.hage.system.ussd.PhoneSims.list(ctx)
         val current = existing?.let { com.hage.system.ussd.PhoneSims.bySubscription(ctx, it.subscription_id)?.label }
-        val hints = mutableListOf("SIM number", "Account (phone SIM)", "SIM phone", "Service type", "SIM PIN")
+        val hints = mutableListOf("SIM number", "Account (phone SIM)", "SIM phone", "Service type")   // PINs: Settings → Security
         val defaults = mutableListOf(
             existing?.sim_no.orEmpty(), current.orEmpty(),
             if (existing?.network.equals("Telesom", true)) "Telesom" else "Somtel",
-            existing?.service ?: "Bundle", existing?.sim_pin.orEmpty()
+            existing?.service ?: "Bundle"
         )
         // Balance and min balance are not editable: balance comes from *999# / Somtel SMS.
         return FormDialogFragment.newInstance(
@@ -248,7 +248,7 @@ object DialogForms {
                                 account_no = picked?.let { "SIM ${it.slot + 1}" } ?: base.account_no,
                                 network = if (v[2].equals("Telesom", true)) "Telesom" else "Somtel",
                                 service = v[3],
-                                sim_pin = v[4],
+                                sim_pin = "",
                                 subscription_id = picked?.subscriptionId ?: base.subscription_id,
                                 balance = v.getOrNull(5)?.toDoubleOrNull() ?: base.balance,
                                 min_balance = v.getOrNull(6)?.toDoubleOrNull() ?: base.min_balance

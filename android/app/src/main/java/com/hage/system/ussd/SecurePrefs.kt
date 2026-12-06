@@ -27,6 +27,14 @@ class SecurePrefs(context: Context) {
         }
         set(v) = prefs.edit().putString(KEY_PIN, v).apply()
 
+    /** Reseller PIN was saved by the user (not just the built-in default). */
+    val hasResellerPin: Boolean get() = !prefs.getString(KEY_PIN, null).isNullOrBlank()
+
+    /** Telesom wallet (ZAAD) PIN used for refunds. Kept only here, encrypted; never synced or shown. */
+    var moneyPin: String
+        get() = prefs.getString("money_pin", "").orEmpty()
+        set(v) = prefs.edit().putString("money_pin", v).apply()
+
     var recipientMsisdn: String
         get() = prefs.getString(KEY_RECIPIENT, "4671911") ?: "4671911"
         set(v) = prefs.edit().putString(KEY_RECIPIENT, v).apply()

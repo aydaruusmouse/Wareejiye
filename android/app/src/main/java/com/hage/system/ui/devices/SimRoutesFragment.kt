@@ -114,7 +114,7 @@ open class SimRoutesFragment : Fragment() {
             holder.network.text = if (r.network.equals("Telesom", true)) "Telesom" else "Somtel"
             holder.service.text = r.service
             holder.balance.text = formatMoney(r.balance)
-            holder.pin.text = if (r.sim_pin.isBlank()) "Not set" else "••••"
+            (holder.pin.parent as? View)?.visibility = View.GONE   // PINs are only in Settings → Security
             holder.toggle.setOnCheckedChangeListener(null)
             holder.toggle.isChecked = r.enabled
             holder.toggle.setOnCheckedChangeListener { _: CompoundButton, checked ->
