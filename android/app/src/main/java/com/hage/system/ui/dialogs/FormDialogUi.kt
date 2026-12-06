@@ -85,7 +85,7 @@ object FormDialogUi {
         }
         card.addView(android.widget.TextView(ctx).apply {
             text = label.uppercase()
-            textSize = 10.5f
+            textSize = 9.5f
             letterSpacing = 0.05f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ctx.getColor(R.color.hage_muted))
@@ -127,7 +127,7 @@ object FormDialogUi {
         if (password) layout.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
         val edit = TextInputEditText(layout.context).apply {
             setText(value)
-            textSize = 14f
+            textSize = 12.5f
             setTextColor(ctx.getColor(R.color.hage_on_surface))
             this.inputType = if (password) {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -148,7 +148,7 @@ object FormDialogUi {
         val layout = inputBox(ctx, "Choose date and time")
         val field = TextInputEditText(layout.context).apply {
             setText(value)
-            textSize = 15f
+            textSize = 12.5f
             setTextColor(ctx.getColor(R.color.hage_on_surface))
             isFocusable = false
             isCursorVisible = false
@@ -184,11 +184,11 @@ object FormDialogUi {
     fun addDropdown(container: LinearLayout, hint: String, options: List<String>, value: String): TextInputLayout {
         val ctx = container.context
         val card = section(container, hint)
-        val layout = inputBox(ctx, "-- Select ${hint.lowercase()} --").apply {
+        val layout = inputBox(ctx, "Select").apply {
             endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
         }
         val field = com.google.android.material.textfield.MaterialAutoCompleteTextView(layout.context).apply {
-            textSize = 15f
+            textSize = 12.5f; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(ctx.getColor(R.color.hage_on_surface))
             inputType = InputType.TYPE_CLASS_TEXT
             threshold = 0
