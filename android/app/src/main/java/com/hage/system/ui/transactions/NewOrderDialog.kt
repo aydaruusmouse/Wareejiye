@@ -102,6 +102,8 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             override fun afterTextChanged(e: Editable?) = showChosen()
         })
         val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
+        FormDialogUi.pairRow(c, sender, recharge)
+        FormDialogUi.pairRow(c, pkg, amount)
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
         if (preOrder) (payment.parent as? View)?.visibility = View.GONE

@@ -49,7 +49,7 @@ object FormDialogUi {
         val dm = window.context.resources.displayMetrics
         window.setLayout((dm.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         window.decorView.post {
-            val max = (dm.heightPixels * 0.85f).toInt()
+            val max = (dm.heightPixels * 0.94f).toInt()
             if (window.decorView.height > max) window.setLayout((dm.widthPixels * 0.92f).toInt(), max)
         }
     }
@@ -75,7 +75,7 @@ object FormDialogUi {
 
     private fun section(container: LinearLayout, label: String): LinearLayout {
         val ctx = container.context
-        val pad = ctx.resources.getDimensionPixelSize(R.dimen.space_sm) + 2
+        val pad = (7 * ctx.resources.displayMetrics.density).toInt()   // compact, Dire-style
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_form_section)
@@ -85,8 +85,8 @@ object FormDialogUi {
         }
         card.addView(android.widget.TextView(ctx).apply {
             text = label.uppercase()
-            textSize = 12f
-            letterSpacing = 0.06f
+            textSize = 10.5f
+            letterSpacing = 0.05f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ctx.getColor(R.color.hage_muted))
             iconForHint(ctx, label)?.mutate()?.let { d ->
@@ -96,7 +96,7 @@ object FormDialogUi {
                 setCompoundDrawablesRelative(d, null, null, null)
                 compoundDrawablePadding = (6 * ctx.resources.displayMetrics.density).toInt()
             }
-            setPadding(0, 0, 0, (6 * ctx.resources.displayMetrics.density).toInt())
+            setPadding(0, 0, 0, (3 * ctx.resources.displayMetrics.density).toInt())
         })
         container.addView(card)
         return card
@@ -110,7 +110,7 @@ object FormDialogUi {
 
     private fun compact(edit: android.widget.EditText) {
         val d = edit.resources.displayMetrics.density
-        edit.setPadding((12 * d).toInt(), (11 * d).toInt(), (12 * d).toInt(), (11 * d).toInt())
+        edit.setPadding((10 * d).toInt(), (7 * d).toInt(), (10 * d).toInt(), (7 * d).toInt())
     }
 
     fun addField(
@@ -127,7 +127,7 @@ object FormDialogUi {
         if (password) layout.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
         val edit = TextInputEditText(layout.context).apply {
             setText(value)
-            textSize = 15f
+            textSize = 14f
             setTextColor(ctx.getColor(R.color.hage_on_surface))
             this.inputType = if (password) {
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD

@@ -72,6 +72,15 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
             fields += field
         }
 
+        // Side by side, like Dire: short related fields share a row so the form fits without scrolling.
+        val byHint = hints.indices.associate { hints[it].lowercase() to fields.getOrNull(it) }
+        fun pair(a: String, b: String) {
+            val l = byHint.entries.firstOrNull { it.key.startsWith(a) }?.value
+            val r = byHint.entries.firstOrNull { it.key.startsWith(b) }?.value
+            if (l != null && r != null) FormDialogUi.pairRow(binding.fieldsContainer, l, r)
+        }
+        pair("sender", "recharge"); pair("package", "provider")
+
         binding.btnSave.setOnClickListener {
             onSave(fields.map { it.editText?.text?.toString().orEmpty() })
             dismiss()
