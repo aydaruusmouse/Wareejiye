@@ -108,6 +108,7 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
         if (preOrder) (payment.parent as? View)?.visibility = View.GONE
+        if (sendAt != null) FormDialogUi.pairRow(c, amount, sendAt)   // pre-order: Amount | Send at
 
         fun senderNumber() = sender.text().substringBefore(" — ").filter { it.isDigit() }
 
