@@ -31,7 +31,14 @@ class TransactionAdapter(
         fun bind(tx: TransactionEntity, packages: List<com.hage.system.data.PriceEntryEntity>) {
             val ctx = binding.root.context
             val service = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
-            binding.textService.text = service
+            // Category + the bundle it was sent as, e.g. "Casri Bundle · $0.5"
+            val bundle = packages.firstOrNull { it.service.equals(tx.service, true) && it.amount == tx.price }
+                ?: packages.firstOrNull { it.service.equals(tx.service, true) && com.hage.system.data.Profit.bundlePrice(tx, packages) == it.amount }
+                ?: packages.firstOrNull { it.service.equals(tx.service, true) }
+            val cat = bundle?.let { b -> com.hage.system.data.Categories.codeOf(b).takeIf { it.isNotEmpty() }
+                ?.let { com.hage.system.data.Categories.all(ctx, packages)[it] } }
+            binding.textService.text = if (service == "Unassigned" || bundle == null) service
+                else (cat ?: service) + " · " + formatMoney(bundle.data_cost)
             binding.textSender.text = tx.sender + "  →  " + tx.recharge.ifBlank { "no recharge yet" }
             binding.textMeta.text = listOfNotNull(
                 com.hage.system.ui.formatTime(tx.created_at),

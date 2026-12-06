@@ -20,12 +20,15 @@ class CustomerAdapter(
 ) : ListAdapter<CustomerEntity, CustomerAdapter.VH>(DIFF) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemCustomerBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return VH(binding, onClick, onLongPress, onAutoSend)
+        return VH(binding, onClick, onLongPress, onAutoSend) { categoryOf(it) }
     }
 
     /** Sender phone → their package; set before submitList. */
     var packages: Map<String, CustomerPackageEntity> = emptyMap()
         set(value) { val changed = field != value; field = value; if (changed) notifyDataSetChanged() }
+
+    /** Category name of a customer package (set by the screen). */
+    var categoryOf: (CustomerPackageEntity) -> String? = { null }
 
     fun packageFor(phone: String): CustomerPackageEntity? = packages[phone]
 
@@ -38,7 +41,8 @@ class CustomerAdapter(
         private val binding: ItemCustomerBinding,
         private val onClick: (CustomerEntity) -> Unit,
         private val onLongPress: (CustomerEntity) -> Unit,
-        private val onAutoSend: (CustomerPackageEntity, Boolean) -> Unit
+        private val onAutoSend: (CustomerPackageEntity, Boolean) -> Unit,
+        private val categoryOf: (CustomerPackageEntity) -> String?
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(c: CustomerEntity, pkg: CustomerPackageEntity?) {
             val ctx = binding.root.context
@@ -50,8 +54,8 @@ class CustomerAdapter(
             binding.textRecharge.text = c.recharge_number.ifBlank { "—" }
             binding.btnCopyRecharge.isVisible = c.recharge_number.isNotBlank()
             if (pkg != null) {
-                binding.textService.text = "${pkg.service} · ${com.hage.system.ui.formatMoney(pkg.data_cost)}"
-                binding.textProvider.text = "Price ${"%,.0f".format(pkg.price)} · SIM ${pkg.provider.ifBlank { "—" }}"
+                binding.textService.text = categoryOf(pkg) ?: pkg.service
+                binding.textProvider.text = "SIM ${pkg.provider.ifBlank { "—" }}"
                 binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_on_surface))
             } else {
                 binding.textService.text = "Not assigned"

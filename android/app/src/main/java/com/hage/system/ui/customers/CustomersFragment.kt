@@ -76,7 +76,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             rows = listOf(
                 DetailRow("Sender", c.phone, copyable = true),
                 DetailRow("Recharge", c.recharge_number, copyable = true),
-                DetailRow("Package", adapter.packageFor(c.phone)?.let { "${it.service} · ${com.hage.system.ui.formatMoney(it.data_cost)} · price ${"%,.0f".format(it.price)}" } ?: "Not assigned"),
+                DetailRow("Package category", adapter.packageFor(c.phone)?.let { adapter.categoryOf(it) ?: it.service } ?: "Not assigned"),
                 DetailRow("Provider", adapter.packageFor(c.phone)?.provider?.ifBlank { null } ?: "—"),
                 DetailRow("Status", c.status),
                 DetailRow("Wallet", when {
@@ -204,6 +204,9 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     // Inactive customers live on the Blocked Customers tab.
     private suspend fun refresh() {
         val rows = repo.customerRows().filter { (c, p) -> ListHeader.matches(c, query) || (p != null && ListHeader.matches(p, query)) }
+        val prices = repo.allPrices()
+        val ctx = requireContext()
+        adapter.categoryOf = { p -> com.hage.system.data.Categories.nameFor(ctx, prices, p.service, p.price) }
         adapter.packages = rows.mapNotNull { (c, p) -> p?.let { c.phone to it } }.toMap()
         adapter.submitList(rows.map { it.first })
     }

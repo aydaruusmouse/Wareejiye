@@ -30,6 +30,14 @@ object Categories {
 
     fun remove(ctx: Context, code: String) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(code).apply()
 
+    /** Category name of a bundle given by its service name and price ("Casri Bundle"); null when unknown. */
+    fun nameFor(ctx: Context, packages: List<PriceEntryEntity>, service: String, price: Double): String? {
+        val p = packages.firstOrNull { it.service.equals(service, true) && it.amount == price }
+            ?: packages.firstOrNull { it.service.equals(service, true) } ?: return null
+        val code = codeOf(p).ifEmpty { return null }
+        return all(ctx, packages)[code]
+    }
+
     /** "Casri · *134#" */
     fun label(code: String, name: String) = "$name · *$code#"
 
