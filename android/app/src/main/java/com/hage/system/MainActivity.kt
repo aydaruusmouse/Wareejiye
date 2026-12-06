@@ -347,8 +347,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Dashboard KPI cards drill into the transaction list filtered by [status]. */
-    fun openTransactions(status: String) {
-        navigateTo(TransactionsFragment.newInstance(status), "Transactions", "Transactions · $status")
+    fun openTransactions(status: String, from: java.time.LocalDate? = null, to: java.time.LocalDate? = null, label: String? = null) {
+        navigateTo(TransactionsFragment.newInstance(status, from, to, label), "Transactions", "Transactions · $status")
         binding.navView.setCheckedItem(R.id.nav_transactions)
     }
 

@@ -30,6 +30,12 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
         repo = HageRepository((requireActivity().application as HageApplication).db)
         val initialStatus = arguments?.getString(ARG_STATUS) ?: "All"
         filter = filter.copy(status = initialStatus)
+        // Opened from Home: use the same date range as the Home screen.
+        arguments?.getString(ARG_FROM)?.let { f ->
+            periodStart = java.time.LocalDate.parse(f)
+            periodEnd = java.time.LocalDate.parse(arguments?.getString(ARG_TO) ?: f)
+            periodLabel = arguments?.getString(ARG_LABEL) ?: periodLabel
+        }
 
         binding.sectionHeader.sectionIcon.setImageResource(R.drawable.ic_calendar)
         binding.sectionHeader.btnFilter.setOnClickListener { showSearch() }
@@ -233,9 +239,16 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
 
     companion object {
         private const val ARG_STATUS = "status"
-        fun newInstance(status: String) = TransactionsFragment().apply {
-            arguments = Bundle().apply { putString(ARG_STATUS, status) }
-        }
+        private const val ARG_FROM = "from"
+        private const val ARG_TO = "to"
+        private const val ARG_LABEL = "label"
+        fun newInstance(status: String, from: java.time.LocalDate? = null, to: java.time.LocalDate? = null, label: String? = null) =
+            TransactionsFragment().apply {
+                arguments = Bundle().apply {
+                    putString(ARG_STATUS, status)
+                    if (from != null) { putString(ARG_FROM, from.toString()); putString(ARG_TO, (to ?: from).toString()); putString(ARG_LABEL, label) }
+                }
+            }
     }
 
     override fun onDestroyView() {

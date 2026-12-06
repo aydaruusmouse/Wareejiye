@@ -42,14 +42,14 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
 
         val main = requireActivity() as MainActivity
         // Every KPI card drills into the matching list.
-        // Customers card → the Customers page (bottom tab).
-        binding.kpiCustomers.root.setOnClickListener { main.findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)?.selectedItemId = R.id.tab_customers }
-        binding.kpiSales.root.setOnClickListener { main.openTransactions("Successful") }
-        binding.kpiUnsuccessful.root.setOnClickListener { main.openTransactions("Unsuccessful") }
-        binding.kpiProcessing.root.setOnClickListener { main.openTransactions("Processing") }
-        binding.kpiInvalid.root.setOnClickListener { main.openTransactions("Invalid") }
-        binding.kpiPending.root.setOnClickListener { main.openTransactions("Pending") }
-        binding.kpiBlocked.root.setOnClickListener { main.openTransactions("Blocked") }
+        // Customers = their orders in the selected period; each status tile = Orders filtered to that status, same period.
+        binding.kpiCustomers.root.setOnClickListener { openOrders("All") }
+        binding.kpiSales.root.setOnClickListener { openOrders("Successful") }
+        binding.kpiUnsuccessful.root.setOnClickListener { openOrders("Unsuccessful") }
+        binding.kpiProcessing.root.setOnClickListener { openOrders("Processing") }
+        binding.kpiInvalid.root.setOnClickListener { openOrders("Invalid") }
+        binding.kpiPending.root.setOnClickListener { openOrders("Pending") }
+        binding.kpiBlocked.root.setOnClickListener { openOrders("Blocked") }
         binding.kpiPreorders.root.setOnClickListener { main.openPreOrders() }
         binding.balanceCard.setOnClickListener { main.openDevices(1) }
         binding.textDevicesTitle.setOnClickListener { main.openDevices(0) }
@@ -381,6 +381,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     /** Selected period for the stat cards (inclusive dates). */
     private var periodStart: LocalDate = LocalDate.now()
     private var periodEnd: LocalDate = LocalDate.now()
+    private var periodLabel = "Today"
+
+    /** Opens Orders with this status and the same date range as Home. */
+    private fun openOrders(status: String) =
+        (requireActivity() as com.hage.system.MainActivity).openTransactions(status, periodStart, periodEnd, periodLabel)
 
     /** Start (inclusive) and end (exclusive) of the selected period. */
     private fun periodBounds(): Pair<Instant, Instant> =
@@ -399,6 +404,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private fun setPeriod(start: LocalDate, end: LocalDate, label: String) {
         periodStart = start
         periodEnd = end
+        periodLabel = label
         binding.textPeriodTitle.text = label
         binding.btnPeriod.text = "$label ▾"
         viewLifecycleOwner.lifecycleScope.launch { refresh() }
