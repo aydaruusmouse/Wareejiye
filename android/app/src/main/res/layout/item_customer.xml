@@ -15,7 +15,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="@dimen/space_lg">
+        android:paddingHorizontal="@dimen/space_md"
+        android:paddingVertical="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -33,6 +34,21 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/labelNotes"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Auto send"
+                android:textColor="@color/hage_muted"
+                android:textSize="11sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switchAutoSend"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:minHeight="0dp" />
+
+            <TextView
                 android:id="@+id/textStatusChip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -45,7 +61,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_sm"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
@@ -68,20 +84,16 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_sm"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:id="@+id/labelService" style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Package" />
                 <TextView android:id="@+id/textService" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                <TextView android:id="@+id/textProvider" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="@color/hage_muted" android:textSize="12sp" />
+                <TextView android:id="@+id/textProvider" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/hage_muted" android:textSize="12sp" />
             </LinearLayout>
 
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView android:id="@+id/labelNotes" style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Auto send" />
-                <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/switchAutoSend" android:layout_width="wrap_content" android:layout_height="32dp" android:minHeight="0dp" />
-                <TextView android:id="@+id/textNotes" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
-            </LinearLayout>
+            <TextView android:id="@+id/textNotes" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

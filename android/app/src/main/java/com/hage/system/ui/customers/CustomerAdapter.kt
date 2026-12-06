@@ -55,7 +55,7 @@ class CustomerAdapter(
             binding.btnCopyRecharge.isVisible = c.recharge_number.isNotBlank()
             if (pkg != null) {
                 binding.textService.text = categoryOf(pkg) ?: pkg.service
-                binding.textProvider.text = "SIM ${pkg.provider.ifBlank { "—" }}"
+                binding.textProvider.text = ""
                 binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_on_surface))
             } else {
                 binding.textService.text = "Not assigned"
@@ -74,6 +74,7 @@ class CustomerAdapter(
             if (c.balance != 0.0) binding.textProvider.text = binding.textProvider.text.toString() +
                 (if (binding.textProvider.text.isNullOrBlank()) "" else " · ") +
                 (if (c.balance < 0) "Owes SLSH " else "Wallet: SLSH ") + "%,.0f".format(kotlin.math.abs(c.balance))
+            binding.textProvider.isVisible = !binding.textProvider.text.isNullOrBlank()
             // Tap the number → all transactions + SMS for this customer.
             binding.textSender.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.hage.system.R.color.hage_primary))
             binding.textSender.setOnClickListener {
