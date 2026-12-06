@@ -98,11 +98,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = args.getString(ARG_PRICE).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        // Rows: Provider | Service, Min | Max price.
-        FormDialogUi.pairRow(container, provider, service)
-        // Provider (a SIM number) narrower, Service wider so the category name fits.
-        (provider.parent as? View)?.let { (it.layoutParams as? LinearLayout.LayoutParams)?.weight = 0.8f }
-        (service.parent as? View)?.let { (it.layoutParams as? LinearLayout.LayoutParams)?.weight = 1.2f }
+        // Rows: Provider | USSD code, Service (own row), Min | Max price.
         FormDialogUi.pairRow(container, minAmount, maxAmount)
         // Max amount sent automatically: above the max price up to this, the bundle is sent and the rest goes to the wallet.
         val capAmount = FormDialogUi.addField(
@@ -130,6 +126,7 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = cats.entries.firstOrNull { it.value == startName }?.key ?: parts?.get(1).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
+        FormDialogUi.pairRow(container, provider, ussdCode)
         // Read-only: comes from the chosen category.
         ussdCode.editText?.apply { isFocusable = false; isCursorVisible = false; keyListener = null }
         (service.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ ->

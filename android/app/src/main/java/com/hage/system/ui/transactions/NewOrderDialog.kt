@@ -103,7 +103,8 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         })
         val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
         FormDialogUi.pairRow(c, sender, recharge)
-        FormDialogUi.pairRow(c, pkg, amount)
+        // Package category on its own row; Payment | Amount (pre-orders have no Payment, so Amount stays alone).
+        if (!preOrder) FormDialogUi.pairRow(c, payment, amount)
         val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
         if (preOrder) (payment.parent as? View)?.visibility = View.GONE

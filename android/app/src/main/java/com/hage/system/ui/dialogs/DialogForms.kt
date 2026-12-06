@@ -41,12 +41,12 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Recharge number", "Auto send", "Package category", "Provider (SIM)"),
-            listOf("", "", "", "On", "", providers.firstOrNull().orEmpty()),
+            listOf("Name", "Sender phone", "Recharge number", "Auto send", "Provider (SIM)", "Package category"),
+            listOf("", "", "", "On", providers.firstOrNull().orEmpty(), ""),
             dropdowns = buildMap {
                 put(3, listOf("On", "Off"))
-                if (packages.isNotEmpty()) put(4, packages.keys.toList())
-                if (providers.isNotEmpty()) put(5, providers)
+                if (providers.isNotEmpty()) put(4, providers)
+                if (packages.isNotEmpty()) put(5, packages.keys.toList())
             }
         ).apply {
             onSave = { v ->
@@ -59,14 +59,14 @@ object DialogForms {
                                 phone = sender,
                                 recharge_number = v[2].trim(),
                                 preferred_service = "",
-                                preferred_provider = v[5],
+                                preferred_provider = v[4],
                                 name = v[0].ifBlank { null },
                                 created_at = Instant.now().toString(),
                                 transaction_count = 0,
                                 notes = ""
                             )
                         )
-                        repo.setCustomerPackageExact(sender, packages[v[4]], v[5], v[3] != "Off")
+                        repo.setCustomerPackageExact(sender, packages[v[5]], v[4], v[3] != "Off")
                     }
                     onDone()
                 }
@@ -86,13 +86,13 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Recharge number", "Auto send", "Package category", "Provider (SIM)", "Notes"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, if (currentAutoSend) "On" else "Off", currentPackage,
-                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, existing.notes),
+            listOf("Name", "Recharge number", "Auto send", "Provider (SIM)", "Package category", "Notes"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, if (currentAutoSend) "On" else "Off",
+                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, currentPackage, existing.notes),
             dropdowns = buildMap {
                 put(2, listOf("On", "Off"))
-                if (packages.isNotEmpty()) put(3, packages.keys.toList())
-                if (providers.isNotEmpty()) put(4, providers)
+                if (providers.isNotEmpty()) put(3, providers)
+                if (packages.isNotEmpty()) put(4, packages.keys.toList())
             }
         ).apply {
             onSave = { v ->
@@ -102,11 +102,11 @@ object DialogForms {
                             existing.copy(
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim(),
-                                preferred_provider = v[4],
+                                preferred_provider = v[3],
                                 notes = v.getOrElse(5) { "" }
                             )
                         )
-                        repo.setCustomerPackageExact(existing.phone, packages[v[3]], v[4], v[2] != "Off")
+                        repo.setCustomerPackageExact(existing.phone, packages[v[4]], v[3], v[2] != "Off")
                     }
                     onDone()
                 }
