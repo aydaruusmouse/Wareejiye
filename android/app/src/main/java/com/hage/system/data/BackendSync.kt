@@ -5,6 +5,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -160,8 +162,45 @@ object BackendSync {
             val msg = e.message ?: e.javaClass.simpleName
             Log.w(TAG, "Sync failed: $msg")
             prefs(ctx).edit().putString(KEY_LAST_ERROR, msg).apply()
+            // The PC's Wi-Fi address changes; when the server can't be reached, look for it on this Wi-Fi.
+            if (e is java.io.IOException && discoverServer(ctx) != null) return@withContext sync(ctx, db)
             msg
         }
+    }
+
+    private var lastDiscovery = 0L
+
+    /**
+     * Finds the Hage server on the phone's Wi-Fi (same /24 network, port 8080, GET /api/health → {"ok":true}).
+     * Saves the address and returns it, or null. Runs at most once a minute.
+     */
+    suspend fun discoverServer(ctx: Context): String? = withContext(Dispatchers.IO) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDiscovery < 60_000) return@withContext null
+        lastDiscovery = now
+        val current = runCatching { URL(serverUrl(ctx)) }.getOrNull()
+        val port = current?.port?.takeIf { it > 0 } ?: 8080
+        val myIp = runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback && (it.name.startsWith("wlan") || it.name.startsWith("eth")) }
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { it is java.net.Inet4Address }?.hostAddress
+        }.getOrNull() ?: return@withContext null
+        val prefix = myIp.substringBeforeLast('.')
+        fun healthy(host: String): Boolean = runCatching {
+            val c = URL("http://$host:$port/api/health").openConnection() as HttpURLConnection
+            c.connectTimeout = 700; c.readTimeout = 1500
+            try { c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("\"ok\"") } finally { c.disconnect() }
+        }.getOrDefault(false)
+        val found = kotlinx.coroutines.coroutineScope {
+            (1..254).map { i -> "$prefix.$i" }.filter { it != myIp }.chunked(32).firstNotNullOfOrNull { batch ->
+                batch.map { h -> async { if (healthy(h)) h else null } }.awaitAll().firstOrNull { it != null }
+            }
+        } ?: return@withContext null
+        val url = "http://$found:$port"
+        prefs(ctx).edit().putString(KEY_URL, url).apply()
+        Log.i(TAG, "Server found on Wi-Fi: $url")
+        url
     }
 
     private suspend fun buildPayload(ctx: Context, db: HageRoomDatabase): JSONObject {
