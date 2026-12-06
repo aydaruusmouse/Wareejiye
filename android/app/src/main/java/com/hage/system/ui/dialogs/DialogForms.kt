@@ -41,7 +41,7 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Recharge number", "Package", "Provider (SIM)", "Notes"),
+            listOf("Name", "Sender phone", "Recharge number", "Package category", "Provider (SIM)", "Notes"),
             listOf("", "", "", "", providers.firstOrNull().orEmpty(), ""),
             dropdowns = buildMap {
                 if (packages.isNotEmpty()) put(3, packages.keys.toList())
@@ -84,7 +84,7 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Recharge number", "Package", "Provider (SIM)", "Notes"),
+            listOf("Name", "Recharge number", "Package category", "Provider (SIM)", "Notes"),
             listOf(existing.name.orEmpty(), existing.recharge_number, currentPackage,
                 currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, existing.notes),
             dropdowns = buildMap {

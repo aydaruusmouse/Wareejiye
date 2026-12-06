@@ -101,8 +101,11 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                         val pkg = adapter.packageFor(c.phone)
                         val choices = packageChoices()
                         // Pre-select the exact package the customer has (same service + price).
-                        val current = repo.allPrices().firstOrNull { pkg != null && it.service == pkg.service && it.amount == pkg.price }
-                            ?.let { repo.packageLabel(it) }.orEmpty()
+                        val all = repo.allPrices()
+                        val current = (all.firstOrNull { pkg != null && it.service == pkg.service && it.amount == pkg.price }
+                            ?: all.firstOrNull { pkg != null && it.service == pkg.service })
+                            ?.let { p -> com.hage.system.data.Categories.codeOf(p) }
+                            ?.let { code -> choices.keys.firstOrNull { it.endsWith("*$code#") } }.orEmpty()
                         DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), choices, providerChoices()) {
                             host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
                         }.show(host.parentFragmentManager, "edit_customer")
@@ -148,11 +151,20 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             .show()
     }
 
-    /** Every enabled package price point: label -> price entry id. */
-    private suspend fun packageChoices(): Map<String, String> =
-        repo.allPrices().filter { it.enabled && it.service.isNotBlank() }
-            .sortedWith(compareBy({ it.service }, { it.data_cost }))
-            .associate { repo.packageLabel(it) to it.id }
+    /**
+     * Package categories (Casri Bundle *134#, Dhamays Unlimited *137#, VIP bundle *136# …): label -> id of the category's
+     * cheapest bundle (shilling first). The amount the customer pays later picks the exact bundle inside the category.
+     */
+    private suspend fun packageChoices(): Map<String, String> {
+        val all = repo.allPrices()
+        val on = all.filter { it.enabled }
+        val C = com.hage.system.data.Categories
+        return C.all(requireContext(), all).entries.mapNotNull { (code, name) ->
+            val b = C.cheapest(on, code, 1000.0) ?: C.cheapest(on, code, 1.0)
+                ?: all.filter { C.codeOf(it) == code }.minByOrNull { it.amount } ?: return@mapNotNull null
+            C.label(code, name) to b.id
+        }.toMap()
+    }
 
     /** Providers are the registered SIM numbers. */
     private suspend fun providerChoices(): List<String> =
