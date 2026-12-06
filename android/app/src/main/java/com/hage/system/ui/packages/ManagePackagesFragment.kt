@@ -50,7 +50,7 @@ class ManagePackagesFragment : Fragment(R.layout.layout_fab_host) {
         header.btnFilter.setOnClickListener { showFilter() }
         column.addView(com.google.android.material.button.MaterialButton(requireContext(), null,
             com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Categories (Casri *134#, Unlimited *137# …)"
+            text = "Categories"
             isAllCaps = false; textSize = 13f
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(48, 8, 48, 8) }
             setOnClickListener { showCategories() }
