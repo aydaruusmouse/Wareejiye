@@ -48,7 +48,7 @@ object Categories {
     }
 
     /** "Casri · *134#" */
-    fun label(code: String, name: String) = "$name · *$code#"
+    fun label(@Suppress("UNUSED_PARAMETER") code: String, name: String) = name   // category name only, no USSD code
 
     /**
      * Bundle of [code] for [amount] (shilling amounts ≥ 100 use shilling bundles, smaller amounts dollar bundles):

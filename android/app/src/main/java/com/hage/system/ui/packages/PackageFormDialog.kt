@@ -100,23 +100,22 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         )
         // Rows: Provider | Service, Min | Max price.
         FormDialogUi.pairRow(container, provider, service)
+        // Provider (a SIM number) narrower, Service wider so the category name fits.
+        (provider.parent as? View)?.let { (it.layoutParams as? LinearLayout.LayoutParams)?.weight = 0.8f }
+        (service.parent as? View)?.let { (it.layoutParams as? LinearLayout.LayoutParams)?.weight = 1.2f }
         FormDialogUi.pairRow(container, minAmount, maxAmount)
-        minAmount.helperText = "Below min → ask top-up"
-        maxAmount.helperText = "Min–max: bundle sent, no extra"
         // Max amount sent automatically: above the max price up to this, the bundle is sent and the rest goes to the wallet.
         val capAmount = FormDialogUi.addField(
             container, layoutInflater, "Max amount (auto send)",
             value = args.getString(ARG_MAX).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         )
-        capAmount.helperText = "Up to this: send + rest to wallet. Above: Pending"
         // Provider = the data SIM (the enabled non-Telesom SIM that sends bundles), picked automatically.
         // Not selectable: always the data SIM created on SIM Routes.
         (provider.editText as? android.widget.AutoCompleteTextView)?.apply {
             isEnabled = false; setAdapter(null); keyListener = null
         }
         provider.endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_NONE
-        provider.helperText = "Data SIM"
         viewLifecycleOwner.lifecycleScope.launch {
             val sim = com.hage.system.HageApplication.instance.db.simRouteDao().getAll()
                 .firstOrNull { it.enabled && !it.network.equals("Telesom", true) }?.sim_no
@@ -133,7 +132,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         )
         // Read-only: comes from the chosen category.
         ussdCode.editText?.apply { isFocusable = false; isCursorVisible = false; keyListener = null }
-        ussdCode.helperText = "Set by the Service category"
         (service.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ ->
             val code = cats.entries.firstOrNull { it.value == service.text() }?.key.orEmpty()
             ussdCode.editText?.setText(code)
@@ -143,7 +141,6 @@ class PackageFormDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             value = parts?.get(2).orEmpty(),
             inputType = InputType.TYPE_CLASS_NUMBER
         )
-        FormDialogUi.pairRow(container, ussdCode, ussdAmount)
         fun buildUssd() = "*${ussdCode.text()}*{RECHARGE}*${ussdAmount.text()}*{PIN}#"
         fun showPreview() { ussdAmount.helperText = "Dials: ${buildUssd()}" }
         showPreview()
