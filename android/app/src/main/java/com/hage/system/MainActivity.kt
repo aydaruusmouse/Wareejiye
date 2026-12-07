@@ -181,7 +181,7 @@ class MainActivity : AppCompatActivity() {
     /** Header actions: settings, language toggle, profile avatar menu. */
     private fun setupHeader() {
         val op = OperatorPrefs(this)
-        binding.btnHeaderAvatar.text = op.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "H"
+        binding.btnHeaderAvatar.text = op.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
         // Settings is in the bottom bar now; the left menu (☰) holds everything else.
         binding.btnHeaderSettings.visibility = android.view.View.GONE
         binding.btnHeaderLanguage.setOnClickListener {
@@ -281,7 +281,7 @@ class MainActivity : AppCompatActivity() {
         val a = com.hage.system.data.BackendSync.account(this)
         val name = a?.ownerName?.ifBlank { null } ?: a?.businessName?.ifBlank { null } ?: OperatorPrefs(this).displayName
         h.findViewById<android.widget.TextView>(R.id.navName).text = name
-        h.findViewById<android.widget.TextView>(R.id.navAvatar).text = name.firstOrNull()?.uppercaseChar()?.toString() ?: "H"
+        h.findViewById<android.widget.TextView>(R.id.navAvatar).text = name.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
         h.findViewById<android.widget.TextView>(R.id.navPhone).text = a?.phone?.ifBlank { null } ?: "Offline account"
         val status = h.findViewById<android.widget.TextView>(R.id.navStatus)
         val (label, st) = when {

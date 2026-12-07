@@ -93,7 +93,7 @@
                     android:layout_marginStart="6dp"
                     android:background="@drawable/bg_avatar_gold"
                     android:gravity="center"
-                    android:text="H"
+                    android:text="D"
                     android:textColor="@color/brand_plum"
                     android:textSize="15sp"
                     android:textStyle="bold" />
