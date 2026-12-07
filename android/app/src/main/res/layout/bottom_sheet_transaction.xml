@@ -51,7 +51,9 @@
             android:id="@+id/detailRows"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_lg"
+            android:layout_marginTop="@dimen/space_md"
+            android:background="@drawable/bg_card"
+            android:paddingHorizontal="14dp"
             android:orientation="vertical" />
 
         <LinearLayout
@@ -62,21 +64,25 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnActivity"
-                style="@style/HageButton.Outlined"
+                style="@style/HageActionTile"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="52dp"
                 android:layout_marginEnd="@dimen/space_xs"
                 android:layout_weight="1"
-                android:text="Activity" />
+                android:text="Activity" 
+                app:icon="@drawable/ic_list"
+                />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAudit"
-                style="@style/HageButton.Outlined"
+                style="@style/HageActionTile"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="52dp"
                 android:layout_marginStart="@dimen/space_xs"
                 android:layout_weight="1"
-                android:text="Audit" />
+                android:text="Audit" 
+                app:icon="@drawable/ic_search"
+                />
         </LinearLayout>
 
         <LinearLayout
@@ -133,32 +139,39 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnResend"
-                    style="@style/HageButton"
+                    style="@style/HageActionTile"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="52dp"
                     android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:text="Re-send" />
+                    android:text="Re-send" 
+                app:icon="@drawable/ic_send"
+                app:iconTint="@color/status_success"
+                />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCancel"
-                    style="@style/HageButton.Outlined"
+                    style="@style/HageActionTile"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="52dp"
                     android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:text="Cancel order"
-                    android:textColor="@color/status_failed"
-                    app:strokeColor="@color/status_failed" />
+                    android:text="Cancel order" 
+                app:icon="@drawable/ic_close"
+                android:textColor="@color/status_failed"
+                app:iconTint="@color/status_failed"
+                />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSchedule"
-                style="@style/HageButton.Outlined"
+                style="@style/HageActionTile"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="52dp"
                 android:layout_marginTop="@dimen/space_xs"
-                android:text="Schedule" />
+                android:text="Schedule" 
+                app:icon="@drawable/ic_calendar"
+                />
         </LinearLayout>
 
         <TextView

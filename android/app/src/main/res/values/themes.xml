@@ -285,4 +285,22 @@
         <item name="android:layout_height">1dp</item>
         <item name="android:background">@color/hage_card_stroke</item>
     </style>
+    <!-- Action tile used on the order details sheet (icon · label, light background). -->
+    <style name="HageActionTile" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="android:layout_height">52dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/hage_on_surface</item>
+        <item name="backgroundTint">#F3F4F6</item>
+        <item name="cornerRadius">14dp</item>
+        <item name="iconGravity">start</item>
+        <item name="iconPadding">12dp</item>
+        <item name="iconSize">20dp</item>
+        <item name="iconTint">@color/hage_primary</item>
+        <item name="rippleColor">@color/hage_primary_container</item>
+        <item name="android:insetTop">2dp</item>
+        <item name="android:insetBottom">2dp</item>
+    </style>
 </resources>

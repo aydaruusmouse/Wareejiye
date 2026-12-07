@@ -39,7 +39,8 @@ class TransactionAdapter(
                 ?.let { com.hage.system.data.Categories.all(ctx, packages)[it] } }
             binding.textService.text = if (service == "Unassigned" || bundle == null) service
                 else (cat ?: service) + " · " + formatMoney(bundle.data_cost)
-            binding.textSender.text = tx.sender + "  →  " + tx.recharge.ifBlank { "no recharge yet" }
+            binding.textSender.text = tx.sender
+            binding.textRecharge.text = tx.recharge.ifBlank { "—" }
             binding.textMeta.text = listOfNotNull(
                 com.hage.system.ui.formatTime(tx.created_at),
                 tx.channel.takeIf { it.isNotBlank() }
@@ -48,10 +49,10 @@ class TransactionAdapter(
             val main = if (tx.currency == "SLSH" && extra > 0) "SLSH " + "%,.0f".format(com.hage.system.data.Profit.bundlePrice(tx, packages))
                 else if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
             binding.textPrice.isSingleLine = false
-            binding.textPrice.maxLines = 2
+            binding.textPrice.maxLines = 1
             binding.textPrice.gravity = android.view.Gravity.END
             binding.textPrice.text = if (extra <= 0) main else android.text.SpannableStringBuilder(main).apply {
-                append("\n")
+                append("  ")
                 val start = length
                 append("+" + "%,.0f".format(extra) + " extra")
                 setSpan(android.text.style.RelativeSizeSpan(0.72f), start, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -61,7 +62,6 @@ class TransactionAdapter(
             binding.textStatus.text = tx.status
             StatusColors.applyChip(binding.textStatus, tx.status)
             // Coloured status dot with the bundle's first letter.
-            binding.textAvatar.text = service.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
             binding.textAvatar.background.mutate().setTint(androidx.core.content.ContextCompat.getColor(ctx, StatusColors.textRes(tx.status)))
             binding.root.setOnLongClickListener { copyToClipboard(ctx, "Recharge", tx.recharge.ifBlank { tx.sender }); true }
             binding.root.setOnClickListener { onClick(tx) }
