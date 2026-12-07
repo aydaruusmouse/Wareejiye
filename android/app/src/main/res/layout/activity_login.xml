@@ -17,18 +17,18 @@
             android:background="@drawable/bg_header_orange"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingTop="44dp"
-            android:paddingBottom="36dp">
+            android:paddingTop="20dp"
+            android:paddingBottom="14dp">
 
             <TextView
                 android:id="@+id/textLogo"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="@drawable/bg_login_logo"
                 android:gravity="center"
                 android:text="D"
                 android:textColor="@android:color/white"
-                android:textSize="30sp"
+                android:textSize="22sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -38,16 +38,16 @@
                 android:layout_marginTop="12dp"
                 android:text="Welcome back"
                 android:textColor="@android:color/white"
-                android:textSize="24sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/textLoginSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sign in to your Hage business account"
+                android:text="Sign in to your Duliye business account"
                 android:textColor="#FFE3CC"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -197,7 +197,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="18dp"
                 android:padding="8dp"
-                android:text="New to Hage? Create an account"
+                android:text="New to Duliye? Create an account"
                 android:textColor="@color/hage_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -207,7 +207,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:text="New accounts are activated after Hage admin approval (7-day free trial)"
+                android:text="New accounts are activated after Duliye admin approval (7-day free trial)"
                 android:textColor="@color/hage_muted"
                 android:textSize="12sp"
                 android:visibility="gone" />

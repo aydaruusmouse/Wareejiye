@@ -46,7 +46,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         val ctx = requireContext()
         val a = BackendSync.account(ctx)
         val name = a?.ownerName?.ifBlank { null } ?: a?.businessName?.ifBlank { null }
-            ?: if (BackendSync.collectorEnabled(ctx)) "Payment collector" else "Hage account"
+            ?: if (BackendSync.collectorEnabled(ctx)) "Payment collector" else "Duliye account"
         b.textName.text = name
         b.textAvatar.text = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
         b.textOwner.text = a?.phone.orEmpty()

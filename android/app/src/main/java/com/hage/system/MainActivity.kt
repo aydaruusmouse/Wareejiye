@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
             }
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Sending is ON")
-                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Hage admin.")
+                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Duliye admin.")
                 .setPositiveButton("OK", null).show()
         }
     }
