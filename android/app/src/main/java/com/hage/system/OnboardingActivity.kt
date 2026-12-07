@@ -15,17 +15,17 @@ class OnboardingActivity : AppCompatActivity() {
     private data class Slide(val icon: Int, val title: String, val body: String, val needs: String)
 
     private val slides = listOf(
-        Slide(R.drawable.ic_form_package, "Welcome to Duliye App",
-            "Sell data bundles automatically. Your customer pays, Duliye sends the bundle — no typing USSD codes by hand.",
+        Slide(R.drawable.ic_form_package, "Welcome to Danab App",
+            "Sell data bundles automatically. Your customer pays, Danab sends the bundle — no typing USSD codes by hand.",
             "Made for Somtel resellers"),
         Slide(R.drawable.ic_nav_transactions, "Reads ZAAD & EVC payments",
-            "When a customer pays you, Duliye reads the payment SMS from 222 and 898, finds the matching package and creates the order.",
+            "When a customer pays you, Danab reads the payment SMS from 222 and 898, finds the matching package and creates the order.",
             "Needs: SMS permission"),
         Slide(R.drawable.ic_send, "Sends bundles for you",
-            "Duliye dials the reseller USSD on the SIM you choose and answers the confirmation for you, then records the result and your balance.",
+            "Danab dials the reseller USSD on the SIM you choose and answers the confirmation for you, then records the result and your balance.",
             "Needs: Phone permission + Accessibility"),
         Slide(R.drawable.ic_nav_devices, "Works offline, syncs to the cloud",
-            "Everything runs on this phone, even without internet. Sign in once — your sales and customers sync to your Duliye account whenever you're online.",
+            "Everything runs on this phone, even without internet. Sign in once — your sales and customers sync to your Danab account whenever you're online.",
             "Needs: internet only for sign-in and sync"),
     )
     private var index = 0

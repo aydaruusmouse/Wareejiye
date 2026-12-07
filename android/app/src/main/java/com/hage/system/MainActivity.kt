@@ -247,7 +247,7 @@ class MainActivity : AppCompatActivity() {
             }
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Sending is ON")
-                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Duliye admin.")
+                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Danab admin.")
                 .setPositiveButton("OK", null).show()
         }
     }
@@ -281,7 +281,7 @@ class MainActivity : AppCompatActivity() {
         val a = com.hage.system.data.BackendSync.account(this)
         val name = a?.ownerName?.ifBlank { null } ?: a?.businessName?.ifBlank { null } ?: OperatorPrefs(this).displayName
         h.findViewById<android.widget.TextView>(R.id.navName).text = name
-        h.findViewById<android.widget.TextView>(R.id.navAvatar).text = name.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
+        h.findViewById<android.widget.TextView>(R.id.navAvatar).text = ""
         h.findViewById<android.widget.TextView>(R.id.navPhone).text = a?.phone?.ifBlank { null } ?: "Offline account"
         val status = h.findViewById<android.widget.TextView>(R.id.navStatus)
         val (label, st) = when {

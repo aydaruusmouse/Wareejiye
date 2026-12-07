@@ -19,9 +19,9 @@
         <TextView
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:background="@drawable/bg_login_logo"
+            android:background="@drawable/ic_danab_mark"
             android:gravity="center"
-            android:text="D"
+            android:text=""
             android:textColor="@android:color/white"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -36,7 +36,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Duliye App"
+                android:text="Danab App"
                 android:textColor="@android:color/white"
                 android:textSize="18sp"
                 android:textStyle="bold" />

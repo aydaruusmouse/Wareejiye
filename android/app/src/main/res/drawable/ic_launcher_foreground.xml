@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Letter D -->
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M38,34 h14 a19,19 0 0 1 0,38 h-14 z M48,43 v20 h4 a10,10 0 0 0 0,-20 z" />
-    <!-- Accent bar -->
-    <path android:fillColor="#F47B20" android:pathData="M42,77 h24 a2,2 0 0 1 2,2 v0 a2,2 0 0 1 -2,2 h-24 a2,2 0 0 1 -2,-2 v0 a2,2 0 0 1 2,-2 z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round" android:pathData="M37,33 h15 a21,21 0 0 1 0,42 h-15 z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M44,46 h19 M57,40 l6,6 l-6,6" />
+    <path android:strokeColor="#2DD4BF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M63,62 h-19 M50,56 l-6,6 l6,6" />
 </vector>

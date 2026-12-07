@@ -33,7 +33,7 @@ object SendSwitch {
 
     /** Why it is off, for the header / Home banner; null when on. */
     fun offReason(ctx: Context): String? = when {
-        !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from Duliye admin" }
+        !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from Danab admin" }
         !manualOn(ctx) -> "Sending is OFF — payments are kept as Pending orders"
         else -> null
     }

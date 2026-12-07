@@ -67,12 +67,12 @@ object SmsOut {
     // Plain, friendly wording — no "You sent SLSH", "ZAAD" or "Tix", which Telesom blocks as fake payment receipts.
     // Editable in Settings → Automatic SMS texts. Placeholders: {bundle} {paid} {missing} {extra} {total} {amount}.
     val DEFAULT_TEXTS: Map<String, String> get() = linkedMapOf(
-        AUTO_TOPUP to "Duliye: Mahadsanid. {bundle} wuxuu u baahan yahay {missing} kale. Fadlan ku dar si laguugu shubo.\n" +
-            "Duliye: Thank you. {bundle} needs {missing} more. Please add it to receive your bundle.",
-        AUTO_EXTRA to "Duliye: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
-            "Duliye: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
-        AUTO_REFUND to "Duliye: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
-            "Duliye: Your saved {amount} has been returned to you. Thank you."
+        AUTO_TOPUP to "Danab: Mahadsanid. {bundle} wuxuu u baahan yahay {missing} kale. Fadlan ku dar si laguugu shubo.\n" +
+            "Danab: Thank you. {bundle} needs {missing} more. Please add it to receive your bundle.",
+        AUTO_EXTRA to "Danab: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
+            "Danab: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
+        AUTO_REFUND to "Danab: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
+            "Danab: Your saved {amount} has been returned to you. Thank you."
     )
     fun template(ctx: Context, key: String): String = prefs(ctx).getString("text_$key", null) ?: DEFAULT_TEXTS[key].orEmpty()
     fun setTemplate(ctx: Context, key: String, text: String?) =

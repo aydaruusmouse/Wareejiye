@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Duliye App</string>
+    <string name="app_name">Danab App</string>
     <string name="notify_channel_name">Balance monitor</string>
     <string name="notify_channel_desc">Runs USSD checks in the foreground</string>
     <string name="notify_title">Balance monitor active</string>
-    <string name="notify_text">Duliye App loop is running</string>
+    <string name="notify_text">Danab App loop is running</string>
     <string name="disclaimer_short">USSD behavior depends on your carrier and Android version. Many networks need one stacked code per step or manual confirmation. Storing a PIN on the device is risky—use only on a phone you control.</string>
     <string name="label_last_balance_placeholder">Last balance: —</string>
     <string name="label_last_balance_value">Last balance: %1$s</string>
@@ -19,18 +19,18 @@
     <string name="btn_open_app_settings">Open app settings</string>
     <string name="btn_open_accessibility_settings">Open accessibility</string>
     <string name="accessibility_service_description">Types your service PIN into the carrier USSD dialog when the phone cannot send it automatically.</string>
-    <string name="toast_enable_accessibility">Enable Duliye under Downloaded apps in Accessibility settings.</string>
+    <string name="toast_enable_accessibility">Enable Danab under Downloaded apps in Accessibility settings.</string>
     <string name="toast_restricted_settings_required">Sideloaded app: open App settings → ⋮ → Allow restricted settings, then enable Accessibility.</string>
-    <string name="toast_accessibility_enabled">Accessibility enabled for Duliye.</string>
+    <string name="toast_accessibility_enabled">Accessibility enabled for Danab.</string>
     <string name="btn_battery_unrestricted">Battery: Unrestricted</string>
     <string name="dialog_trigger_denial_title">Step 1 — Trigger (required once)</string>
-    <string name="dialog_trigger_denial_body">You installed Duliye from a link or file (not Google Play). Android blocks accessibility until you complete 3 steps.\n\nStep 1 — trigger the denial once:\n1. Tap Open accessibility below\n2. Downloaded apps → Duliye → turn ON\n3. You will see App was denied access — tap OK or Dismiss\n4. Press Back to return here for Step 2\n\nThis is required for APKs from Google Drive, WhatsApp, or USB. It is not a bug.</string>
+    <string name="dialog_trigger_denial_body">You installed Danab from a link or file (not Google Play). Android blocks accessibility until you complete 3 steps.\n\nStep 1 — trigger the denial once:\n1. Tap Open accessibility below\n2. Downloaded apps → Danab → turn ON\n3. You will see App was denied access — tap OK or Dismiss\n4. Press Back to return here for Step 2\n\nThis is required for APKs from Google Drive, WhatsApp, or USB. It is not a bug.</string>
     <string name="dialog_restricted_settings_title">Step 2 — Allow restricted settings</string>
-    <string name="dialog_restricted_settings_body">You should see \"Controlled by restricted setting\" under Duliye in Accessibility — that means Step 1 is done.\n\n1. Tap Open app settings below\n2. On the Duliye app info screen, tap ⋮ (three dots, top-right)\n3. Tap Allow restricted settings\n4. Enter your phone PIN or fingerprint\n5. Press Back to Duliye — Step 3 opens automatically\n\nTecno / Infinix: Settings → Apps → Duliye → App info → ⋮ → Allow restricted settings. If ⋮ is missing, long-press the Duliye icon → App info → ⋮.</string>
-    <string name="label_accessibility_restricted_hint">See \"Controlled by restricted setting\" under Duliye? Tap Step 2 below, or tap this message if you already saw \"App was denied access\".</string>
+    <string name="dialog_restricted_settings_body">You should see \"Controlled by restricted setting\" under Danab in Accessibility — that means Step 1 is done.\n\n1. Tap Open app settings below\n2. On the Danab app info screen, tap ⋮ (three dots, top-right)\n3. Tap Allow restricted settings\n4. Enter your phone PIN or fingerprint\n5. Press Back to Danab — Step 3 opens automatically\n\nTecno / Infinix: Settings → Apps → Danab → App info → ⋮ → Allow restricted settings. If ⋮ is missing, long-press the Danab icon → App info → ⋮.</string>
+    <string name="label_accessibility_restricted_hint">See \"Controlled by restricted setting\" under Danab? Tap Step 2 below, or tap this message if you already saw \"App was denied access\".</string>
     <string name="toast_denial_acknowledged">Step 1 done. Now allow restricted settings (Step 2).</string>
-    <string name="dialog_enable_accessibility_title">Step 3 — Enable Duliye</string>
-    <string name="dialog_enable_accessibility_body">1. Tap Open accessibility\n2. Downloaded apps → Duliye → ON\n3. Confirm Allow on the warning screen\n\nTap Battery: Unrestricted so Android does not suspend the app in the background (Tecno/Hiber).</string>
+    <string name="dialog_enable_accessibility_title">Step 3 — Enable Danab</string>
+    <string name="dialog_enable_accessibility_body">1. Tap Open accessibility\n2. Downloaded apps → Danab → ON\n3. Confirm Allow on the warning screen\n\nTap Battery: Unrestricted so Android does not suspend the app in the background (Tecno/Hiber).</string>
     <string name="label_accessibility_status_off">Accessibility: OFF — follow the 3 steps on the button below</string>
     <string name="label_accessibility_status_on">Accessibility: ON</string>
     <string name="hint_pin">Service PIN</string>
@@ -80,7 +80,7 @@
     <string name="dashboard_section_status">System status</string>
     <string name="splash_headline">Automate your ZAAD balance</string>
     <string name="splash_subtitle">Monitor balance and transfers on your device with a secure, licensed session.</string>
-    <string name="login_hero_title">Sign in to Duliye</string>
+    <string name="login_hero_title">Sign in to Danab</string>
     <string name="nav_home">Home</string>
     <string name="nav_activity">Activity</string>
     <string name="nav_settings">Configure</string>
@@ -124,7 +124,7 @@
     <string name="settings_section_sim">SIM &amp; timing</string>
     <string name="settings_section_sim_sub">SIM for USSD, seconds between full cycles, and milliseconds between USSD steps.</string>
     <string name="settings_section_accessibility">Accessibility USSD</string>
-    <string name="settings_section_accessibility_sub">Turn this on, then enable Duliye under Android accessibility. On Samsung, if the service keeps turning off, set this app’s battery usage to Unrestricted.</string>
+    <string name="settings_section_accessibility_sub">Turn this on, then enable Danab under Android accessibility. On Samsung, if the service keeps turning off, set this app’s battery usage to Unrestricted.</string>
     <string name="settings_section_scripts">USSD scripts</string>
     <string name="settings_section_scripts_sub">Top: balance USSD (*222# or *800# + PIN + 1 for balance). Bottom: money-send / bank transfer (*800# + PIN + 5,2,4,1… — separate flow).</string>
     <string name="btn_open_settings">Open configuration</string>

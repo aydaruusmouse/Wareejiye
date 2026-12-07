@@ -1,11 +1,11 @@
-/* Hage Admin — design system: neutral surfaces, plum navigation, orange for primary actions. */
+/* Danab Admin — navy navigation, blue primary actions, teal success. */
 :root {
-  --orange: #F47B20; --orange-600: #DE6A12; --orange-50: #FFF4EB;
-  --plum: #4A1D4F; --plum-900: #24102A; --plum-50: #F6F0F7;
-  --bg: #F4F5F7; --surface: #fff; --line: #E7E8EC; --line-2: #F0F1F4;
-  --text: #16181D; --text-2: #4B5160; --muted: #8A8F9C;
-  --ok: #12A150; --ok-50: #E8F7EE; --bad: #E5383B; --bad-50: #FDECEC;
-  --warn: #E08A00; --warn-50: #FFF5E0; --info: #2F6FEB; --info-50: #EAF1FE; --gray-50: #F1F2F4;
+  --orange: #1D4ED8; --orange-600: #1E40AF; --orange-50: #EAF0FD;
+  --plum: #0B1F4B; --plum-900: #0B1F4B; --plum-50: #E6EBF5; --teal: #0E9F94; --mint: #2DD4BF; --sky: #60A5FA;
+  --bg: #F4F7FB; --surface: #fff; --line: #D9DFEC; --line-2: #F0F1F4;
+  --text: #0B1F4B; --text-2: #4B5160; --muted: #5B6788;
+  --ok: #0E9F94; --ok-50: #DDF5F2; --bad: #E5383B; --bad-50: #FDECEC;
+  --warn: #F59E0B; --warn-50: #FFF5E0; --info: #2F6FEB; --info-50: #EAF1FE; --gray-50: #F1F2F4;
   --r: 12px; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
 }
 * { box-sizing: border-box; }
@@ -19,7 +19,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* ---------- Form controls ---------- */
 input, select { font: inherit; color: var(--text); height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; outline: none; transition: border-color .15s, box-shadow .15s; }
-input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(244,123,32,.15); }
+input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(29,78,216,.15); }
 input[type=date] { padding: 0 8px; }
 .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 
@@ -51,9 +51,9 @@ input[type=date] { padding: 0 8px; }
 
 /* ---------- Sign in ---------- */
 .login { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login-art { background: radial-gradient(circle at 80% 10%, #6B2C72 0, transparent 45%), linear-gradient(160deg, var(--plum) 0%, var(--plum-900) 100%); color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; }
-.login-art h2 { font-size: 34px; line-height: 1.2; max-width: 440px; }
-.login-art p { color: #D9C8DC; max-width: 420px; font-size: 15px; }
+.login-art { background: #0B1F4B; color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; }
+.login-art h2 { font-size: 44px; letter-spacing: -1px; line-height: 1.2; max-width: 440px; }
+.login-art p { color: #8EA0C8; max-width: 420px; font-size: 15px; }
 .login-art small { color: #A891AC; }
 .login-side { display: grid; place-items: center; background: #fff; padding: 24px; }
 .login-card { width: min(360px, 100%); display: grid; gap: 14px; }
@@ -64,21 +64,21 @@ input[type=date] { padding: 0 8px; }
 
 /* ---------- Layout ---------- */
 .layout { display: flex; min-height: 100vh; }
-.sidebar { width: 248px; flex: none; background: var(--plum-900); color: #C9B9CD; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
+.sidebar { width: 248px; flex: none; background: var(--plum-900); color: #C7D2EA; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; }
 .sidebar .brand-row { color: #fff; height: 64px; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.07); }
 .nav-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #84708A; padding: 20px 22px 6px; }
 .sidebar nav { display: grid; gap: 2px; padding: 0 12px; }
 .sidebar nav button { font: inherit; font-weight: 500; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; text-align: left; }
 .sidebar nav button svg { width: 19px; height: 19px; flex: none; }
 .sidebar nav button:hover { background: rgba(255,255,255,.06); color: #fff; }
-.sidebar nav button.active { background: rgba(244,123,32,.16); color: #fff; box-shadow: inset 3px 0 0 var(--orange); }
-.sidebar nav button.active svg { color: var(--orange); }
+.sidebar nav button.active { background: rgba(29,78,216,.55); color: #fff;  }
+.sidebar nav button.active svg { color: #fff; }
 .count { margin-left: auto; background: var(--orange); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; line-height: 18px; }
 .side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.07); }
 .side-foot .avatar { background: var(--orange); color: #fff; }
 .side-foot .who { flex: 1; min-width: 0; line-height: 1.25; }
 .side-foot b { color: #fff; display: block; font-size: 13px; }
-.side-foot small { color: #9C88A1; font-size: 12px; }
+.side-foot small { color: #8EA0C8; font-size: 12px; }
 
 .shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar { height: 64px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; position: sticky; top: 0; z-index: 5; }
@@ -239,3 +239,7 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 .btn.danger-solid:hover { background: #C92A2D; border-color: #C92A2D; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 tr.paged-out{display:none !important}
+/* Danab wordmark */
+.wordmark { display: inline-flex; align-items: center; font-weight: 800; font-size: 22px; letter-spacing: -.5px; color: inherit; }
+.wordmark .mark { width: 1.25em; height: 1.25em; margin-right: -1px; }
+.sidebar .wordmark { font-size: 20px; color: #fff; }

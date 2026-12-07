@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Base - clean light theme -->
-    <color name="hage_bg">#F4F5F8</color>
+    <color name="hage_bg">#F4F7FB</color>
     <color name="hage_bg_elevated">#FFFFFF</color>
     <color name="hage_surface">#FFFFFF</color>
     <color name="hage_card">#FFFFFF</color>
-    <color name="hage_card_stroke">#E4E6EC</color>
+    <color name="hage_card_stroke">#D9DFEC</color>
 
     <!-- Brand -->
-    <color name="hage_primary">#F47B20</color>
-    <color name="hage_primary_dark">#3A1640</color>
-    <color name="hage_primary_light">#FF9A4D</color>
-    <color name="hage_accent">#3A1640</color>
-    <color name="hage_primary_container">#FEF0E4</color>
+    <color name="hage_primary">#1D4ED8</color>
+    <color name="hage_primary_dark">#0B1F4B</color>
+    <color name="hage_primary_light">#60A5FA</color>
+    <color name="hage_accent">#0E9F94</color>
+    <color name="hage_primary_container">#EAF0FD</color>
 
     <!-- Text -->
-    <color name="hage_on_surface">#111827</color>
-    <color name="hage_on_surface_variant">#374151</color>
-    <color name="hage_muted">#6B7280</color>
+    <color name="hage_on_surface">#0B1F4B</color>
+    <color name="hage_on_surface_variant">#2B3A5E</color>
+    <color name="hage_muted">#5B6788</color>
     <color name="hage_hint">#9CA3AF</color>
 
     <!-- Status -->
     <color name="status_pending">#D97706</color>
     <color name="status_pending_bg">#FEF3C7</color>
-    <color name="status_processing">#2563EB</color>
-    <color name="status_processing_bg">#DBEAFE</color>
-    <color name="status_success">#059669</color>
-    <color name="status_success_bg">#D1FAE5</color>
+    <color name="status_processing">#1D4ED8</color>
+    <color name="status_processing_bg">#EAF0FD</color>
+    <color name="status_success">#0E9F94</color>
+    <color name="status_success_bg">#DDF5F2</color>
     <color name="status_failed">#DC2626</color>
     <color name="status_failed_bg">#FEE2E2</color>
     <color name="status_invalid">#EA580C</color>
@@ -37,10 +37,10 @@
     <color name="status_blocked_bg">#F3F4F6</color>
 
     <!-- KPI tints -->
-    <color name="kpi_customers">#3A1640</color>
-    <color name="kpi_customers_bg">#EFE6F2</color>
-    <color name="kpi_sales">#059669</color>
-    <color name="kpi_sales_bg">#D1FAE5</color>
+    <color name="kpi_customers">#0B1F4B</color>
+    <color name="kpi_customers_bg">#E6EBF5</color>
+    <color name="kpi_sales">#0E9F94</color>
+    <color name="kpi_sales_bg">#DDF5F2</color>
     <color name="kpi_failed">#DC2626</color>
     <color name="kpi_failed_bg">#FEE2E2</color>
     <color name="kpi_processing">#2563EB</color>
@@ -55,20 +55,20 @@
     <color name="kpi_preorders_bg">#CFFAFE</color>
 
     <!-- Hero (balance card) -->
-    <color name="hero_start">#4A1D4F</color>
-    <color name="hero_end">#2C0F31</color>
-    <color name="hero_text_muted">#E9D5F5</color>
+    <color name="hero_start">#1D4ED8</color>
+    <color name="hero_end">#0B1F4B</color>
+    <color name="hero_text_muted">#C7D6F5</color>
     <color name="hero_pill">#26FFFFFF</color>
 
     <!-- Nav -->
-    <color name="nav_selected">#F47B20</color>
+    <color name="nav_selected">#1D4ED8</color>
     <color name="nav_unselected">#9CA3AF</color>
     <color name="toolbar_bg">#FFFFFF</color>
 
     <!-- Shell (header, drawer, footer) -->
-    <color name="header_bar">#3A1640</color>
+    <color name="header_bar">#0B1F4B</color>
     <color name="header_bar_dark">#F5F6F8</color>
-    <color name="header_gold">#F47B20</color>
+    <color name="header_gold">#2DD4BF</color>
     <color name="drawer_bg">#FFFFFF</color>
     <color name="drawer_section">#9CA3AF</color>
     <color name="drawer_text">#374151</color>
@@ -84,6 +84,6 @@
     <color name="g_blocked_a">#4B5A66</color><color name="g_blocked_b">#2A3540</color>
     <color name="g_preorders_a">#0E7490</color><color name="g_preorders_b">#0B3B5C</color>
     <color name="form_input_bg">#FFFFFF</color>
-    <color name="brand_plum">#3A1640</color>
-    <color name="brand_lavender">#C9A7E8</color>
+    <color name="brand_plum">#0B1F4B</color>
+    <color name="brand_lavender">#60A5FA</color>
 </resources>

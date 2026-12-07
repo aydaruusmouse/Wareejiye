@@ -56,7 +56,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Duliye App USSD bundle dispatch and SMS payment monitoring." />
+                android:value="Danab App USSD bundle dispatch and SMS payment monitoring." />
         </service>
 
         <service
