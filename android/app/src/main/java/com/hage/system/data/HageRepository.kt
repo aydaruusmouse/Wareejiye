@@ -456,14 +456,22 @@ class HageRepository(private val db: HageRoomDatabase) {
         val min = if (p.min_amount > 0) p.min_amount else p.amount
         val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
         val ok = tx.price in min..max
+        // Below the minimum: wait for a top-up (the money is kept and a later payment is added to it).
+        // Above the maximum: keep the money as balance (send manually or refund). Never "Invalid".
+        val hold = when { tx.price < min -> HOLD_TOPUP; !ok -> HOLD_KEPT_BALANCE; else -> null }
         val extra = if (ok) tx.price - p.amount else 0.0
+        val kept = if (ok) maxOf(0.0, extra) else tx.price
         val provider = p.provider.ifBlank { tx.provider }
+        fun f(v: Double) = "%,.0f".format(v)
         db.transactionDao().upsert(
             tx.copy(
                 recharge = recharge, service = p.service, provider = provider, data = p.data_cost, profit = tx.price - p.data_cost,
-                status = if (ok) "Pending" else "Invalid", hold_reason = null,
-                failure_reason = if (ok) null else "Paid " + "%,.0f".format(tx.price) + " — ${p.service} needs " + "%,.0f".format(min) +
-                    (if (p.max_amount > 0) "–" + "%,.0f".format(p.max_amount) else "")
+                status = "Pending", hold_reason = hold,
+                failure_reason = when (hold) {
+                    HOLD_TOPUP -> "Waiting for top-up: has ${f(tx.price)} of minimum ${f(min)}"
+                    HOLD_KEPT_BALANCE -> "Above max amount ${f(max)} — ${f(tx.price)} kept as customer balance (send manually or refund)"
+                    else -> null
+                }
             )
         )
         val existing = db.customerDao().getByPhone(tx.sender)
@@ -471,14 +479,20 @@ class HageRepository(private val db: HageRoomDatabase) {
             db.customerDao().upsert(CustomerEntity(
                 id = UUID.randomUUID().toString(), phone = tx.sender, recharge_number = recharge, preferred_service = p.service,
                 preferred_provider = provider, name = null, created_at = Instant.now().toString(), transaction_count = 1,
-                balance = if (extra > 0) extra else 0.0))
+                balance = kept))
         } else {
-            db.customerDao().upsert(existing.copy(recharge_number = recharge,
-                balance = existing.balance + (if (extra > 0) extra else 0.0)))
+            db.customerDao().upsert(existing.copy(recharge_number = recharge, preferred_service = p.service,
+                balance = existing.balance + kept))
         }
         setCustomerPackageExact(tx.sender, p.id, provider)
-        if (extra > 0) addActivity(id, "Excess " + "%,.0f".format(extra) + " kept as customer balance")
-        addActivity(id, if (ok) "Assigned to ${p.service} (" + "%,.0f".format(p.amount) + ") → Pending" else "Assigned to ${p.service} — amount outside its range → Invalid")
+        if (ok && extra > 0) addActivity(id, "Excess " + f(extra) + " kept as customer balance")
+        addActivity(id, when (hold) {
+            HOLD_TOPUP -> "Assigned to ${p.service} — waiting for top-up of ${f(min - tx.price)}"
+            HOLD_KEPT_BALANCE -> "Assigned to ${p.service} — above max amount, kept as customer balance"
+            else -> "Assigned to ${p.service} (" + f(p.amount) + ") → Pending"
+        })
+        if (hold == HOLD_TOPUP) com.hage.system.data.SmsOut.auto(com.hage.system.HageApplication.instance, db,
+            com.hage.system.data.SmsOut.AUTO_TOPUP, tx.sender, com.hage.system.data.SmsOut.topupText(p.service + " (SLSH " + f(p.amount) + ")", tx.price, min - tx.price))
         addAudit(id, "assign", "Recharge=$recharge package=${p.service} ${p.amount}")
     }
 
