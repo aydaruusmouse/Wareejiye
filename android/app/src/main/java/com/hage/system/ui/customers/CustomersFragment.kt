@@ -107,7 +107,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                         val current = (all.firstOrNull { pkg != null && it.service == pkg.service && it.amount == pkg.price }
                             ?: all.firstOrNull { pkg != null && it.service == pkg.service })
                             ?.let { p -> com.hage.system.data.Categories.codeOf(p) }
-                            ?.let { code -> com.hage.system.data.Categories.all(requireContext(), all)[code] }
+                            ?.let { code -> com.hage.system.data.Categories.all(host.requireContext(), all)[code] }
                             ?.takeIf { it in choices.keys }.orEmpty()
                         DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices()) {
                             host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
