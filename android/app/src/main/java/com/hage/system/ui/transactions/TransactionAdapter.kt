@@ -16,19 +16,21 @@ class TransactionAdapter(
 ) : ListAdapter<TransactionEntity, TransactionAdapter.VH>(DIFF) {
     /** Packages, to show the extra a customer paid over the bundle price. */
     var packages: List<com.hage.system.data.PriceEntryEntity> = emptyList()
+    /** Earlier payments combined into an order (order id prefix → total), shown as part of what was paid. */
+    var combined: Map<String, Double> = emptyMap()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemTransactionBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return VH(binding, onClick)
     }
 
-    override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(getItem(position), packages)
+    override fun onBindViewHolder(holder: VH, position: Int) = holder.bind(getItem(position), packages, combined[getItem(position).id.take(8)] ?: 0.0)
 
     class VH(
         private val binding: ItemTransactionBinding,
         private val onClick: (TransactionEntity) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(tx: TransactionEntity, packages: List<com.hage.system.data.PriceEntryEntity>) {
+        fun bind(tx: TransactionEntity, packages: List<com.hage.system.data.PriceEntryEntity>, earlier: Double = 0.0) {
             val ctx = binding.root.context
             val service = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
             // Category + the bundle it was sent as, e.g. "Casri Bundle · $0.5"
@@ -48,7 +50,8 @@ class TransactionAdapter(
                 tx.channel.takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             val extra = com.hage.system.data.Profit.extraPaid(tx, packages)
-            val main = if (tx.currency == "SLSH" && extra > 0) "SLSH " + "%,.0f".format(com.hage.system.data.Profit.bundlePrice(tx, packages))
+            val main = if (tx.currency == "SLSH" && earlier > 0) "SLSH " + "%,.0f".format(tx.price + earlier)
+                else if (tx.currency == "SLSH" && extra > 0) "SLSH " + "%,.0f".format(com.hage.system.data.Profit.bundlePrice(tx, packages))
                 else if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
             binding.textPrice.isSingleLine = false
             binding.textPrice.maxLines = 1

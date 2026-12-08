@@ -17,6 +17,14 @@ data class TransactionFilter(
 class HageRepository(private val db: HageRoomDatabase) {
 
     suspend fun allTransactions() = db.transactionDao().getAll()
+
+    /** Earlier payments combined into an order: order id (first 8 chars) → their total. */
+    suspend fun combinedPaid(): Map<String, Double> {
+        val rx = Regex("""into order ([0-9a-f]{8})""")
+        return db.transactionDao().getAll().filter { it.status == "Combined" }
+            .mapNotNull { t -> rx.find(t.failure_reason.orEmpty() + " " + t.activity_json)?.groupValues?.get(1)?.let { it to t.price } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+    }
     suspend fun transaction(id: String) = db.transactionDao().getById(id)
     suspend fun allCustomers() = db.customerDao().getAll()
     suspend fun customer(id: String) = db.customerDao().getAll().find { it.id == id }

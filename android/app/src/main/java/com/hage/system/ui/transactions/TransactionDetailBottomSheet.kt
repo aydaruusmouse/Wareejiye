@@ -165,8 +165,10 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val allPkgs = repo.allPrices()
             val extraPaid = com.hage.system.data.Profit.extraPaid(tx, allPkgs)
             val bundlePrice = com.hage.system.data.Profit.bundlePrice(tx, allPkgs)
+            val earlier = repo.combinedPaid()[tx.id.take(8)] ?: 0.0
             rows.addView(TextView(ctx).apply {
-                text = if (tx.currency == "SLSH" && extraPaid > 0) "SLSH " + "%,.0f".format(bundlePrice)
+                text = if (tx.currency == "SLSH" && earlier > 0) "SLSH " + "%,.0f".format(tx.price + earlier) + "  (" + "%,.0f".format(earlier) + " + " + "%,.0f".format(tx.price) + ")"
+                    else if (tx.currency == "SLSH" && extraPaid > 0) "SLSH " + "%,.0f".format(bundlePrice)
                     else if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
                 textSize = 28f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
