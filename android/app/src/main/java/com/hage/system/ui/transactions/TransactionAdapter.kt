@@ -32,7 +32,9 @@ class TransactionAdapter(
             val ctx = binding.root.context
             val service = tx.service.takeUnless { it.isBlank() || it == "Unknown" } ?: "Unassigned"
             // Category + the bundle it was sent as, e.g. "Casri Bundle · $0.5"
-            val bundle = packages.firstOrNull { it.service.equals(tx.service, true) && it.amount == tx.price }
+            // The bundle recorded on the order (its Data) wins; price matching is only a fallback.
+            val bundle = packages.firstOrNull { it.service.equals(tx.service, true) && tx.data > 0 && kotlin.math.abs(it.data_cost - tx.data) < 0.0001 }
+                ?: packages.firstOrNull { it.service.equals(tx.service, true) && it.amount == tx.price }
                 ?: packages.firstOrNull { it.service.equals(tx.service, true) && com.hage.system.data.Profit.bundlePrice(tx, packages) == it.amount }
                 ?: packages.firstOrNull { it.service.equals(tx.service, true) }
             val cat = bundle?.let { b -> com.hage.system.data.Categories.codeOf(b).takeIf { it.isNotEmpty() }
