@@ -207,6 +207,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     // Inactive customers live on the Blocked Customers tab.
     private suspend fun refresh() {
         val rows = repo.customerRows().filter { (c, p) -> ListHeader.matches(c, query) || (p != null && ListHeader.matches(p, query)) }
+            .sortedByDescending { it.first.created_at }   // newest customers first
         val prices = repo.allPrices()
         val ctx = requireContext()
         adapter.categoryOf = { p -> com.hage.system.data.Categories.nameFor(ctx, prices, p.service, p.price) }
