@@ -52,9 +52,8 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val everything = repo.allPrices()
             val prices = everything.filter { it.enabled }
             val C = com.hage.system.data.Categories
-            val active = C.active(requireContext(), everything)   // only categories with an enabled package
-            // Only categories where the amount paid buys a bundle (e.g. 1,500 → Casri, not Dhamays); if none fits, all.
-            val cats = LinkedHashMap(active.filterKeys { C.bundleFor(prices, it, paid) != null }).ifEmpty { active }
+            // Every category with an enabled package: the one chosen is the customer's preferred category.
+            val cats = C.active(requireContext(), everything)
             packageIds = cats.entries.mapNotNull { (code, name) ->
                 val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid)
                     ?: prices.filter { C.codeOf(it) == code }.minByOrNull { it.amount }

@@ -193,7 +193,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             val cat = regPkg?.let { com.hage.system.data.Categories.codeOf(it) }.orEmpty()
             val family = if (cat.isNotEmpty()) enabled.filter { com.hage.system.data.Categories.codeOf(it) == cat }
                 else enabled.filter { it.service.trim().substringBefore(' ').equals(pkg.service.trim().substringBefore(' '), true) }
-            // Never cross categories: a Casri (*134*) customer paying 0.5 gets Casri 0.5, not Dhamays 0.5.
+            // Amounts both categories have stay in the customer's category: a Casri (*134*) customer paying 0.5 gets Casri 0.5.
             val sameService = if (cat.isNotEmpty()) sameServiceAll.filter { com.hage.system.data.Categories.codeOf(it) == cat } else sameServiceAll
             val total = parsed.amount + customer.balance
             fun covers(p: com.hage.system.data.PriceEntryEntity): Boolean {
@@ -208,8 +208,11 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             // 1) A bundle of the customer's own service the money pays for.
             // 2) Else a bundle of the same family (e.g. a 0.5/1 customer who sends the price of the 0.12 or 0.25 bundle).
             // 3) Else wait for a top-up towards the cheapest bundle of the family.
-            pick(sameService) ?: pick(family)
-                ?: family.minByOrNull { it.amount } ?: sameService.minByOrNull { it.amount }
+            // 3) Else a bundle of another category the money buys (0.12 / 0.25 exist only in Casri: a Dhamays customer
+            //    paying 1,500 gets Casri 0.12). Amounts both categories have (0.5, 1) stay in the customer's category.
+            // 4) Else wait for a top-up towards the cheapest bundle (any category — the next payment completes it).
+            pick(sameService) ?: pick(family) ?: pick(enabled)
+                ?: enabled.minByOrNull { it.amount } ?: family.minByOrNull { it.amount } ?: sameService.minByOrNull { it.amount }
         } else null
         if (exact != null) Log.i(tag, "Balance rules package: ${exact.service} price=${exact.amount} min=${exact.min_amount} max=${exact.max_amount}")
         else if (customer != null) Log.w(tag, "Balance rules skipped for ${parsed.senderNumber}: no enabled package for service '${pkg?.service}' (recharge='${recharge}')")

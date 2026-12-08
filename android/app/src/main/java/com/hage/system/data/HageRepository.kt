@@ -469,7 +469,17 @@ class HageRepository(private val db: HageRoomDatabase) {
      */
     suspend fun assignPackage(id: String, recharge: String, priceId: String) {
         val tx = db.transactionDao().getById(id) ?: return
-        val p = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: return
+        val chosen = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: return
+        // The chosen category is the customer's preference. The order gets the bundle the money buys in that category,
+        // else in another category (e.g. 1,500 → Casri 0.12 even for a Dhamays customer, Dhamays has no 0.12).
+        val C = com.hage.system.data.Categories
+        val enabled = db.priceDao().getAll().filter { it.enabled }
+        val code = C.codeOf(chosen)
+        val p = C.bundleFor(enabled, code, tx.price)
+            ?: enabled.map { C.codeOf(it) }.filter { it.isNotEmpty() && it != code }.distinct()
+                .firstNotNullOfOrNull { C.bundleFor(enabled, it, tx.price) }
+            ?: enabled.filter { (it.amount >= 100) == (tx.price >= 100) }.minByOrNull { it.amount }   // too little: top up towards the cheapest
+            ?: chosen
         val min = if (p.min_amount > 0) p.min_amount else p.amount
         val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
         val ok = tx.price in min..max
@@ -494,14 +504,14 @@ class HageRepository(private val db: HageRoomDatabase) {
         val existing = db.customerDao().getByPhone(tx.sender)
         if (existing == null) {
             db.customerDao().upsert(CustomerEntity(
-                id = UUID.randomUUID().toString(), phone = tx.sender, recharge_number = recharge, preferred_service = p.service,
+                id = UUID.randomUUID().toString(), phone = tx.sender, recharge_number = recharge, preferred_service = chosen.service,
                 preferred_provider = provider, name = null, created_at = Instant.now().toString(), transaction_count = 1,
                 balance = kept))
         } else {
-            db.customerDao().upsert(existing.copy(recharge_number = recharge, preferred_service = p.service,
+            db.customerDao().upsert(existing.copy(recharge_number = recharge, preferred_service = chosen.service,
                 balance = existing.balance + kept))
         }
-        setCustomerPackageExact(tx.sender, p.id, provider)
+        setCustomerPackageExact(tx.sender, chosen.id, provider)   // preferred category stays the one chosen
         if (ok && extra > 0) addActivity(id, "Excess " + f(extra) + " kept as customer balance")
         addActivity(id, when (hold) {
             HOLD_TOPUP -> "Assigned to ${p.service} — waiting for top-up of ${f(min - tx.price)}"
