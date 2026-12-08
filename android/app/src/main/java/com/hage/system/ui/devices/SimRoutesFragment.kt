@@ -123,7 +123,7 @@ open class SimRoutesFragment : Fragment() {
             }
             // Telesom is the wallet SIM (no reseller *999# balance), so only Somtel SIMs get a refresh button.
             val telesom = r.network.equals("Telesom", true)
-            holder.refresh.visibility = if (telesom || !r.enabled) View.GONE else View.VISIBLE
+            holder.refresh.visibility = if (telesom) View.GONE else View.VISIBLE
             holder.refresh.setOnClickListener { onRefresh(r) }
             holder.itemView.setOnClickListener { onEdit(r) }
             holder.itemView.setOnLongClickListener { onDelete(r); true }

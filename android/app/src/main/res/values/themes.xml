@@ -286,6 +286,21 @@
         <item name="android:background">@color/hage_card_stroke</item>
     </style>
     <!-- Action tile used on the order details sheet (icon · label, light background). -->
+    <!-- Compact action tile: icon above a short label, for several actions on one row. -->
+    <style name="HageActionTileCompact" parent="HageActionTile">
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:lineSpacingMultiplier">0.95</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="iconGravity">top</item>
+        <item name="iconPadding">3dp</item>
+        <item name="iconSize">19dp</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
     <style name="HageActionTile" parent="Widget.MaterialComponents.Button.UnelevatedButton">
         <item name="android:layout_height">52dp</item>
         <item name="android:gravity">start|center_vertical</item>

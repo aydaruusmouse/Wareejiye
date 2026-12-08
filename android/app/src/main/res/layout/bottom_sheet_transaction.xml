@@ -66,7 +66,7 @@
                 android:id="@+id/btnActivity"
                 style="@style/HageActionTile"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:layout_marginEnd="@dimen/space_xs"
                 android:layout_weight="1"
                 android:text="Activity" 
@@ -77,7 +77,7 @@
                 android:id="@+id/btnAudit"
                 style="@style/HageActionTile"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="@dimen/space_xs"
                 android:layout_weight="1"
                 android:text="Audit" 
@@ -122,56 +122,56 @@
                     android:inputType="none" />
             </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnResolve"
-                style="@style/HageButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_sm"
-                android:text="Assign &amp; validate price" />
-
-            <!-- Send now / Resend and Cancel on one row -->
+            <!-- All order actions on one row; hidden ones collapse and the rest share the width. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_sm"
+                android:layout_marginHorizontal="-3dp"
                 android:orientation="horizontal">
-
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnResolve"
+                    style="@style/HageActionTileCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="1"
+                    android:text="Assign &amp; validate"
+                    app:icon="@drawable/ic_check"
+                    android:textColor="@color/hage_primary"
+                    app:iconTint="@color/hage_primary" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnResend"
-                    style="@style/HageActionTile"
+                    style="@style/HageActionTileCompact"
                     android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginEnd="4dp"
+                    android:layout_height="64dp"
+                    android:layout_marginHorizontal="3dp"
                     android:layout_weight="1"
-                    android:text="Re-send" 
-                app:icon="@drawable/ic_send"
-                app:iconTint="@color/status_success"
-                />
-
+                    android:text="Re-send"
+                    app:icon="@drawable/ic_send"
+                    android:textColor="@color/status_success"
+                    app:iconTint="@color/status_success" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSchedule"
+                    style="@style/HageActionTileCompact"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginHorizontal="3dp"
+                    android:layout_weight="1"
+                    android:text="Schedule"
+                    app:icon="@drawable/ic_calendar" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCancel"
-                    style="@style/HageActionTile"
+                    style="@style/HageActionTileCompact"
                     android:layout_width="0dp"
-                    android:layout_height="52dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="64dp"
+                    android:layout_marginHorizontal="3dp"
                     android:layout_weight="1"
-                    android:text="Cancel order" 
-                app:icon="@drawable/ic_close"
-                android:textColor="@color/status_failed"
-                app:iconTint="@color/status_failed"
-                />
+                    android:text="Cancel order"
+                    app:icon="@drawable/ic_close"
+                    android:textColor="@color/status_failed"
+                    app:iconTint="@color/status_failed" />
             </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSchedule"
-                style="@style/HageActionTile"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="@dimen/space_xs"
-                android:text="Schedule" 
-                app:icon="@drawable/ic_calendar"
-                />
         </LinearLayout>
 
         <TextView
