@@ -182,7 +182,7 @@ object SendMoneyUssdInteractive {
             // The carrier showed a message instead of the confirmation (e.g. low balance): report its text.
             if (finalReply.isNotBlank()) return@withContext listOf(UssdResult.Failure(-6, finalReply.trim()))
             return@withContext listOf(UssdResult.Failure(-6,
-                if (running) "confirmation prompt not answered" else "Accessibility service not running — toggle Danab off/on in Accessibility settings"))
+                if (running) "confirmation prompt not answered" else "Accessibility service not running — toggle T-Transfer off/on in Accessibility settings"))
         }
         Log.i(TAG, "dialThenReply: prompt='${prompt.take(120)}' final='${finalReply.take(160)}'")
         // Success/failure is judged on the final screen; fall back to the prompt if none was read.

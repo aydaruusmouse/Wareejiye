@@ -1,4 +1,4 @@
-/* Danab Admin — navy navigation, blue primary actions, teal success. */
+/* T-Transfer Admin — navy navigation, blue primary actions, teal success. */
 :root {
   --orange: #1D4ED8; --orange-600: #1E40AF; --orange-50: #EAF0FD;
   --plum: #0B1F4B; --plum-900: #0B1F4B; --plum-50: #E6EBF5; --teal: #0E9F94; --mint: #2DD4BF; --sky: #60A5FA;
@@ -239,7 +239,7 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 .btn.danger-solid:hover { background: #C92A2D; border-color: #C92A2D; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 tr.paged-out{display:none !important}
-/* Danab wordmark */
+/* T-Transfer wordmark */
 .wordmark { display: inline-flex; align-items: center; font-weight: 800; font-size: 22px; letter-spacing: -.5px; color: inherit; }
-.wordmark .mark { width: 1.25em; height: 1.25em; margin-right: -1px; }
+.wordmark .mark { width: 1.25em; height: 1.25em; margin-right: 8px; }
 .sidebar .wordmark { font-size: 20px; color: #fff; }

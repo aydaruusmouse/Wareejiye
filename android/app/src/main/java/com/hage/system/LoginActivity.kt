@@ -53,13 +53,13 @@ class LoginActivity : AppCompatActivity() {
         binding.layoutUser.isVisible = m == Mode.SIGN_IN
         binding.layoutPassword.hint = if (m == Mode.COLLECTOR) "Collector key (from the admin portal)" else "Password"
         binding.btnSwitchMode.isVisible = m != Mode.COLLECTOR
-        binding.btnSwitchMode.text = if (signUp) "Already have an account? Sign in" else "New to Danab? Create an account"
+        binding.btnSwitchMode.text = if (signUp) "Already have an account? Sign in" else "New to T-Transfer? Create an account"
         binding.btnCollectorMode.text = if (m == Mode.COLLECTOR) "Back to sign in" else "Admin: set up this phone as payment collector"
         binding.textLoginTitle.text = when (m) { Mode.SIGN_IN -> "Welcome back"; Mode.SIGN_UP -> "Create your account"; Mode.COLLECTOR -> "Payment collector" }
         binding.textLoginSubtitle.text = when (m) {
-            Mode.SIGN_IN -> "Sign in to your Danab business account"
-            Mode.SIGN_UP -> "Set up Danab for your business in a minute"
-            Mode.COLLECTOR -> "Forward ZAAD/EVC payments to the Danab portal"
+            Mode.SIGN_IN -> "Sign in to your T-Transfer business account"
+            Mode.SIGN_UP -> "Set up T-Transfer for your business in a minute"
+            Mode.COLLECTOR -> "Forward ZAAD/EVC payments to the T-Transfer portal"
         }
         binding.btnLogin.text = buttonText()
         binding.textLoginError.text = ""

@@ -47,7 +47,7 @@ class PermissionsActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.hage_on_surface))
         })
         root.addView(TextView(this).apply {
-            text = "Danab App needs these to receive payments and send bundles."; textSize = 14f
+            text = "T-Transfer needs these to receive payments and send bundles."; textSize = 14f
             setTextColor(getColor(R.color.hage_muted)); setPadding(0, dp(6), 0, dp(20))
         })
         fun row(title: String, sub: String, onAllow: () -> Unit): MaterialButton {

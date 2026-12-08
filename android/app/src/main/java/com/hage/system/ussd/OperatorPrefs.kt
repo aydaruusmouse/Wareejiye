@@ -52,7 +52,7 @@ class OperatorPrefs(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BUSINESS = "Danab App"
+        const val DEFAULT_BUSINESS = "T-Transfer"
         private const val KEY_CATEGORIES = "service_categories"
         val DEFAULT_CATEGORIES = listOf("Casri Bundle", "Casri Bundle Monthly", "Unlimited", "Cupped Bundle")
         private const val PREFS = "hage_operator"

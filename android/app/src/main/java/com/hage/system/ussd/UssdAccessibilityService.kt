@@ -1144,7 +1144,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 kotlinx.coroutines.delay(250); svcOrNull = instance
             }
             val svc = svcOrNull ?: run {
-                Log.e(TAG, "answerPopup: accessibility service is enabled but NOT running — turn Danab off and on in Settings > Accessibility > Installed apps")
+                Log.e(TAG, "answerPopup: accessibility service is enabled but NOT running — turn T-Transfer off and on in Settings > Accessibility > Installed apps")
                 return null to ""
             }
             var prompt: String? = null

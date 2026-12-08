@@ -26,7 +26,7 @@
                 </FrameLayout>
                 <LinearLayout style="@style/SettingsRowText">
                     <TextView style="@style/SettingsRowTitle" android:text="USSD accessibility" />
-                    <TextView style="@style/SettingsRowSub" android:text="Lets Danab answer the USSD confirmation (1) for you" />
+                    <TextView style="@style/SettingsRowSub" android:text="Lets T-Transfer answer the USSD confirmation (1) for you" />
                 </LinearLayout>
                 <TextView
                     android:id="@+id/textAccessibilityState"

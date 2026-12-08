@@ -94,8 +94,8 @@ object BackendSync {
 
     fun blockedReason(ctx: Context): String {
         val a = account(ctx) ?: return "Not signed in to a business account"
-        if (a.status == "suspended") return "Account suspended — contact Danab admin"
-        if (a.status == "pending") return "Account waiting for Danab admin approval — sending starts once approved"
+        if (a.status == "suspended") return "Account suspended — contact T-Transfer admin"
+        if (a.status == "pending") return "Account waiting for T-Transfer admin approval — sending starts once approved"
         return if (!a.allowed) "Subscription expired — renew to continue sending" else ""
     }
 
@@ -126,7 +126,7 @@ object BackendSync {
                 .apply()
             null
         } catch (e: Exception) {
-            "No connection to the Danab cloud — check your internet and try again"
+            "No connection to the T-Transfer cloud — check your internet and try again"
         }
     }
 

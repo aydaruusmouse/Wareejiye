@@ -45,7 +45,7 @@
                 android:id="@+id/textLoginSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sign in to your Danab business account"
+                android:text="Sign in to your T-Transfer business account"
                 android:textColor="#FFE3CC"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -197,7 +197,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="18dp"
                 android:padding="8dp"
-                android:text="New to Danab? Create an account"
+                android:text="New to T-Transfer? Create an account"
                 android:textColor="@color/hage_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -207,7 +207,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:text="New accounts are activated after Danab admin approval (7-day free trial)"
+                android:text="New accounts are activated after T-Transfer admin approval (7-day free trial)"
                 android:textColor="@color/hage_muted"
                 android:textSize="12sp"
                 android:visibility="gone" />

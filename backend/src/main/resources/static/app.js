@@ -1,4 +1,4 @@
-// Danab Admin Portal — manage businesses, their app credentials, yearly payments and activity.
+// T-Transfer Admin Portal — manage businesses, their app credentials, yearly payments and activity.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const S = { token: localStorage.getItem("hage_admin_token"), user: localStorage.getItem("hage_admin_user"), page: "overview", biz: null, sub: "summary", payFilter: "all", plans: [], businesses: [] };
@@ -229,7 +229,7 @@ $("#addBiz").onclick = async () => {
   ], async (d) => {
     const r = await post("/api/admin/businesses", { ...d, trial_days: Number(d.trial_days || 0) });
     S.biz = r.business.id;
-    showCredentials("Business created", r.credentials, `<p><b>${esc(r.business.name)}</b> — sign in on their Danab app with:</p>`);
+    showCredentials("Business created", r.credentials, `<p><b>${esc(r.business.name)}</b> — sign in on their T-Transfer app with:</p>`);
     loadBusinesses();
   });
 };
