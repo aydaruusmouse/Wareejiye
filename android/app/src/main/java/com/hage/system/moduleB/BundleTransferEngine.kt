@@ -129,6 +129,10 @@ object BundleUssdDispatcher {
         }
 
         val pin = com.hage.system.data.SimPins.forRoute(context, route)
+        // Never dial a bundle code without the PIN: the carrier answers "not registered" and the order fails.
+        if (pin.isBlank() && (serviceCode.contains("{PIN}") || prefs.bundleUssdSteps.ifBlank { defaultBundleSteps() }.contains("{PIN}"))) {
+            return@withContext BundleDispatchResult(false, "Reseller PIN not set — enter it in Settings → Security, then resend")
+        }
         // A package code that is a full USSD (e.g. *134*{RECHARGE}*50*{PIN}#) is sent as one stacked dial.
         val steps = if (serviceCode.trim().startsWith("*")) {
             expandBundleSteps(serviceCode, pin, recharge, "")
