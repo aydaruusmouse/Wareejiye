@@ -104,10 +104,10 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 val tx = repo.transaction(txId) ?: return@launch
                 when {
                     tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE) ->
-                        askReference { ref -> lifecycleScope.launch { repo.sendNowFromBalance(txId, ref); load() } }
-                    tx.status == "Pending" -> { repo.sendNow(txId); load() }
-                    tx.status == "Scheduled" -> { repo.sendScheduledNow(txId); load() }
-                    else -> { repo.resend(txId); load() }
+                        askReference { ref -> lifecycleScope.launch { repo.sendNowFromBalance(txId, ref); load(); closeWhenDone() } }
+                    tx.status == "Pending" -> { repo.sendNow(txId); load(); closeWhenDone() }
+                    tx.status == "Scheduled" -> { repo.sendScheduledNow(txId); load(); closeWhenDone() }
+                    else -> { repo.resend(txId); load(); closeWhenDone() }
                 }
             }
         }
@@ -115,6 +115,20 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         binding.btnCloseSheet.setOnClickListener { dismiss() }
         binding.btnCancel.setOnClickListener { askCancel() }
         load()
+    }
+
+    /** After sending: close this popup as soon as the order is Successful (refresh it if it fails). */
+    private fun closeWhenDone() {
+        lifecycleScope.launch {
+            repeat(120) {
+                kotlinx.coroutines.delay(1000)
+                val t = repo.transaction(txId) ?: return@launch
+                when (t.status) {
+                    "Successful" -> { if (isAdded) dismissAllowingStateLoss(); return@launch }
+                    "Unsuccessful", "Invalid", "Cancelled" -> { if (isAdded) load(); return@launch }
+                }
+            }
+        }
     }
 
     /** Cancel: when the bundle was not sent, the sender's money is refunded or kept in their wallet. */

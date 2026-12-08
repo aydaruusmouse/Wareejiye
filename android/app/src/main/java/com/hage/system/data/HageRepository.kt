@@ -386,7 +386,16 @@ class HageRepository(private val db: HageRoomDatabase) {
     suspend fun cancelKeepMoney(id: String, recharge: String): Double {
         val tx = db.transactionDao().getById(id) ?: return 0.0
         val alreadyInWallet = tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE)
-        val add = if (alreadyInWallet || tx.currency != "SLSH") 0.0 else tx.price
+        // "Send from balance" took the bundle price from the wallet; cancelling gives that back (the payment itself is
+        // already in the wallet then). Otherwise the payment goes to the wallet.
+        val sentFromBalance = Regex("""sent from balance[^"]*?price ([\d,]+(?:\.\d+)?)""").find(tx.activity_json)
+            ?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull()
+        val add = when {
+            tx.currency != "SLSH" -> 0.0
+            sentFromBalance != null -> sentFromBalance
+            alreadyInWallet -> 0.0
+            else -> tx.price
+        }
         val rc = recharge.filter { it.isDigit() }.ifBlank { tx.recharge }
         val existing = db.customerDao().getByPhone(tx.sender)
         val customer = (existing ?: CustomerEntity(
