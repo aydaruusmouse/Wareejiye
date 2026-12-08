@@ -54,10 +54,10 @@ object WalletRefund {
         // Newest first, only as many as the refunded amount covers (older extras may already have paid for a bundle).
         var left = amount
         db.transactionDao().getAll()
-            .filter { it.sender == customer.phone && it.activity_json.contains("Excess ") && !it.activity_json.contains(REFUND_MARK) }
+            .filter { it.sender == customer.phone && it.activity_json.contains("kept as customer balance") && !it.activity_json.contains(REFUND_MARK) }
             .sortedByDescending { it.created_at }
             .takeWhile { tx ->
-                val ex = Regex("""Excess ([\d,]+)""").find(tx.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+                val ex = Regex("""(?:Excess|SLSH) ([\d,]+)(?:\.\d+)? kept""").find(tx.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
                 (left > 0.5).also { left -= ex }
             }
             .forEach { tx ->

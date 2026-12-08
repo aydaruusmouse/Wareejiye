@@ -52,20 +52,19 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val everything = repo.allPrices()
             val prices = everything.filter { it.enabled }
             val C = com.hage.system.data.Categories
-            val cats = C.all(requireContext(), everything)   // every category, also ones priced in $ or disabled
+            val cats = C.active(requireContext(), everything)   // only categories with an enabled package
             packageIds = cats.entries.mapNotNull { (code, name) ->
                 val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid)
                     ?: prices.filter { C.codeOf(it) == code }.minByOrNull { it.amount }
                     ?: everything.filter { C.codeOf(it) == code }.minByOrNull { it.amount }
                     ?: return@mapNotNull null
-                val fits = C.bundleFor(prices, code, paid) != null
-                (if (fits) "✓ " else "") + C.label(code, name) + " → " + repo.packageLabel(b) to b.id
+                C.label(code, name) to b.id   // category name only
             }.toMap()
             binding.inputService.setAdapter(
                 android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())
             )
             binding.layoutService.hint = "Package category"
-            binding.layoutService.helperText = "Paid " + "%,.0f".format(paid) + " — the bundle is chosen from the category (✓ = amount is enough)"
+            binding.layoutService.helperText = null
         }
     }
 
@@ -114,10 +113,42 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         }
         binding.btnSchedule.setOnClickListener { pickScheduleTime() }
         binding.btnCloseSheet.setOnClickListener { dismiss() }
-        binding.btnCancel.setOnClickListener {
-            lifecycleScope.launch { repo.cancel(txId); load() }
-        }
+        binding.btnCancel.setOnClickListener { askCancel() }
         load()
+    }
+
+    /** Cancel: when the bundle was not sent, the sender's money is refunded or kept in their wallet. */
+    private fun askCancel() {
+        lifecycleScope.launch {
+            val tx = repo.transaction(txId) ?: return@launch
+            val notSent = tx.status in listOf("Pending", "Invalid", "Unsuccessful") && tx.currency == "SLSH" && tx.price > 0
+            if (!notSent) {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Cancel order?").setNegativeButton("Back", null)
+                    .setPositiveButton("Cancel order") { _, _ -> lifecycleScope.launch { repo.cancel(txId); load() } }.show()
+                return@launch
+            }
+            val recharge = binding.inputRecharge.text?.toString().orEmpty()
+            val amt = "SLSH " + "%,.0f".format(tx.price)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Cancel order")
+                .setMessage("$amt from ${tx.sender} was not used. The sender is saved as a customer.\n\nRefund the money now, or keep it in their wallet?")
+                .setNeutralButton("Back", null)
+                .setNegativeButton("Keep in wallet") { _, _ ->
+                    lifecycleScope.launch { repo.cancelKeepMoney(txId, recharge); load()
+                        android.widget.Toast.makeText(requireContext(), "$amt kept in ${tx.sender}'s wallet", android.widget.Toast.LENGTH_SHORT).show() }
+                }
+                .setPositiveButton("Refund now") { _, _ ->
+                    lifecycleScope.launch {
+                        val total = repo.cancelKeepMoney(txId, recharge)
+                        val app = requireContext().applicationContext
+                        val r = com.hage.system.moduleB.WalletRefund.refund(app, com.hage.system.HageApplication.instance.db, tx.sender)
+                        load()
+                        android.widget.Toast.makeText(app, if (r.ok) "Refunded SLSH " + "%,.0f".format(total) else "Refund failed: ${r.message} — money kept in wallet",
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }.show()
+        }
     }
 
     private fun load() {

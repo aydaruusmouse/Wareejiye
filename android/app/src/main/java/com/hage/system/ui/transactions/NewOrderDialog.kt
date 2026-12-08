@@ -69,7 +69,7 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         val c = binding.fieldsContainer
         val customers = repo.allCustomers().filter { it.status != "Inactive" }
         val allPkgs = repo.allPrices()
-        val cats = com.hage.system.data.Categories.all(requireContext(), allPkgs.filter { it.enabled })
+        val cats = com.hage.system.data.Categories.active(requireContext(), allPkgs)
         val catByLabel = cats.entries.associate { (code, n) -> com.hage.system.data.Categories.label(code, n) to code }
 
         // Sender: type a number, or pick an existing customer ("634411977 — khalis").
@@ -92,7 +92,7 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
             amount.helperText = when {
                 pkg.text().isBlank() || amount.text().isBlank() -> null
                 b == null -> "No bundle in this category for that amount"
-                else -> "→ " + repo.packageLabel(b)
+                else -> null
             }
         }
         (pkg.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ -> showChosen() }

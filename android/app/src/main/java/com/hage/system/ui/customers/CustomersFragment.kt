@@ -162,7 +162,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         val all = repo.allPrices()
         val on = all.filter { it.enabled }
         val C = com.hage.system.data.Categories
-        return C.all(requireContext(), all).entries.mapNotNull { (code, name) ->
+        return C.active(requireContext(), all).entries.mapNotNull { (code, name) ->
             val b = C.cheapest(on, code, 1000.0) ?: C.cheapest(on, code, 1.0)
                 ?: all.filter { C.codeOf(it) == code }.minByOrNull { it.amount } ?: return@mapNotNull null
             C.label(code, name) to b.id

@@ -26,6 +26,12 @@ object Categories {
     }
 
     /** Every category the business has: built-in ones plus those added on the Packages page (code → name). */
+    /** Categories that have at least one enabled package (for every category dropdown), code → name. */
+    fun active(ctx: Context, packages: List<PriceEntryEntity>): LinkedHashMap<String, String> {
+        val on = packages.filter { it.enabled }
+        return LinkedHashMap(all(ctx, on).filterKeys { c -> on.any { codeOf(it) == c } })
+    }
+
     fun known(ctx: Context): LinkedHashMap<String, String> {
         val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapValues { it.value.toString() }
         val out = LinkedHashMap<String, String>()

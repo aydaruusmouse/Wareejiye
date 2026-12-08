@@ -295,6 +295,8 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         return id
     }
 
+    private val KEPT_ON_CANCEL = Regex("""cancelled by operator — SLSH ([\d,]+(?:\.\d+)?) kept""")
+
     /** Customer money the order records still back (see createFromPayment). */
     private suspend fun walletFromRecords(phone: String): Double {
         val refunded = com.hage.system.moduleB.WalletRefund.REFUND_MARK
@@ -303,7 +305,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             .sumOf { t ->
                 when {
                     t.status == "Pending" && (t.hold_reason == HOLD_TOPUP || t.hold_reason == HOLD_KEPT_BALANCE) -> t.price
-                    t.status == "Cancelled" -> 0.0
+                    t.status == "Cancelled" -> KEPT_ON_CANCEL.find(t.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
                     else -> excessRx.find(t.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
                 }
             }

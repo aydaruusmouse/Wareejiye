@@ -370,6 +370,28 @@ class HageRepository(private val db: HageRoomDatabase) {
         addAudit(id, "cancel", "Order cancelled")
     }
 
+    /**
+     * Cancels an order whose bundle was not sent and keeps the money for the sender: the sender is saved as a customer
+     * (with [recharge] when given) and the amount goes to their wallet, so it can be refunded or used for a later bundle.
+     * Returns the amount now held for them (0 when nothing was kept).
+     */
+    suspend fun cancelKeepMoney(id: String, recharge: String): Double {
+        val tx = db.transactionDao().getById(id) ?: return 0.0
+        val alreadyInWallet = tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE)
+        val add = if (alreadyInWallet || tx.currency != "SLSH") 0.0 else tx.price
+        val rc = recharge.filter { it.isDigit() }.ifBlank { tx.recharge }
+        val existing = db.customerDao().getByPhone(tx.sender)
+        val customer = (existing ?: CustomerEntity(
+            id = UUID.randomUUID().toString(), phone = tx.sender, recharge_number = rc, preferred_service = "",
+            preferred_provider = "", name = null, created_at = Instant.now().toString(), transaction_count = 1
+        )).let { it.copy(recharge_number = it.recharge_number.ifBlank { rc }, balance = it.balance + add) }
+        db.customerDao().upsert(customer)
+        db.transactionDao().upsert(tx.copy(status = "Cancelled", hold_reason = null))
+        addActivity(id, "Order cancelled by operator — SLSH " + "%,.0f".format(tx.price) + " kept as customer balance")
+        addAudit(id, "cancel", "Cancelled, money kept for ${tx.sender}")
+        return customer.balance
+    }
+
     /** Operator sends a Pending order held because Auto Send is off. */
     suspend fun sendNow(id: String) {
         val tx = db.transactionDao().getById(id) ?: return
