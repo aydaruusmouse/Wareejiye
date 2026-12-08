@@ -52,7 +52,9 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val everything = repo.allPrices()
             val prices = everything.filter { it.enabled }
             val C = com.hage.system.data.Categories
-            val cats = C.active(requireContext(), everything)   // only categories with an enabled package
+            val active = C.active(requireContext(), everything)   // only categories with an enabled package
+            // Only categories where the amount paid buys a bundle (e.g. 1,500 → Casri, not Dhamays); if none fits, all.
+            val cats = LinkedHashMap(active.filterKeys { C.bundleFor(prices, it, paid) != null }).ifEmpty { active }
             packageIds = cats.entries.mapNotNull { (code, name) ->
                 val b = C.bundleFor(prices, code, paid) ?: C.cheapest(prices, code, paid)
                     ?: prices.filter { C.codeOf(it) == code }.minByOrNull { it.amount }
@@ -242,7 +244,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
 
             val assign = tx.needsAssignment()
             val manualSend = tx.status == "Pending" &&
-                (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE)
+                (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_KEPT_BALANCE)   // waiting for top-up: no send on credit
             val scheduled = tx.status == "Scheduled"
             // Unsuccessful: Resend · Reschedule · Cancel.  Scheduled: Send now · Reschedule · Cancel.
             binding.layoutManage.isVisible = assign || manualSend || scheduled || tx.status == "Unsuccessful"
