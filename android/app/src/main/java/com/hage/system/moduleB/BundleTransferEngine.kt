@@ -201,6 +201,7 @@ object BundleUssdDispatcher {
 class BundleTransferEngine(private val db: HageRoomDatabase, private val context: Context) {
     private var lastBlockedReason: String? = null
     private val tag = "HageModuleB"
+    private var lastCallSeen = 0L
 
     suspend fun pollAndProcess() {
         // Subscription check (cached, so it also applies offline): payments stay Pending until renewed.
@@ -228,6 +229,16 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
         }
     }
 
+    /** True while a call is ringing/active, and for 3 s after it ends (line needs a moment to free up). */
+    private fun phoneBusy(): Boolean {
+        val inCall = runCatching {
+            context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+        }.getOrDefault(false)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (inCall) { lastCallSeen = now; return true }
+        return now - lastCallSeen < 3_000L
+    }
+
     private suspend fun processTransaction(tx: TransactionEntity) {
         if (tx.recharge.isBlank() || tx.service.isBlank() || tx.service == "Unknown") {
             db.transactionDao().upsert(tx.copy(hold_reason = HOLD_AWAITING_ASSIGNMENT))
@@ -237,6 +248,12 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
 
         val route = selectRoute(tx) ?: run {
             addActivityOnce(tx.id, "No enabled SIM route — waiting")
+            return
+        }
+
+        // Dual-SIM standby: no USSD while any call is on. Stay Pending; the next loop after the call ends sends it.
+        if (phoneBusy()) {
+            addActivityOnce(tx.id, "Waiting — phone is on a call; sends automatically when the call ends")
             return
         }
 

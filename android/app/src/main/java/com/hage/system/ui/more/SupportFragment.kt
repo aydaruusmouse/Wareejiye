@@ -21,6 +21,42 @@ object SupportInfo {
     const val EMAIL = "support@nasiye.net"
 }
 
+/** "Need help?" popup used on Sign in / Create account / Setup: WhatsApp · Call · Email. */
+object SupportDialog {
+    fun show(ctx: android.content.Context) {
+        val d = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(8)) }
+        col.addView(TextView(ctx).apply {
+            text = "Our team helps with sign-in, passwords and setup."
+            textSize = 13f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+        lateinit var dlg: androidx.appcompat.app.AlertDialog
+        fun channel(icon: String, title: String, value: String, intent: () -> Intent) {
+            col.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card); setPadding(dp(14), dp(12), dp(12), dp(12))
+                isClickable = true
+                setOnClickListener { runCatching { ctx.startActivity(intent()) }; dlg.dismiss() }
+                addView(TextView(ctx).apply { text = icon; textSize = 20f })
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
+                    addView(TextView(ctx).apply { text = title; textSize = 12f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+                    addView(TextView(ctx).apply { text = value; textSize = 15f; setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(ctx.getColor(R.color.hage_on_surface)) })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(TextView(ctx).apply { text = "›"; textSize = 22f; setTextColor(ctx.getColor(R.color.hage_muted)) })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
+        channel("💬", "WhatsApp", SupportInfo.WHATSAPP) {
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + SupportInfo.WHATSAPP.filter { it.isDigit() })) }
+        channel("📞", "Call", SupportInfo.PHONE) { Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SupportInfo.PHONE)) }
+        channel("✉️", "Email", SupportInfo.EMAIL) { Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + SupportInfo.EMAIL)) }
+        dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Contact support").setView(col).setNegativeButton("Close", null).create()
+        dlg.show()
+    }
+}
+
 class SupportFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()

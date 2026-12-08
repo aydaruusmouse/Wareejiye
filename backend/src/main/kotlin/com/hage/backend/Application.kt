@@ -90,6 +90,21 @@ fun Application.module(cfg: Config) {
             call.respond(Portal.sync(businessId, deviceId, call.receive()))
         }
 
+        post("/api/app/change-password") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            val r = call.receive<ChangePasswordRequest>()
+            call.respond(Portal.changePassword(businessId, r.current, r.new))
+        }
+
+        post("/api/app/payment-claim") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            call.respond(Portal.paymentClaim(businessId, call.receive()))
+        }
+
         // ======================= Your payment-collector phone =======================
         post("/api/collector/sms") {
             if (call.request.header("X-Collector-Key") != cfg.collectorKey) {
@@ -115,6 +130,8 @@ fun Application.module(cfg: Config) {
                 get("/sales") { val (f, t) = call.period(); call.respond(Portal.salesByBusiness(f, t)) }
 
                 get("/plans") { call.respond(Portal.plans()) }
+                get("/renew-settings") { call.respond(Portal.renewSettings()) }
+                post("/renew-settings") { call.respond(Portal.saveRenewSettings(call.receive(), call.actor())) }
                 post("/plans") { call.respond(Portal.savePlan(call.receive(), call.actor())) }
 
                 get("/businesses") { call.respond(Portal.businesses()) }

@@ -72,6 +72,11 @@ class PermissionsActivity : AppCompatActivity() {
             text = "Continue"; isAllCaps = false
             setOnClickListener { finishToApp() }
         }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(16) })
+        root.addView(TextView(this).apply {
+            text = "Need help? Contact support"; textSize = 14f; gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.hage_primary)); setPadding(0, dp(14), 0, dp(8))
+            setOnClickListener { com.hage.system.ui.more.SupportDialog.show(this@PermissionsActivity) }
+        }, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         refresh()
     }

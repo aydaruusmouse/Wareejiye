@@ -52,6 +52,12 @@ class OnboardingActivity : AppCompatActivity() {
         b.btnNext.text = if (last) "Create an account" else "Next"
         b.btnHaveAccount.isVisible = last
         b.btnSkip.visibility = if (last) View.INVISIBLE else View.VISIBLE
+        // Last slide has two buttons: smaller banner + circle so both fit on screen.
+        val px = resources.displayMetrics.density
+        (b.header.layoutParams as LinearLayout.LayoutParams).weight = if (last) 0.6f else 1.15f
+        b.circle.layoutParams = b.circle.layoutParams.apply { val c = ((if (last) 104 else 150) * px).toInt(); width = c; height = c }
+        b.imgSlide.layoutParams = b.imgSlide.layoutParams.apply { val c = ((if (last) 52 else 72) * px).toInt(); width = c; height = c }
+        b.header.requestLayout()
         b.dots.removeAllViews()
         val dp = resources.displayMetrics.density
         slides.indices.forEach { d ->

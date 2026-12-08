@@ -399,7 +399,7 @@ function payRows(rows, assign) {
   return `<tr><th>Date</th><th>Business</th><th>Amount</th><th>Method</th><th>From</th><th>Ref</th><th>+Days</th><th>By</th>${assign ? "<th></th>" : ""}</tr>` +
     (rows.map((p) => `<tr><td>${when(p.paid_at)}</td><td>${p.business_name ? esc(p.business_name) : '<span style="color:#DC2626">Unassigned</span>'}</td>
       <td><b>${money(p.amount, p.currency)}</b></td><td>${esc(p.method)} <span class="muted">(${p.source === "sms" ? "auto SMS" : "manual"})</span></td>
-      <td>${esc(p.payer_phone) || "—"}</td><td>${esc(p.reference) || "—"}</td><td>${p.days_added}</td><td>${esc(p.recorded_by)}</td>
+      <td>${esc(p.payer_phone) || "—"}${p.source === "claim" || /Claimed in app by/.test(p.note || "") ? `<div class="muted small" style="color:#D97706">${esc((p.note.match(/Claimed in app by ([^\[]+)/) || [])[1] || "claim")} says they paid — confirm</div>` : ""}</td><td>${esc(p.reference) || "—"}</td><td>${p.days_added}</td><td>${esc(p.recorded_by)}</td>
       ${assign ? `<td>${!p.business_id ? `<button class="btn small" data-assign="${p.id}">Assign</button>` : ""} <button class="btn small danger" data-delpay="${p.id}">Delete</button></td>` : ""}</tr>`).join("") ||
       `<tr><td colspan="${assign ? 9 : 8}" class="empty">No payments</td></tr>`);
 }
@@ -408,7 +408,9 @@ async function loadPayments() {
   $("#payTable").innerHTML = payRows(rows, true);
   $$("[data-assign]").forEach((b) => (b.onclick = async () => {
     if (!S.businesses.length) S.businesses = await api("/api/admin/businesses");
-    modal("Assign payment to business", [{ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: x.name })) }],
+    const row = rows.find((r) => r.id === b.dataset.assign) || {};
+    const claimed = ((row.note || "").match(/Claimed in app by [^\[]*\[([^\]]+)\]/) || [])[1];
+    modal("Assign payment to business", [{ name: "business_id", label: "Business", value: claimed, options: S.businesses.map((x) => ({ value: x.id, label: x.name })) }],
       async (d) => { await post(`/api/admin/payments/${b.dataset.assign}/assign`, d); closeModal(); loadPayments(); }, "Assign");
   }));
   $$("[data-delpay]").forEach((b) => (b.onclick = async () => {
@@ -469,3 +471,19 @@ async function start() {
   clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden")) load(); }, 20_000);
 }
 S.token ? start() : logout();
+
+// Renewal: where businesses pay (ZAAD / eDahab merchant), period prices and grace days — shown in the app's Renew page.
+$("#renewSettings").onclick = async () => {
+  const v = await api("/api/admin/renew-settings");
+  modal("Renewal payments", [
+    { name: "renew_zaad_merchant", label: "ZAAD merchant number", value: v.renew_zaad_merchant, placeholder: "e.g. 123456" },
+    { name: "renew_edahab_merchant", label: "eDahab merchant number", value: v.renew_edahab_merchant, placeholder: "e.g. 654321" },
+    { name: "renew_zaad_ussd", label: "ZAAD pay code (optional, {MERCHANT} {AMOUNT})", value: v.renew_zaad_ussd, placeholder: "blank = app shows the number only" },
+    { name: "renew_edahab_ussd", label: "eDahab pay code (optional, {MERCHANT} {AMOUNT})", value: v.renew_edahab_ussd, placeholder: "blank = app shows the number only" },
+    { name: "renew_pct_month", label: "1 month price (% of yearly, 0 = hide)", value: v.renew_pct_month, type: "number", step: "0.1" },
+    { name: "renew_pct_6month", label: "6 months price (% of yearly, 0 = hide)", value: v.renew_pct_6month, type: "number", step: "0.1" },
+    { name: "renew_grace_days", label: "Grace days after expiry (still sending)", value: v.renew_grace_days, type: "number" },
+    { name: "renew_remind_days", label: "Daily reminder starts N days before expiry", value: v.renew_remind_days, type: "number" },
+    { name: "renew_remind_time", label: "Reminder time (phone's local time)", value: v.renew_remind_time, type: "time" },
+  ], async (d) => { await post("/api/admin/renew-settings", d); closeModal(); notify("Saved", "Phones get the new details on their next sync"); }, "Save");
+};

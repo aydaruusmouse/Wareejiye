@@ -444,6 +444,40 @@ class HageRepository(private val db: HageRoomDatabase) {
         addAudit(id, "send_from_balance", "ref=$ref price=$price balance $before -> $after")
     }
 
+    /**
+     * Above every bundle range (e.g. 2,500 between 0.12 and 0.25): send the biggest bundle the customer's balance
+     * covers — their own category first — now or at [at]; the rest stays in the wallet. Returns an error or null.
+     */
+    suspend fun sendAboveRange(id: String, at: Instant?): String? {
+        val tx = db.transactionDao().getById(id) ?: return "Order not found"
+        val customer = db.customerDao().getByPhone(tx.sender) ?: return "Customer not found"
+        val total = customer.balance
+        val fits = db.priceDao().getAll().filter { it.enabled && it.amount <= total }
+        val chosen = fits.filter { it.service.equals(customer.preferred_service, ignoreCase = true) }.maxByOrNull { it.amount }
+            ?: fits.maxByOrNull { it.amount } ?: return "Balance ${"%,.0f".format(total)} does not cover any bundle"
+        val excess = total - chosen.amount
+        fun f(v: Double) = "%,.0f".format(v)
+        db.transactionDao().getAll()
+            .filter { it.id != id && it.sender == tx.sender && it.status == "Pending" && (it.hold_reason == HOLD_TOPUP || it.hold_reason == HOLD_KEPT_BALANCE) }
+            .forEach { w -> db.transactionDao().upsert(w.copy(status = "Combined", hold_reason = null,
+                failure_reason = "Combined into order ${id.take(8)}")) }
+        db.customerDao().upsert(customer.copy(balance = excess))
+        val note = "${chosen.service} ${chosen.data_cost} (SLSH ${f(chosen.amount)}) from balance ${f(total)}" +
+            (if (excess > 0) " · Excess ${f(excess)} kept as customer balance" else "")
+        db.transactionDao().upsert(tx.copy(service = chosen.service, data = chosen.data_cost, provider = chosen.provider,
+            status = if (at != null) "Scheduled" else "Pending", scheduled_at = at?.toString(), hold_reason = null, failure_reason = note))
+        addActivity(id, (if (at != null) "Operator scheduled for $at: " else "Operator sent: ") + note)
+        addAudit(id, "send_above_range", note)
+        return null
+    }
+
+    /** Above-range order: keep waiting; the next payment is added and sends the bundle the new total matches. */
+    suspend fun waitForTopupAboveRange(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        db.transactionDao().upsert(tx.copy(hold_reason = HOLD_TOPUP, failure_reason = "Waiting for top-up towards the next bundle"))
+        addActivity(id, "Operator chose: wait for top-up — next payment is added and the matching bundle is sent")
+    }
+
     /** A scheduled order is sent right away instead of waiting for its time. */
     suspend fun sendScheduledNow(id: String) {
         val tx = db.transactionDao().getById(id) ?: return

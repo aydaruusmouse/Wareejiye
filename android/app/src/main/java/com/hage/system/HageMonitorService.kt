@@ -40,17 +40,36 @@ class HageMonitorService : Service() {
         createChannel()
         val prefs = SecurePrefs(this)
         UssdPinBridge.applyRuntimeUssdTimings(prefs)
+        registerNetSync()
+    }
+
+    private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /** Internet came back → upload the latest data to the portal right away. */
+    private fun registerNetSync() {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    delay(3000)
+                    val err = runCatching { com.hage.system.data.BackendSync.sync(this@HageMonitorService, (application as HageApplication).db) }.getOrElse { it.message }
+                    Log.i("HageSync", "Internet back → sync " + (err ?: "OK"))
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCb = cb }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notify_text)))
-        loopJob?.cancel()
-        loopJob = scope.launch { runLoop() }
+        // Never cancel a running loop: it may be in the middle of dialling a bundle.
+        if (loopJob?.isActive != true) loopJob = scope.launch { runLoop() }
         return START_STICKY
     }
 
     override fun onDestroy() {
         loopJob?.cancel()
+        netCb?.let { cb -> runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         scope.cancel()
         super.onDestroy()
     }
@@ -75,6 +94,7 @@ class HageMonitorService : Service() {
                 bundleEngine.pollAndProcess()
                 HageRepository(db).cleanupPreOrders()
                 com.hage.system.data.BackendSync.syncIfDue(this, db)
+                runCatching { com.hage.system.data.SubscriptionNotice.check(this) }   // also offline: expiry passes on the phone
                 // No payment SMS for a while → wake-up call (Settings → SMS wake-up call). Never during a bundle send.
                 com.hage.system.data.SmsWake.checkAndDial(this, db.transactionDao().getAll().any { it.status == "Processing" }) {
                     db.smsDao().getAll().any { !it.processed && com.hage.system.moduleA.isPaymentSender(it.phone) }   // payment came in → hang up

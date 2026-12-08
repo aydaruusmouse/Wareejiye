@@ -56,6 +56,8 @@ object AppUsers : Table("app_users") {
     val businessId = varchar("business_id", 64).index()
     val username = varchar("username", 64).uniqueIndex()
     val passwordHash = varchar("password_hash", 100)
+    /** Set by an admin password reset: the phone must choose a new password at its next sign-in. */
+    val mustChangePassword = bool("must_change_password").default(false)
     override val primaryKey = PrimaryKey(id)
 }
 

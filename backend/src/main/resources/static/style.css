@@ -145,7 +145,7 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 .state, .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 10px 2px 8px; border-radius: 999px; text-transform: capitalize; background: var(--gray-50); color: var(--text-2); }
 .state::before, .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .st-active, .s-Successful, .s-delivered { background: var(--ok-50); color: var(--ok); }
-.st-expiring, .s-Pending, .s-Scheduled, .s-PreOrder, .s-queued { background: var(--warn-50); color: var(--warn); }
+.st-expiring, .st-grace, .s-Pending, .s-Scheduled, .s-PreOrder, .s-queued { background: var(--warn-50); color: var(--warn); }
 .st-expired, .s-Unsuccessful, .s-TimedOut { background: var(--bad-50); color: var(--bad); }
 .st-pending { background: var(--info-50); color: var(--info); }
 .st-suspended, .s-Blocked { background: var(--gray-50); color: #5B6070; }

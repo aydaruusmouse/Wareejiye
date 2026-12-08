@@ -80,6 +80,14 @@
 
         <TextView style="@style/ProfileSection" android:text="Subscription" />
         <LinearLayout android:id="@+id/boxSubscription" style="@style/ProfileCard" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRenew"
+            style="@style/HageButton"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="10dp"
+            android:text="Renew subscription" />
 
         <TextView style="@style/ProfileSection" android:text="Cloud sync" />
         <LinearLayout android:id="@+id/boxSync" style="@style/ProfileCard" />
@@ -92,6 +100,15 @@
             android:layout_marginHorizontal="16dp"
             android:layout_marginTop="16dp"
             android:text="Sync now" />
+
+        <TextView android:id="@+id/labelSecurity" style="@style/ProfileSection" android:text="Security" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnChangePassword"
+            style="@style/HageButton.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginHorizontal="16dp"
+            android:text="Change password" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogout"

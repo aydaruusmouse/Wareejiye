@@ -182,7 +182,7 @@ object FormDialogUi {
         return layout
     }
 
-    fun addDropdown(container: LinearLayout, hint: String, options: List<String>, value: String): TextInputLayout {
+    fun addDropdown(container: LinearLayout, hint: String, options: List<String>, value: String, searchable: Boolean = false): TextInputLayout {
         val ctx = container.context
         val card = section(container, hint)
         val layout = inputBox(ctx, "Select").apply {
@@ -191,7 +191,9 @@ object FormDialogUi {
         val field = com.google.android.material.textfield.MaterialAutoCompleteTextView(layout.context).apply {
             textSize = 12.5f; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(ctx.getColor(R.color.hage_on_surface))
-            inputType = InputType.TYPE_CLASS_TEXT
+            // Short fixed lists: pick only, no typing. Searchable (e.g. Sender): type to filter the list.
+            if (searchable) inputType = InputType.TYPE_CLASS_PHONE
+            else { inputType = InputType.TYPE_NULL; keyListener = null; isCursorVisible = false }
             threshold = 0
             setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, options))
             setText(value, false)

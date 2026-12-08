@@ -27,6 +27,7 @@ object BackendSync {
     private const val TAG = "HageSync"
     private const val PREFS = "hage_backend"
     private const val KEY_URL = "url"
+    private const val KEY_MUST_CHANGE = "must_change_password"
     private const val KEY_TOKEN = "token"
     private const val KEY_ACCOUNT = "account"
     private const val KEY_LAST_OK = "last_ok"
@@ -50,7 +51,7 @@ object BackendSync {
     }
 
     /** Built-in addresses used by earlier versions of the app. */
-    private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090", "http://10.44.116.87:8080")
+    private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090", "http://10.44.116.87:8080", "http://192.168.8.142:8080")
     fun isSignedIn(ctx: Context) = prefs(ctx).getString(KEY_TOKEN, null) != null
     fun lastOk(ctx: Context) = prefs(ctx).getString(KEY_LAST_OK, null)
     fun lastError(ctx: Context) = prefs(ctx).getString(KEY_LAST_ERROR, null)
@@ -67,7 +68,9 @@ object BackendSync {
         val username: String = "",
         val payerPhones: String = "",
         val yearlyPrice: Double = 0.0,
-        val maxDevices: Int = 1
+        val maxDevices: Int = 1,
+        val graceDays: Int = 3,
+        val renew: Renew? = null
     ) {
         /** Days until expiry, computed on the phone so it stays right offline. */
         val daysLeft: Long
@@ -75,8 +78,24 @@ object BackendSync {
 
         /** Allowed if the server said so AND the cached expiry has not passed (works offline). */
         val allowed: Boolean
-            get() = allowedByServer && status != "suspended" && status != "pending" && runCatching { Instant.parse(expiresAt).isAfter(Instant.now()) }.getOrDefault(false)
+            get() = allowedByServer && status != "suspended" && status != "pending" &&
+                runCatching { Instant.parse(expiresAt).plus(java.time.Duration.ofDays(graceDays.toLong())).isAfter(Instant.now()) }.getOrDefault(false)
+
+        /** Expired but still in the grace days (sending continues). */
+        val inGrace: Boolean
+            get() = runCatching { Instant.parse(expiresAt).isBefore(Instant.now()) }.getOrDefault(false) && allowed
+
+        /** Days before expiry when reminders start (set in the admin portal). */
+        val remindDays: Int get() = renew?.remindDays ?: 5
+
+        /** In the reminder days, in grace, or expired → show renew prompts. */
+        val needsRenewal: Boolean
+            get() = status != "pending" && (!allowed || inGrace || daysLeft < remindDays)
     }
+
+    data class RenewOption(val label: String, val days: Int, val usd: Double, val slsh: Double)
+    data class Renew(val zaadMerchant: String, val edahabMerchant: String, val zaadUssd: String, val edahabUssd: String,
+                     val options: List<RenewOption>, val remindDays: Int = 5, val remindTime: String = "09:00")
 
     fun account(ctx: Context): Account? = prefs(ctx).getString(KEY_ACCOUNT, null)?.let { raw ->
         runCatching {
@@ -84,7 +103,15 @@ object BackendSync {
             Account(o.optString("business_name"), o.optString("status"), o.optString("expires_at"),
                 o.optString("plan"), o.optBoolean("allowed"), o.optString("message"),
                 o.optString("owner_name"), o.optString("phone"), o.optString("username"),
-                o.optString("payer_phones"), o.optDouble("yearly_price", 0.0), o.optInt("max_devices", 1))
+                o.optString("payer_phones"), o.optDouble("yearly_price", 0.0), o.optInt("max_devices", 1),
+                o.optInt("grace_days", 3),
+                o.optJSONObject("renew")?.let { r ->
+                    val arr = r.optJSONArray("options")
+                    Renew(r.optString("zaad_merchant"), r.optString("edahab_merchant"), r.optString("zaad_ussd"), r.optString("edahab_ussd"),
+                        (0 until (arr?.length() ?: 0)).map { i -> arr!!.getJSONObject(i).let { x ->
+                            RenewOption(x.optString("label"), x.optInt("days"), x.optDouble("usd"), x.optDouble("slsh")) } },
+                        r.optInt("remind_days", 5), r.optString("remind_time", "09:00"))
+                })
         }.getOrNull()
     }
 
@@ -96,6 +123,7 @@ object BackendSync {
         val a = account(ctx) ?: return "Not signed in to a business account"
         if (a.status == "suspended") return "Account suspended — contact T-Transfer admin"
         if (a.status == "pending") return "Account waiting for T-Transfer admin approval — sending starts once approved"
+        if (a.inGrace) return ""
         return if (!a.allowed) "Subscription expired — renew to continue sending" else ""
     }
 
@@ -122,13 +150,47 @@ object BackendSync {
                 .putString(KEY_URL, base)
                 .putString(KEY_TOKEN, r.getString("token"))
                 .putString(KEY_ACCOUNT, r.getJSONObject("account").toString())
+                .putBoolean(KEY_MUST_CHANGE, r.optBoolean("must_change_password", false))
                 .remove(KEY_LAST_ERROR)
                 .apply()
+            runCatching { SubscriptionNotice.check(ctx) }
             null
         } catch (e: Exception) {
             "No connection to the T-Transfer cloud — check your internet and try again"
         }
     }
+
+    /** Changes this business's password on the server. Returns null on success, else the error. */
+    suspend fun changePassword(ctx: Context, current: String, new: String): String? = withContext(Dispatchers.IO) {
+        val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext "Not signed in"
+        try {
+            val (code, text) = post("${serverUrl(ctx)}/api/app/change-password",
+                JSONObject().put("current", current).put("new", new), mapOf("Authorization" to "Bearer $token"))
+            if (code in 200..299) null
+            else runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)"
+        } catch (e: Exception) {
+            "No connection to the T-Transfer cloud — check your internet and try again"
+        }
+    }
+
+    /** True after an admin reset until the user picks a new password. */
+    fun mustChangePassword(ctx: Context) = isSignedIn(ctx) && prefs(ctx).getBoolean(KEY_MUST_CHANGE, false)
+    fun clearMustChangePassword(ctx: Context) = prefs(ctx).edit().remove(KEY_MUST_CHANGE).apply()
+
+    /** "I paid from another number": the admin confirms it in the portal. Returns null on success, else the error. */
+    suspend fun paymentClaim(ctx: Context, method: String, payer: String, reference: String, amount: Double, period: String): String? =
+        withContext(Dispatchers.IO) {
+            val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext "Not signed in"
+            try {
+                val body = JSONObject().put("method", method).put("payer_phone", payer).put("reference", reference)
+                    .put("amount", amount).put("currency", "SLSH").put("period", period)
+                val (code, text) = post("${serverUrl(ctx)}/api/app/payment-claim", body, mapOf("Authorization" to "Bearer $token"))
+                if (code in 200..299) null
+                else runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)"
+            } catch (e: Exception) {
+                "No connection to the T-Transfer cloud — check your internet and try again"
+            }
+        }
 
     fun signOut(ctx: Context) {
         prefs(ctx).edit().remove(KEY_TOKEN).remove(KEY_ACCOUNT).remove(KEY_LAST_OK).apply()
@@ -156,6 +218,7 @@ object BackendSync {
             }
             if (code !in 200..299) error("Server error $code")
             JSONObject(text).optJSONObject("account")?.let { prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply() }
+            runCatching { SubscriptionNotice.check(ctx) }
             prefs(ctx).edit().putString(KEY_LAST_OK, Instant.now().toString()).remove(KEY_LAST_ERROR).apply()
             null
         } catch (e: Exception) {

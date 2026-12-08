@@ -126,6 +126,7 @@ class SettingsFragment : Fragment(com.hage.system.R.layout.fragment_more) {
         viewLifecycleOwner.lifecycleScope.launch {
             val sims = db.simRouteDao().getAll().filter { it.enabled }
             val labels = sims.map { it.sim_no + " · " + (if (it.network.equals("Telesom", true)) "Telesom" else "Somtel") }
+            binding.inputSmsSim.apply { keyListener = null; isCursorVisible = false; setOnClickListener { showDropDown() } }
             binding.inputSmsSim.setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, labels))
             val current = sims.indexOfFirst { it.id == out.senderSimId(ctx) }.takeIf { it >= 0 } ?: 0
             if (labels.isNotEmpty()) binding.inputSmsSim.setText(labels[current], false)

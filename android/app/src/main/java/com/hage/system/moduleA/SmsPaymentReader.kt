@@ -285,7 +285,8 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val (id, newBalance) = when {
             total < min -> createTx(parsed, "Pending", HOLD_TOPUP, recharge, p.service, p.provider, p.data_cost, fp,
                 "Waiting for top-up: has ${fmt(total)} of minimum ${fmt(min)}") to total
-            total > max -> createTx(parsed, "Pending", HOLD_KEPT_BALANCE, recharge, p.service, p.provider, p.data_cost, fp,
+            // No bundle fits the amount: don't label it with a bundle it will not get — operator assigns one.
+            total > max -> createTx(parsed, "Pending", HOLD_KEPT_BALANCE, recharge, "Unknown", p.provider, 0.0, fp,
                 "Above max amount ${fmt(max)} and no bundle range matches — ${fmt(total)} kept as customer balance (send manually or refund)") to total
             else -> {
                 val hold = if (p.auto_send && pkgAutoSend) null else HOLD_AUTO_SEND_OFF

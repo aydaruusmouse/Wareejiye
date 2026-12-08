@@ -419,6 +419,12 @@ class MainActivity : AppCompatActivity() {
         else permissionLauncher.launch(missing.toTypedArray())
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Password was reset by admin and not changed yet (e.g. app reopened): the new-password page first.
+        if (com.hage.system.data.BackendSync.mustChangePassword(this)) { ChangePasswordActivity.start(this, null); finish() }
+    }
+
     private fun startServices() {
         HageMonitorService.start(this)
         if (!UssdAccessibilityService.isEnabled(this)) {

@@ -18,6 +18,7 @@ class SmsReport : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: return
         val app = context.applicationContext as HageApplication
         val ok = resultCode == Activity.RESULT_OK
+        if (!ok) android.util.Log.w("SmsOut", "SMS ${intent.action?.substringAfterLast('_')} failed: resultCode=$resultCode errorCode=${intent.getIntExtra("errorCode", -1)}")
         val pending = goAsync()
         app.appScope.launch {
             try {

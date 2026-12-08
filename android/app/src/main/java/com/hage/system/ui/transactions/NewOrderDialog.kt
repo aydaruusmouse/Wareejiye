@@ -74,7 +74,7 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
         // Sender: type a number, or pick an existing customer ("634411977 — khalis").
         val senderOptions = customers.map { cu -> cu.phone + (cu.name?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "") }
-        val sender = FormDialogUi.addDropdown(c, "Sender", senderOptions, "")
+        val sender = FormDialogUi.addDropdown(c, "Sender", senderOptions, "", searchable = true)
         (sender.editText)?.inputType = InputType.TYPE_CLASS_PHONE
         val name = FormDialogUi.addField(c, layoutInflater, "Customer name (new customers)")
         val recharge = FormDialogUi.addField(c, layoutInflater, "Recharge", inputType = InputType.TYPE_CLASS_PHONE)

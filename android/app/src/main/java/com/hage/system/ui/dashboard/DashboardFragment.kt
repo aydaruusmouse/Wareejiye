@@ -72,17 +72,25 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         com.hage.system.data.SendSwitch.offReason(ctx)?.let { r ->
             binding.textDate.text = "⏸ $r"
             binding.textDate.setTextColor(ContextCompat.getColor(ctx, R.color.status_failed))
+            // Stopped because of the subscription → same small Renew button.
+            val sub = !com.hage.system.data.SendSwitch.subscriptionOk(ctx)
+            binding.btnRenewNow.visibility = if (sub) android.view.View.VISIBLE else android.view.View.GONE
+            if (sub) binding.btnRenewNow.setOnClickListener { startActivity(android.content.Intent(ctx, com.hage.system.RenewActivity::class.java)) }
             return
         }
         val a = sync.account(ctx) ?: return
         val notice = when {
-            !a.allowed -> "⚠ " + sync.blockedReason(ctx)
-            a.message.startsWith("Subscription ends") -> "⚠ " + a.message
+            a.status == "pending" -> null
+            !a.allowed -> "⚠ Sending stopped — subscription expired"
+            a.inGrace -> "⚠ Expired — sending stops in ${a.graceDays + a.daysLeft} day(s)"
+            a.daysLeft < a.remindDays -> "⚠ Subscription ends in ${a.daysLeft} day(s)"
             else -> null
         }
+        binding.btnRenewNow.visibility = if (notice != null) android.view.View.VISIBLE else android.view.View.GONE
         if (notice != null) {
             binding.textDate.text = notice
             binding.textDate.setTextColor(ContextCompat.getColor(ctx, R.color.status_failed))
+            binding.btnRenewNow.setOnClickListener { startActivity(android.content.Intent(ctx, com.hage.system.RenewActivity::class.java)) }
         }
     }
 

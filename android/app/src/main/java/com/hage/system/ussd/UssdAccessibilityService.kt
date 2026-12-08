@@ -1301,8 +1301,10 @@ class UssdAccessibilityService : AccessibilityService() {
             ) ?: return false
             val splitter = TextUtils.SimpleStringSplitter(':')
             splitter.setString(enabled)
+            // Settings may hold the long form (pkg/pkg.ussd.X) or the short one (pkg/.ussd.X): compare as components.
             for (part in splitter) {
                 if (part.equals(flat, ignoreCase = true)) return true
+                if (android.content.ComponentName.unflattenFromString(part) == cn) return true
             }
             return false
         }

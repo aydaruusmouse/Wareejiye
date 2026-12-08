@@ -29,6 +29,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
+    private var aboveRange = false
     private var _binding: BottomSheetTransactionBinding? = null
     private val binding get() = _binding!!
     private lateinit var repo: HageRepository
@@ -61,6 +62,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                     ?: return@mapNotNull null
                 C.label(code, name) to b.id   // category name only
             }.toMap()
+            binding.inputService.apply { keyListener = null; isCursorVisible = false; setOnClickListener { showDropDown() } }
             binding.inputService.setAdapter(
                 android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())
             )
@@ -92,6 +94,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             load()
         }
         binding.btnResolve.setOnClickListener {
+            if (aboveRange) { lifecycleScope.launch { repo.waitForTopupAboveRange(txId); load() }; return@setOnClickListener }
             val recharge = binding.inputRecharge.text?.toString().orEmpty()
             val label = binding.inputService.text?.toString().orEmpty()
             val priceId = packageIds[label]
@@ -104,6 +107,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             lifecycleScope.launch {
                 val tx = repo.transaction(txId) ?: return@launch
                 when {
+                    aboveRange -> {
+                        val err = repo.sendAboveRange(txId, null)
+                        if (err != null) android.widget.Toast.makeText(requireContext(), err, android.widget.Toast.LENGTH_LONG).show()
+                        load(); if (err == null) closeWhenDone()
+                    }
                     tx.status == "Pending" && (tx.hold_reason == HOLD_TOPUP || tx.hold_reason == HOLD_KEPT_BALANCE) ->
                         askReference { ref -> lifecycleScope.launch { repo.sendNowFromBalance(txId, ref); load(); closeWhenDone() } }
                     tx.status == "Pending" -> { repo.sendNow(txId); load(); closeWhenDone() }
@@ -242,24 +250,29 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             addRow(rows, "SIM", tx.sim_no.ifBlank { tx.provider })
 
             val assign = tx.needsAssignment()
-            val manualSend = tx.status == "Pending" &&
+            // Paid above every bundle range (existing customer): Send now · Schedule · Wait for top-up · Cancel — no fields.
+            val above = tx.status == "Pending" && tx.hold_reason == HOLD_KEPT_BALANCE && tx.service == "Unknown"
+            aboveRange = above
+            val manualSend = tx.status == "Pending" && tx.service != "Unknown" &&
                 (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_KEPT_BALANCE)   // waiting for top-up: no send on credit
             val scheduled = tx.status == "Scheduled"
             // Unsuccessful: Resend · Reschedule · Cancel.  Scheduled: Send now · Reschedule · Cancel.
-            binding.layoutManage.isVisible = assign || manualSend || scheduled || tx.status == "Unsuccessful"
+            val waiting = tx.status == "Pending"   // any order not yet dialled (no SIM, waiting for top-up, queued) can be cancelled
+            binding.layoutManage.isVisible = assign || manualSend || scheduled || waiting || tx.status == "Unsuccessful"
             binding.layoutRecharge.isVisible = assign
             binding.layoutService.isVisible = assign
-            binding.btnResolve.isVisible = assign
+            binding.btnResolve.isVisible = assign || above
+            binding.btnResolve.text = if (above) "Wait for top-up" else "Assign & validate"
             if (assign && binding.inputRecharge.text.isNullOrEmpty()) {
                 binding.inputRecharge.setText(tx.recharge)
                 binding.inputService.setText("", false)
             }
             if (assign) loadPackageChoices(tx.price)
-            binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend || scheduled
-            binding.btnResend.text = if (manualSend || scheduled) "Send now" else "Resend"
-            binding.btnSchedule.isVisible = tx.status == "Unsuccessful" || scheduled
-            binding.btnSchedule.text = "Reschedule"
-            binding.btnCancel.isVisible = assign || manualSend || scheduled || tx.status == "Unsuccessful"
+            binding.btnResend.isVisible = tx.status == "Unsuccessful" || manualSend || scheduled || above
+            binding.btnResend.text = if (manualSend || scheduled || above) "Send now" else "Resend"
+            binding.btnSchedule.isVisible = tx.status == "Unsuccessful" || scheduled || above
+            binding.btnSchedule.text = if (above) "Schedule" else "Reschedule"
+            binding.btnCancel.isVisible = assign || manualSend || scheduled || waiting || tx.status == "Unsuccessful"
 
             when (panelMode) {
                 PanelMode.ACTIVITY -> {
@@ -280,7 +293,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         DatePickerDialog(requireContext(), { _, y, m, d ->
             TimePickerDialog(requireContext(), { _, h, min ->
                 val at = LocalDateTime.of(y, m + 1, d, h, min).atZone(ZoneId.systemDefault()).toInstant()
-                lifecycleScope.launch { repo.schedule(txId, at); load() }
+                lifecycleScope.launch {
+                    if (aboveRange) repo.sendAboveRange(txId, at)?.let { android.widget.Toast.makeText(requireContext(), it, android.widget.Toast.LENGTH_LONG).show() }
+                    else repo.schedule(txId, at)
+                    load()
+                }
             }, now.hour, now.minute, true).show()
         }, now.year, now.monthValue - 1, now.dayOfMonth).show()
     }

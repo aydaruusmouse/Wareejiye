@@ -12,7 +12,7 @@ android {
         applicationId = "com.hage.system"
         minSdk = 26
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
-        buildConfigField("String", "DEFAULT_SERVER", "\"http://192.168.8.142:8080\"")
+        buildConfigField("String", "DEFAULT_SERVER", "\"http://10.170.28.87:8080\"")
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"

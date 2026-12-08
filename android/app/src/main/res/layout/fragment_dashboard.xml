@@ -22,12 +22,43 @@
             android:textColor="@color/hage_on_surface"
             android:textSize="15sp" />
 
-        <TextView
-            android:id="@+id/textDate"
-            android:layout_width="wrap_content"
+        <!-- Date, or a one-line subscription warning with a small Renew button (no extra height). -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/hage_muted"
-            android:textSize="13sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/textDate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/hage_muted"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRenewNow"
+                style="@style/Widget.MaterialComponents.Button.UnelevatedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="0dp"
+                android:text="Renew"
+                android:textAllCaps="false"
+                android:textSize="12sp"
+                android:visibility="gone"
+                app:backgroundTint="@color/status_failed"
+                app:cornerRadius="15dp"
+                xmlns:app="http://schemas.android.com/apk/res-auto" />
+        </LinearLayout>
 
         <!-- Reseller balance: one line — label, then SIM number + balance per SIM -->
         <LinearLayout

@@ -34,7 +34,7 @@ private fun newPassword(): String {
 class PortalError(message: String) : RuntimeException(message)
 
 object Portal {
-    const val EXPIRING_DAYS = 14L
+    const val EXPIRING_DAYS = 7L
     private const val ONLINE_MINUTES = 3L
 
     // ------------------------------------------------------------------ bootstrap
@@ -88,7 +88,9 @@ object Portal {
         val exp = runCatching { Instant.parse(expiresAt) }.getOrNull() ?: return "expired"
         val now = Instant.now()
         return when {
-            exp.isBefore(now) -> "expired"
+            exp.plus(graceDays().toLong(), ChronoUnit.DAYS).isBefore(now) -> "expired"
+            exp.isBefore(now) -> "grace"          // expired, still sending for the grace days
+
             Duration.between(now, exp).toDays() <= EXPIRING_DAYS -> "expiring"
             else -> "active"
         }
@@ -183,11 +185,21 @@ object Portal {
     fun resetPassword(id: String, actor: String): Credentials = transaction {
         val user = AppUsers.selectAll().where { AppUsers.businessId eq id }.firstOrNull() ?: throw PortalError("No app user")
         val password = newPassword()
-        AppUsers.update({ AppUsers.businessId eq id }) { it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()) }
+        AppUsers.update({ AppUsers.businessId eq id }) { it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()); it[mustChangePassword] = true }
         // Old sessions stop working: the phone must sign in again with the new password.
         Devices.update({ Devices.businessId eq id }) { it[revoked] = true }
         audit(actor, "business.reset_password", id, "phones signed out")
         Credentials(user[AppUsers.username], password)
+    }
+
+    /** Phone user changes their own password (current one required). This phone stays signed in. */
+    fun changePassword(businessId: String, current: String, new: String) = transaction {
+        val user = AppUsers.selectAll().where { AppUsers.businessId eq businessId }.firstOrNull() ?: throw PortalError("No app user")
+        if (!BCrypt.checkpw(current, user[AppUsers.passwordHash])) throw PortalError("Current password is wrong")
+        if (new.length < 6) throw PortalError("New password must be at least 6 characters")
+        AppUsers.update({ AppUsers.businessId eq businessId }) { it[passwordHash] = BCrypt.hashpw(new, BCrypt.gensalt()); it[mustChangePassword] = false }
+        audit("app", "business.change_password", businessId, "by phone")
+        mapOf("ok" to true)
     }
 
     fun devices(id: String): List<DeviceRow> = transaction {
@@ -217,20 +229,80 @@ object Portal {
 
     // ------------------------------------------------------------------ phone login / sync
 
+    // ------------------------------------------------------------------ renewal settings
+
+    private val RENEW_DEFAULTS = mapOf(
+        "renew_zaad_merchant" to "", "renew_edahab_merchant" to "",
+        "renew_zaad_ussd" to "", "renew_edahab_ussd" to "",          // e.g. *223*{MERCHANT}*{AMOUNT}# — blank = show number only
+        "renew_pct_month" to "10", "renew_pct_6month" to "55", "renew_grace_days" to "3",
+        "renew_remind_days" to "5", "renew_remind_time" to "09:00"   // daily reminder: N days before expiry, at this local time
+    )
+    fun setting(key: String): String = transaction {
+        Settings.selectAll().where { Settings.key eq key }.firstOrNull()?.get(Settings.value) ?: RENEW_DEFAULTS[key].orEmpty()
+    }
+    fun graceDays(): Int = setting("renew_grace_days").toIntOrNull()?.coerceIn(0, 30) ?: 3
+    fun renewSettings(): Map<String, String> = transaction { RENEW_DEFAULTS.keys.associateWith { setting(it) } }
+    fun saveRenewSettings(v: Map<String, String>, actor: String): Map<String, String> = transaction {
+        v.filterKeys { it in RENEW_DEFAULTS }.forEach { (k, x) -> Settings.upsert { it[key] = k; it[value] = x.trim() } }
+        audit(actor, "settings.renew", null, v.entries.joinToString { "${it.key}=${it.value}" })
+        renewSettings()
+    }
+
+    /** Month / 6 months / year for this business (yearly price from its plan; the others are % of it). */
+    private fun renewOptions(b: BusinessRow): List<RenewOption> {
+        if (b.yearlyPrice <= 0) return emptyList()
+        fun opt(label: String, days: Int, pct: Double): RenewOption {
+            val usd = Math.round(b.yearlyPrice * pct / 100 * 100) / 100.0
+            return RenewOption(label, days, usd, Math.round(usd * SLSH_PER_USD / 100) * 100.0)
+        }
+        return listOfNotNull(
+            setting("renew_pct_month").toDoubleOrNull()?.takeIf { it > 0 }?.let { opt("1 month", 30, it) },
+            setting("renew_pct_6month").toDoubleOrNull()?.takeIf { it > 0 }?.let { opt("6 months", 182, it) },
+            opt("1 year", 365, 100.0)
+        )
+    }
+
+    /** Business says in the app "I paid from another number": saved as unassigned, admin confirms with Assign. */
+    fun paymentClaim(businessId: String, r: PaymentClaimRequest) = transaction {
+        val b = business(businessId)
+        val ref = r.reference.trim()
+        val payer = r.payerPhone.filter(Char::isDigit).takeLast(9)
+        if (ref.length < 6) throw PortalError("Enter the transaction ID (Tix) from your payment SMS")
+        if (payer.length < 9) throw PortalError("Enter the number you paid from")
+        val note = "Claimed in app by ${b.name} [${b.id}] · ${r.period} · ${r.method}"
+        val existing = Payments.selectAll().where { Payments.reference eq ref }.firstOrNull()
+        if (existing != null) {
+            if (existing[Payments.businessId] != null) throw PortalError("This payment is already added to an account")
+            Payments.update({ Payments.id eq existing[Payments.id] }) { it[Payments.note] = note + " · " + existing[Payments.note] }
+        } else Payments.insert {
+            it[id] = newId(); it[Payments.businessId] = null; it[amount] = r.amount; it[currency] = r.currency
+            it[method] = r.method; it[paySource] = "claim"; it[payerPhone] = payer; it[reference] = ref
+            it[daysAdded] = 0; it[Payments.note] = note; it[recordedBy] = "app"; it[paidAt] = now()
+        }
+        audit("app", "payment.claim", businessId, "$ref from $payer ${r.amount} ${r.currency}")
+        mapOf("ok" to "true", "message" to "Thanks — we will confirm your payment shortly")
+    }
+
     fun account(businessId: String): AccountDto = transaction {
         val b = business(businessId)
-        val allowed = b.state == "active" || b.state == "expiring"
+        val allowed = b.state == "active" || b.state == "expiring" || b.state == "grace"
         AccountDto(
             businessId = b.id, businessName = b.name, status = b.status, expiresAt = b.expiresAt, plan = b.planName,
             allowed = allowed,
             ownerName = b.ownerName, phone = b.phone, username = b.username, payerPhones = b.payerPhones,
             yearlyPrice = b.yearlyPrice,
             maxDevices = Plans.selectAll().where { Plans.id eq b.planId }.firstOrNull()?.get(Plans.maxDevices) ?: 1,
+            graceDays = graceDays(),
+            renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
+                setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
+                setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,
+                setting("renew_remind_time").takeIf { Regex("""\d{1,2}:\d{2}""").matches(it) } ?: "09:00"),
             message = when (b.state) {
                 "suspended" -> "Account suspended — contact Hage admin"
                 "pending" -> "Waiting for Hage admin approval"
                 "expired" -> "Subscription expired — pay ${b.yearlyPrice} to renew"
                 "expiring" -> "Subscription ends in ${b.daysLeft} days"
+                "grace" -> "Subscription expired — sending stops in ${graceDays() + b.daysLeft} day(s). Renew now"
                 else -> "Active until ${localDate(b.expiresAt)}"
             }
         )
@@ -267,7 +339,7 @@ object Portal {
             it[appVersion] = ""; it[lastSync] = null; it[revoked] = false; it[createdAt] = now()
         }
         audit(user[AppUsers.username], "app.login", bid, deviceName)
-        AppLoginResponse("$did.$token", account(bid))
+        AppLoginResponse("$did.$token", account(bid), user[AppUsers.mustChangePassword])
     }
 
     /** Free trial for businesses that sign up themselves in the app. */
@@ -386,6 +458,8 @@ object Portal {
         val b = business(businessId)
         if (b.yearlyPrice <= 0) return 0
         val usd = if (currency == "SLSH") amount / SLSH_PER_USD else amount
+        // Exactly a month / 6 months / year price (±3%) → those days; otherwise proportional to the yearly price.
+        renewOptions(b).firstOrNull { o -> kotlin.math.abs(usd - o.usd) <= o.usd * 0.03 }?.let { return it.days }
         return Math.round(usd / b.yearlyPrice * 365).toInt()
     }
 
@@ -490,7 +564,7 @@ object Portal {
         Overview(
             businesses = list.size,
             active = list.count { it.state == "active" },
-            expiring = list.count { it.state == "expiring" },
+            expiring = list.count { it.state == "expiring" || it.state == "grace" },
             expired = list.count { it.state == "expired" },
             suspended = list.count { it.state == "suspended" },
             pending = list.count { it.state == "pending" },
@@ -500,7 +574,7 @@ object Portal {
             unassignedPayments = pays.count { it.businessId == null },
             transfersToday = txToday.size,
             successRateToday = if (done == 0) 0 else txToday.count { it.first == "Successful" } * 100 / done,
-            expiringSoon = list.filter { it.state == "pending" || it.state == "expiring" || it.state == "expired" }.sortedBy { it.daysLeft }.take(8),
+            expiringSoon = list.filter { it.state == "pending" || it.state == "expiring" || it.state == "grace" || it.state == "expired" }.sortedBy { it.daysLeft }.take(8),
             recentPayments = pays.take(8),
             collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty()
         )

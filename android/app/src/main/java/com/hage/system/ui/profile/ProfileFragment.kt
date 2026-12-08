@@ -39,6 +39,8 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 render()
             }
         }
+        b.btnChangePassword.setOnClickListener { askChangePassword() }
+        b.btnRenew.setOnClickListener { startActivity(android.content.Intent(requireContext(), com.hage.system.RenewActivity::class.java)) }
         b.btnLogout.visibility = View.GONE
     }
 
@@ -82,6 +84,8 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
             "Last error" to (BackendSync.lastError(ctx) ?: ""),
         ))
         b.btnSync.visibility = if (a == null) View.GONE else View.VISIBLE
+        b.btnChangePassword.visibility = b.btnSync.visibility; b.labelSecurity.visibility = b.btnSync.visibility
+        b.btnRenew.visibility = b.btnSync.visibility
     }
 
     private fun fmtDate(iso: String) = runCatching {
@@ -119,4 +123,48 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     }
 
     override fun onDestroyView() { super.onDestroyView(); _b = null }
+
+    /** Current password · new password (6+) · confirm — changed on the server; this phone stays signed in. */
+    private fun askChangePassword() {
+        val ctx = requireContext()
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        fun box(hint: String) = com.google.android.material.textfield.TextInputLayout(ctx).apply {
+            this.hint = hint
+            endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            addView(com.google.android.material.textfield.TextInputEditText(context).apply {
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            })
+        }
+        val cur = box("Current password"); val new = box("New password (at least 6 characters)"); val conf = box("Confirm new password")
+        val col = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
+            listOf(cur, new, conf).forEach { addView(it) }
+        }
+        fun v(l: com.google.android.material.textfield.TextInputLayout) = l.editText?.text?.toString().orEmpty()
+        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Change password").setView(col)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
+        dlg.setOnShowListener {
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { btn ->
+                listOf(cur, new, conf).forEach { it.error = null }
+                when {
+                    v(cur).isEmpty() -> { cur.error = "Enter your current password"; return@setOnClickListener }
+                    v(new).length < 6 -> { new.error = "At least 6 characters"; return@setOnClickListener }
+                    v(new) != v(conf) -> { conf.error = "Passwords do not match"; return@setOnClickListener }
+                    v(new) == v(cur) -> { new.error = "Choose a different password"; return@setOnClickListener }
+                }
+                btn.isEnabled = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val err = com.hage.system.data.BackendSync.changePassword(ctx, v(cur), v(new))
+                    btn.isEnabled = true
+                    if (err == null) {
+                        dlg.dismiss()
+                        android.widget.Toast.makeText(ctx, "Password changed", android.widget.Toast.LENGTH_LONG).show()
+                    } else if (err.contains("Current password", true)) cur.error = err
+                    else android.widget.Toast.makeText(ctx, err, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dlg.show()
+    }
 }

@@ -213,6 +213,17 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/btnSupport"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="16dp"
+                android:padding="8dp"
+                android:text="Need help? Contact support"
+                android:textColor="@color/hage_primary"
+                android:textSize="14sp" />
+
+            <TextView
                 android:id="@+id/btnCollectorMode"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -35,11 +35,33 @@ data class AccountDto(
     val username: String = "",
     @SerialName("payer_phones") val payerPhones: String = "",
     @SerialName("yearly_price") val yearlyPrice: Double = 0.0,
-    @SerialName("max_devices") val maxDevices: Int = 1
+    @SerialName("max_devices") val maxDevices: Int = 1,
+    @SerialName("grace_days") val graceDays: Int = 3,
+    val renew: RenewInfo? = null
 )
 
 @Serializable
-data class AppLoginResponse(val token: String, val account: AccountDto)
+data class RenewOption(val label: String, val days: Int, val usd: Double, val slsh: Double)
+
+@Serializable
+data class RenewInfo(
+    @SerialName("zaad_merchant") val zaadMerchant: String,
+    @SerialName("edahab_merchant") val edahabMerchant: String,
+    @SerialName("zaad_ussd") val zaadUssd: String,
+    @SerialName("edahab_ussd") val edahabUssd: String,
+    val options: List<RenewOption>,
+    @SerialName("remind_days") val remindDays: Int = 5,
+    @SerialName("remind_time") val remindTime: String = "09:00"
+)
+
+@Serializable
+data class PaymentClaimRequest(
+    val method: String, @SerialName("payer_phone") val payerPhone: String, val reference: String,
+    val amount: Double = 0.0, val currency: String = "SLSH", val period: String = ""
+)
+
+@Serializable
+data class AppLoginResponse(val token: String, val account: AccountDto, @SerialName("must_change_password") val mustChangePassword: Boolean)
 
 @Serializable
 data class TxDto(
@@ -294,3 +316,6 @@ data class BusinessSales(
 
 @Serializable
 data class DayAmount(val day: String, val amount: Double, val count: Int)
+
+@Serializable
+data class ChangePasswordRequest(val current: String, val new: String)

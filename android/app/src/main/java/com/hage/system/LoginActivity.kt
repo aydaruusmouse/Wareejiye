@@ -26,6 +26,7 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.btnSupport.setOnClickListener { com.hage.system.ui.more.SupportDialog.show(this) }
         binding.inputServer.setText(BackendSync.serverUrl(this))
 
         // Hidden admin tools: long-press the logo for the server field and payment-collector setup.
@@ -116,7 +117,9 @@ class LoginActivity : AppCompatActivity() {
             if (res != null) err.text = res
             else {
                 if (mode == Mode.SIGN_UP) Toast.makeText(this@LoginActivity, "Account created — waiting for admin approval. You'll be able to send once approved.", Toast.LENGTH_LONG).show()
-                openApp()
+                if (BackendSync.mustChangePassword(this@LoginActivity)) {
+                    ChangePasswordActivity.start(this@LoginActivity, pass); finish()
+                } else openApp()
             }
         }
     }
