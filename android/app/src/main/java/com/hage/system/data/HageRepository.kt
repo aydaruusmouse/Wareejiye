@@ -475,18 +475,28 @@ class HageRepository(private val db: HageRoomDatabase) {
         val C = com.hage.system.data.Categories
         val enabled = db.priceDao().getAll().filter { it.enabled }
         val code = C.codeOf(chosen)
-        val p = C.bundleFor(enabled, code, tx.price)
+        // Dollar payment (898): the amount is the bundle's Data (0.12 / 0.25 / 0.5 / 1) — chosen category first.
+        val usd = if (tx.currency == "USD") enabled.filter { kotlin.math.abs(it.data_cost - tx.price) < 0.0001 } else emptyList()
+        val p = usd.firstOrNull { C.codeOf(it) == code } ?: usd.firstOrNull()
+            ?: C.bundleFor(enabled, code, tx.price)
             ?: enabled.map { C.codeOf(it) }.filter { it.isNotEmpty() && it != code }.distinct()
                 .firstNotNullOfOrNull { C.bundleFor(enabled, it, tx.price) }
             ?: enabled.filter { (it.amount >= 100) == (tx.price >= 100) }.minByOrNull { it.amount }   // too little: top up towards the cheapest
             ?: chosen
         val min = if (p.min_amount > 0) p.min_amount else p.amount
         val max = if (p.max_amount > 0) p.max_amount else Double.MAX_VALUE
-        val ok = tx.price in min..max
+        val ok = (usd.isNotEmpty()) || tx.price in min..max
         // Below the minimum: wait for a top-up (the money is kept and a later payment is added to it).
         // Above the maximum: keep the money as balance (send manually or refund). Never "Invalid".
-        val hold = when { tx.price < min -> HOLD_TOPUP; !ok -> HOLD_KEPT_BALANCE; else -> null }
-        val extra = if (ok) tx.price - p.amount else 0.0
+        if (tx.currency == "USD" && usd.isEmpty()) {
+            // Dollar amount that is no bundle's Data: nothing to send.
+            db.transactionDao().upsert(tx.copy(recharge = recharge, status = "Invalid", hold_reason = null,
+                failure_reason = "USD ${tx.price} does not match any bundle value (package Data)"))
+            addActivity(id, "Assigned — USD ${tx.price} matches no bundle Data → Invalid")
+            return
+        }
+        val hold = when { tx.currency == "USD" -> null; tx.price < min -> HOLD_TOPUP; !ok -> HOLD_KEPT_BALANCE; else -> null }
+        val extra = if (ok && tx.currency != "USD") tx.price - p.amount else 0.0
         val kept = if (ok) maxOf(0.0, extra) else tx.price
         val provider = p.provider.ifBlank { tx.provider }
         fun f(v: Double) = "%,.0f".format(v)

@@ -168,7 +168,12 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         // Dollar payment: the amount is the bundle's dollar value (package "Data", e.g. 0.12 / 0.25 / 0.5 / 1).
         if (parsed.currency == "USD" && recharge.isNotBlank()) {
             val all = db.priceDao().getAll().filter { it.enabled && kotlin.math.abs(it.data_cost - parsed.amount) < 0.0001 }
-            val usdMatch = all.firstOrNull { pkg != null && it.service == pkg.service } ?: all.firstOrNull()
+            // Same Data in several categories (0.5, 1): the customer's preferred category. Only one has it (0.12, 0.25): that one.
+            val C = com.hage.system.data.Categories
+            val prefCode = pkg?.let { cp -> db.priceDao().getAll().firstOrNull { it.service.equals(cp.service, true) && it.amount == cp.price }
+                ?: db.priceDao().getAll().firstOrNull { it.service.equals(cp.service, true) } }?.let { C.codeOf(it) }.orEmpty()
+            val usdMatch = all.firstOrNull { prefCode.isNotEmpty() && C.codeOf(it) == prefCode }
+                ?: all.firstOrNull { pkg != null && it.service.equals(pkg.service, true) } ?: all.firstOrNull()
             val id = if (usdMatch != null) {
                 val hold = if (usdMatch.auto_send && pkg?.auto_send != false) null else HOLD_AUTO_SEND_OFF
                 createTx(parsed, "Pending", hold, recharge, usdMatch.service, usdMatch.provider, usdMatch.data_cost, fp, null)
