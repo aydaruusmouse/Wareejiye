@@ -185,7 +185,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 text = if (tx.currency == "SLSH" && earlier > 0) "SLSH " + "%,.0f".format(tx.price + earlier) + "  (" + "%,.0f".format(earlier) + " + " + "%,.0f".format(tx.price) + ")"
                     else if (tx.currency == "SLSH" && extraPaid > 0) "SLSH " + "%,.0f".format(bundlePrice)
                     else if (tx.currency == "SLSH") "SLSH " + "%,.0f".format(tx.price) else formatMoney(tx.price)
-                textSize = 28f
+                textSize = 22f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
             })
@@ -293,7 +293,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             letterSpacing = 0.08f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.hage_muted))
-            setPadding(0, (18 * resources.displayMetrics.density).toInt(), 0, (2 * resources.displayMetrics.density).toInt())
+            setPadding(0, (8 * resources.displayMetrics.density).toInt(), 0, (2 * resources.displayMetrics.density).toInt())
         })
     }
 
