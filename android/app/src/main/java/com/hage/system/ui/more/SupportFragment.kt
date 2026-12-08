@@ -16,9 +16,9 @@ import com.hage.system.R
 
 /** App support contacts. Fill these in to show the cards; blank ones stay hidden. */
 object SupportInfo {
-    const val PHONE = ""
-    const val WHATSAPP = ""
-    const val EMAIL = ""
+    const val PHONE = "+252639666639"
+    const val WHATSAPP = "+252656265990"
+    const val EMAIL = "support@nasiye.net"
 }
 
 class SupportFragment : Fragment() {
