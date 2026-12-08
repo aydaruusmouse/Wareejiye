@@ -264,6 +264,19 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val max = if (p.max_amount > 0) maxOf(p.max_amount, p.amount) else p.amount
         fun fmt(v: Double) = "%,.0f".format(v)
         val waiting = db.transactionDao().getAll().filter { it.sender == parsed.senderNumber && it.status == "Pending" && (it.hold_reason == HOLD_TOPUP || it.hold_reason == HOLD_KEPT_BALANCE) }
+        // Customer owes money (a bundle was sent on credit): this payment first pays the debt. When it does not go
+        // beyond the debt, it is recorded on the order it paid for (status Combined), not as a new order.
+        if (customer.balance < 0 && total <= 0.5) {
+            val owedOn = db.transactionDao().getAll()
+                .filter { it.sender == parsed.senderNumber && it.status == "Successful" && it.activity_json.contains("sent from balance") }
+                .maxByOrNull { it.created_at }
+            val ref = owedOn?.id?.take(8)
+            val id = createTx(parsed, "Combined", null, recharge, p.service, p.provider, p.data_cost, fp,
+                "Paid ${fmt(parsed.amount)} of ${fmt(-customer.balance)} owed" + (ref?.let { " — combined into order $it" } ?: ""))
+            db.customerDao().upsert(customer.copy(balance = total, transaction_count = customer.transaction_count + 1))
+            Log.i(tag, "Debt payment: sender=${parsed.senderNumber} paid=${parsed.amount} → balance=$total")
+            return id
+        }
         val (id, newBalance) = when {
             total < min -> createTx(parsed, "Pending", HOLD_TOPUP, recharge, p.service, p.provider, p.data_cost, fp,
                 "Waiting for top-up: has ${fmt(total)} of minimum ${fmt(min)}") to total
