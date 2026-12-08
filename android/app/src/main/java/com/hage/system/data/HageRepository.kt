@@ -392,7 +392,7 @@ class HageRepository(private val db: HageRoomDatabase) {
         val after = before - price
         customer?.let { db.customerDao().upsert(it.copy(balance = after)) }
         db.transactionDao().getAll()
-            .filter { it.id != id && it.sender == tx.sender && it.status == "Pending" && it.hold_reason == HOLD_TOPUP }
+            .filter { it.id != id && it.sender == tx.sender && it.status == "Pending" && (it.hold_reason == HOLD_TOPUP || it.hold_reason == HOLD_KEPT_BALANCE) }
             .forEach { w ->
                 db.transactionDao().upsert(w.copy(status = "Combined", hold_reason = null,
                     failure_reason = "Combined into order ${id.take(8)} (sent manually)"))

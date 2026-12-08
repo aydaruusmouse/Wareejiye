@@ -150,7 +150,12 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             return pre.id
         }
 
-        val customer = db.customerDao().getByPhone(parsed.senderNumber)
+        // Wallet = only money the records still back: unrefunded extras and payments still waiting (not refunded,
+        // cancelled or already used). A refund, even one ZAAD did not confirm in the app, never counts as balance again.
+        val customer = db.customerDao().getByPhone(parsed.senderNumber)?.let { c ->
+            val w = walletFromRecords(c.phone)
+            if (w < c.balance - 0.5) { Log.i(tag, "Wallet ${c.phone}: stored ${c.balance} but records back only $w — using $w"); c.copy(balance = w) } else c
+        }
         if (db.blockedDao().getByPhone(parsed.senderNumber) != null || (customer != null && customer.status != "Active")) {
             return createTx(parsed, "Blocked", null, "", "", "", 0.0, fp, null)
         }
@@ -255,7 +260,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         // total − price goes to the customer's wallet. Above max amount (e.g. 3000) with no bundle matching: Pending.
         val max = if (p.max_amount > 0) maxOf(p.max_amount, p.amount) else p.amount
         fun fmt(v: Double) = "%,.0f".format(v)
-        val waiting = db.transactionDao().getAll().filter { it.sender == parsed.senderNumber && it.status == "Pending" && it.hold_reason == HOLD_TOPUP }
+        val waiting = db.transactionDao().getAll().filter { it.sender == parsed.senderNumber && it.status == "Pending" && (it.hold_reason == HOLD_TOPUP || it.hold_reason == HOLD_KEPT_BALANCE) }
         val (id, newBalance) = when {
             total < min -> createTx(parsed, "Pending", HOLD_TOPUP, recharge, p.service, p.provider, p.data_cost, fp,
                 "Waiting for top-up: has ${fmt(total)} of minimum ${fmt(min)}") to total
@@ -288,6 +293,20 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         }
         Log.i(tag, "Balance rules: sender=${parsed.senderNumber} paid=${parsed.amount} total=$total min=$min max=$max → balance=$newBalance")
         return id
+    }
+
+    /** Customer money the order records still back (see createFromPayment). */
+    private suspend fun walletFromRecords(phone: String): Double {
+        val refunded = com.hage.system.moduleB.WalletRefund.REFUND_MARK
+        val excessRx = Regex("""Excess ([\d,]+(?:\.\d+)?) kept""")
+        return db.transactionDao().getAll().filter { it.sender == phone && !it.activity_json.contains(refunded) && !it.activity_json.contains("Refunded") }
+            .sumOf { t ->
+                when {
+                    t.status == "Pending" && (t.hold_reason == HOLD_TOPUP || t.hold_reason == HOLD_KEPT_BALANCE) -> t.price
+                    t.status == "Cancelled" -> 0.0
+                    else -> excessRx.find(t.activity_json)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
+                }
+            }
     }
 
     /** Updates the SIM route balance from a Provider B balance SMS; returns true if a balance was read. */
