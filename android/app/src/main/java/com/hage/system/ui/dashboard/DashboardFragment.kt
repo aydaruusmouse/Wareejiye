@@ -36,7 +36,9 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentDashboardBinding.bind(view)
         repo = HageRepository((requireActivity().application as HageApplication).db)
-        val name = com.hage.system.ussd.OperatorPrefs(requireContext()).displayName.ifBlank { "Operator" }
+        // Account (business) name from the cloud login, e.g. "Khadar" or "Cantra"; else the operator name.
+        val name = com.hage.system.data.BackendSync.account(requireContext())?.businessName?.takeIf { it.isNotBlank() }
+            ?: com.hage.system.ussd.OperatorPrefs(requireContext()).displayName.ifBlank { "Operator" }
         binding.textWelcome.text = "Hello, $name"
         binding.textDate.text = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM").format(java.time.LocalDate.now())
 
