@@ -147,7 +147,7 @@ data class CollectorSmsResponse(val recorded: Boolean, val matched: Boolean, val
 // ======================= Admin portal =======================
 
 @Serializable
-data class LoginRequest(val username: String, val password: String)
+data class LoginRequest(val username: String, val password: String, val code: String = "")
 
 @Serializable
 data class LoginResponse(val token: String, val name: String, val role: String)

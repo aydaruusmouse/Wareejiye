@@ -24,7 +24,9 @@ data class Config(
     val ownerUser: String,
     val ownerPassword: String,
     val collectorKey: String,
-    val jwtSecret: String
+    val jwtSecret: String,
+    /** AES-256 key for the encrypted daily database backups (keep a copy somewhere safe, off the server). */
+    val backupKey: String
 ) {
     companion object {
         private val dataDir = File("data").apply { mkdirs() }
@@ -33,11 +35,11 @@ data class Config(
             Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(bytes).also { SecureRandom().nextBytes(it) })
 
         /** Env value, else a value stored in data/<file>, else a new random one saved there. */
-        private fun persisted(env: String, file: String, onCreate: (String) -> Unit = {}): String {
+        private fun persisted(env: String, file: String, make: () -> String = { secret() }, onCreate: (String) -> Unit = {}): String {
             System.getenv(env)?.takeIf { it.isNotBlank() }?.let { return it }
             val f = File(dataDir, file)
             if (f.exists()) return f.readText().trim()
-            return secret().also { f.writeText(it); onCreate(it) }
+            return make().also { f.writeText(it); onCreate(it) }
         }
 
         fun load(): Config = Config(
@@ -52,7 +54,10 @@ data class Config(
             collectorKey = persisted("HAGE_COLLECTOR_KEY", "collector.key") {
                 println("==> Payment-collector key created (saved in backend/data/collector.key)")
             },
-            jwtSecret = persisted("HAGE_JWT_SECRET", "jwt.secret")
+            jwtSecret = persisted("HAGE_JWT_SECRET", "jwt.secret"),
+            backupKey = persisted("HAGE_BACKUP_KEY", "backup.key", { secret(32) }) {
+                println("==> Backup key created (saved in backend/data/backup.key) — copy it somewhere safe")
+            }
         )
     }
 }

@@ -61,6 +61,37 @@ object Portal {
 
     // ------------------------------------------------------------------ admin login
 
+    // ------------------------------------------------------------------ two-step login
+
+    /** Active authenticator secret for this admin, or null when two-step login is off. */
+    fun adminTotp(username: String): String? = transaction {
+        Admins.selectAll().where { Admins.username eq username.trim().lowercase() }.firstOrNull()?.get(Admins.totpSecret)
+    }
+
+    /** Starts setup: a new secret the admin adds to their authenticator app; active only after [totpEnable]. */
+    fun totpSetup(username: String): Map<String, String> = transaction {
+        val secret = Totp.newSecret()
+        Admins.update({ Admins.username eq username }) { it[totpPending] = secret }
+        mapOf("secret" to secret, "uri" to Totp.uri(username, secret))
+    }
+
+    fun totpEnable(username: String, code: String) = transaction {
+        val row = Admins.selectAll().where { Admins.username eq username }.firstOrNull() ?: throw PortalError("Unknown admin")
+        val pending = row[Admins.totpPending] ?: throw PortalError("Start the setup first")
+        if (!Totp.verify(pending, code)) throw PortalError("Wrong code — check the phone's time and try the newest code")
+        Admins.update({ Admins.username eq username }) { it[totpSecret] = pending; it[totpPending] = null }
+        audit(username, "admin.2fa_on", null, "")
+        mapOf("ok" to true)
+    }
+
+    fun totpDisable(username: String, code: String) = transaction {
+        val secret = adminTotp(username) ?: throw PortalError("Two-step login is not on")
+        if (!Totp.verify(secret, code)) throw PortalError("Wrong code")
+        Admins.update({ Admins.username eq username }) { it[totpSecret] = null; it[totpPending] = null }
+        audit(username, "admin.2fa_off", null, "")
+        mapOf("ok" to true)
+    }
+
     fun adminLogin(username: String, password: String): Pair<String, String>? = transaction {
         val row = Admins.selectAll().where { Admins.username eq username.trim().lowercase() }.firstOrNull() ?: return@transaction null
         if (!BCrypt.checkpw(password, row[Admins.passwordHash])) null else row[Admins.username] to row[Admins.role]

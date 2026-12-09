@@ -39,7 +39,9 @@ object WalletRefund {
         val phone = customer.phone.filter { it.isDigit() }
         val code = "*220*$phone*${"%.0f".format(amount)}#"
         Log.i(TAG, "Refund ${"%.0f".format(amount)} to $phone via SIM ${route.sim_no}")
-        val results = SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, pin)
+        val results = com.hage.system.data.DialLock.during("Sending refund…", "${"%,.0f".format(amount)} → $phone") {
+            SendMoneyUssdInteractive.dialThenReply(context, UssdExecutor(context, route.subscription_id), code, pin)
+        }
 
         val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
         val failed = results.filterIsInstance<UssdResult.Failure>().firstOrNull()

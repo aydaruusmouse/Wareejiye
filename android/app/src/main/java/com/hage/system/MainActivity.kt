@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         supportActionBar?.setDisplayShowTitleEnabled(false)
         setupPullToRefresh()
         setupSendSwitch()
+        setupDialLock()
         fillDrawerHeader()
 
         binding.navView.setNavigationItemSelectedListener { item ->
@@ -215,6 +216,21 @@ class MainActivity : AppCompatActivity() {
             R.id.nav_settings -> navigateTo(SettingsFragment(), "Settings", "Settings")
             R.id.nav_support -> navigateTo(SupportFragment(), "Support", "Support")
             else -> binding.navView.menu.performIdentifierAction(id, 0)
+        }
+    }
+
+    /** Lock card over the whole app while a transfer is dialled; removed automatically when the dial ends. */
+    private fun setupDialLock() {
+        val overlay = layoutInflater.inflate(R.layout.overlay_ussd_running, null)
+        addContentView(overlay, android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        val title = overlay.findViewById<android.widget.TextView>(R.id.textLockTitle)
+        val detail = overlay.findViewById<android.widget.TextView>(R.id.textLockDetail)
+        lifecycleScope.launch {
+            com.hage.system.data.DialLock.state.collect { s ->
+                if (s != null) { title.text = s.title; detail.text = s.detail; overlay.bringToFront() }
+                overlay.visibility = if (s != null) android.view.View.VISIBLE else android.view.View.GONE
+            }
         }
     }
 

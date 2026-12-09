@@ -276,7 +276,10 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
         )
         addActivity(tx.id, "Dispatch started via SIM ${route.sim_no}")
 
-        val result = BundleUssdDispatcher.dispatch(context, route, tx.recharge, serviceCode)
+        // The app is locked (white card over a dimmed screen) while the bundle is dialled.
+        val result = com.hage.system.data.DialLock.during("Sending bundle…", "${pkg.service} → ${tx.recharge}") {
+            BundleUssdDispatcher.dispatch(context, route, tx.recharge, serviceCode)
+        }
         result.confirmationText?.let { addActivity(tx.id, "Carrier response: $it") }
 
         // Re-read so the activity entries written above are not overwritten by the stale snapshot.

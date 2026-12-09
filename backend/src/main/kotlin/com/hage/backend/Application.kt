@@ -32,9 +32,14 @@ import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.Date
 
-fun main() {
+const val ADMIN_COOKIE = "hage_admin"
+
+fun main(args: Array<String>) {
     val cfg = Config.load()
+    if (args.firstOrNull() == "decrypt-backup" && args.size == 3) { Backups.decryptFile(cfg, args[1], args[2]); return }
     Db.init(cfg)
+    Backups.lockDownDataDir()
+    Backups.schedule(cfg)
     Portal.bootstrap(cfg)
     println("==> Hage admin portal on http://localhost:${cfg.port}  (owner login: ${cfg.ownerUser})")
     embeddedServer(Netty, port = cfg.port, host = "0.0.0.0") { module(cfg) }.start(wait = true)
@@ -66,6 +71,11 @@ fun Application.module(cfg: Config) {
     install(Authentication) {
         jwt("admin") {
             verifier(JWT.require(algorithm).withIssuer("hage-admin").build())
+            // The portal sends the token in an HttpOnly cookie (page scripts cannot read it); a Bearer header still works.
+            authHeader { call ->
+                call.request.cookies[ADMIN_COOKIE]?.let { io.ktor.http.auth.HttpAuthHeader.Single("Bearer", it) }
+                    ?: call.request.headers["Authorization"]?.let { h -> runCatching { io.ktor.http.auth.parseAuthorizationHeader(h) }.getOrNull() }
+            }
             validate { cred -> if (cred.payload.subject != null) JWTPrincipal(cred.payload) else null }
         }
     }
@@ -77,7 +87,7 @@ fun Application.module(cfg: Config) {
         // ======================= Business phones =======================
         post("/api/app/login") {
             val r = call.receive<AppLoginRequest>()
-            val ip = call.request.local.remoteAddress
+            val ip = NetRules.clientIp(call)
             LoginGuard.check("app", r.username, ip)
             val res = try { Portal.appLogin(r.username, r.password, r.deviceName) }
                 catch (e: PortalError) { LoginGuard.failed("app", r.username, ip); throw e }
@@ -121,21 +131,47 @@ fun Application.module(cfg: Config) {
         // ======================= Admin portal =======================
         post("/api/admin/login") {
             val r = call.receive<LoginRequest>()
-            val ip = call.request.local.remoteAddress
+            if (!NetRules.adminAllowed(call)) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Not allowed from this network"))
+            val ip = NetRules.clientIp(call)
             try { LoginGuard.check("admin", r.username, ip) }
             catch (e: PortalError) { return@post call.respond(HttpStatusCode.TooManyRequests, mapOf("error" to e.message)) }
             val (user, role) = Portal.adminLogin(r.username, r.password)
                 ?: run { LoginGuard.failed("admin", r.username, ip)
                     return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Wrong username or password")) }
+            // Two-step login: the 6-digit authenticator code is required when it is turned on.
+            Portal.adminTotp(user)?.let { secret ->
+                if (r.code.isBlank()) return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Enter the 6-digit code", "need_code" to "true"))
+                if (!Totp.verify(secret, r.code)) {
+                    LoginGuard.failed("admin", r.username, ip)
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Wrong code", "need_code" to "true"))
+                }
+            }
             LoginGuard.succeeded("admin", r.username)
             val token = JWT.create().withIssuer("hage-admin").withSubject(user).withClaim("role", role)
                 .withExpiresAt(Date(System.currentTimeMillis() + 12 * 3600_000L)).sign(algorithm)
             Portal.audit(user, "admin.login", null, "")
-            call.respond(LoginResponse(token, user.replaceFirstChar { it.uppercase() }, role))
+            call.response.cookies.append(io.ktor.http.Cookie(
+                ADMIN_COOKIE, token, maxAge = 12 * 3600, path = "/", httpOnly = true,
+                secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict")))
+            call.respond(LoginResponse("", user.replaceFirstChar { it.uppercase() }, role))
+        }
+        post("/api/admin/logout") {
+            call.response.cookies.append(io.ktor.http.Cookie(ADMIN_COOKIE, "", maxAge = 0, path = "/", httpOnly = true,
+                secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict")))
+            call.respond(mapOf("ok" to true))
         }
 
         authenticate("admin") {
             route("/api/admin") {
+                // Optional allow-list (HAGE_ADMIN_ALLOW): admin API only from these addresses.
+                intercept(io.ktor.server.application.ApplicationCallPipeline.Plugins) {
+                    if (!NetRules.adminAllowed(call)) { call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Not allowed from this network")); finish() }
+                }
+                get("/me") { call.respond(mapOf("name" to call.actor().replaceFirstChar { it.uppercase() }, "role" to call.role(),
+                    "two_step" to (Portal.adminTotp(call.actor()) != null).toString())) }
+                post("/2fa/setup") { call.respond(Portal.totpSetup(call.actor())) }
+                post("/2fa/enable") { call.respond(Portal.totpEnable(call.actor(), call.receive<Map<String, String>>()["code"].orEmpty())) }
+                post("/2fa/disable") { call.respond(Portal.totpDisable(call.actor(), call.receive<Map<String, String>>()["code"].orEmpty())) }
                 get("/overview") { call.respond(Portal.overview()) }
                 get("/sales") { val (f, t) = call.period(); call.respond(Portal.salesByBusiness(f, t)) }
 

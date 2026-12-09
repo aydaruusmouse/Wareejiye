@@ -22,6 +22,9 @@ object Admins : Table("admins") {
     val passwordHash = varchar("password_hash", 100)
     val role = varchar("role", 16)                 // owner | staff
     val createdAt = varchar("created_at", 40)
+    /** Two-step login: active authenticator secret (null = off) and one being set up. */
+    val totpSecret = varchar("totp_secret", 64).nullable()
+    val totpPending = varchar("totp_pending", 64).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

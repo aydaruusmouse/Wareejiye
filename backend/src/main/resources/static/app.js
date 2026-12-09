@@ -1,7 +1,8 @@
 // T-Transfer Admin Portal — manage businesses, their app credentials, yearly payments and activity.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
-const S = { token: localStorage.getItem("hage_admin_token"), user: localStorage.getItem("hage_admin_user"), page: "overview", biz: null, sub: "summary", payFilter: "all", plans: [], businesses: [] };
+try { localStorage.removeItem("hage_admin_token"); } catch (e) {}
+const S = { user: localStorage.getItem("hage_admin_user"), page: "overview", biz: null, sub: "summary", payFilter: "all", plans: [], businesses: [] };
 
 const money = (n, cur = "USD") => (cur === "SLSH" ? "SLSH " + Number(n || 0).toLocaleString() : "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const num = (n) => Number(n || 0).toLocaleString();
@@ -13,7 +14,7 @@ const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w)
 const stateBadge = (s) => `<span class="state st-${esc(s)}">${esc(s)}</span>`;
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", Authorization: "Bearer " + S.token } });
+  const res = await fetch(path, { ...opts, credentials: "same-origin", headers: { "Content-Type": "application/json" } });
   if (res.status === 401) { logout(); throw new Error("Signed out"); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText);
@@ -24,15 +25,43 @@ const post = (p, b) => api(p, { method: "POST", body: JSON.stringify(b || {}) })
 // ---------------- Login ----------------
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("#loginError").textContent = "";
-  const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: $("#username").value, password: $("#password").value }) });
-  if (!res.ok) { $("#loginError").textContent = "Wrong username or password"; return; }
-  const r = await res.json();
-  S.token = r.token; S.user = `${r.name} · ${r.role}`;
-  localStorage.setItem("hage_admin_token", S.token); localStorage.setItem("hage_admin_user", S.user);
+  const res = await fetch("/api/admin/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("#username").value, password: $("#password").value, code: $("#code").value.trim() }) });
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (r.need_code) { $("#codeField").classList.remove("hidden"); $("#code").focus(); }
+    $("#loginError").textContent = r.error || "Wrong username or password"; return;
+  }
+  S.user = `${r.name} · ${r.role}`;
+  localStorage.setItem("hage_admin_user", S.user);
+  $("#code").value = ""; $("#codeField").classList.add("hidden");
   start();
 });
-function logout() { localStorage.removeItem("hage_admin_token"); S.token = null; $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
-$("#logout").onclick = logout;
+function logout() {
+  clearInterval(S.timer);
+  $("#app").classList.add("hidden"); $("#login").classList.remove("hidden");
+}
+$("#logout").onclick = async () => { await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}); logout(); };
+
+// ---------------- Two-step login ----------------
+$("#security").onclick = async () => {
+  const me = await api("/api/admin/me");
+  if (me.two_step === "true") {
+    modal("Two-step login is ON", [
+      { html: `<p>Each sign-in asks for the 6-digit code from your authenticator app.</p><p class="muted">To turn it off, enter a current code.</p>` },
+      { name: "code", label: "Current 6-digit code", required: true },
+    ], async (d) => { await post("/api/admin/2fa/disable", { code: d.code }); closeModal(); alert("Two-step login is now OFF"); }, "Turn off");
+    return;
+  }
+  const s = await post("/api/admin/2fa/setup");
+  modal("Turn on two-step login", [
+    { html: `<ol class="steps"><li>Install <b>Google Authenticator</b> (or Microsoft Authenticator) on your phone.</li>
+      <li>Tap <b>+</b> → <b>Enter a setup key</b>. Account: <b>T-Transfer</b>, key:</li></ol>
+      <p class="creds"><b style="letter-spacing:2px;word-break:break-all">${esc(s.secret.replace(/(.{4})/g, "$1 ").trim())}</b></p>
+      <p class="muted">Keep this key private. Then type the 6-digit code the app shows:</p>` },
+    { name: "code", label: "6-digit code", required: true },
+  ], async (d) => { await post("/api/admin/2fa/enable", { code: d.code }); closeModal(); alert("Two-step login is ON. Sign-ins now need the code."); }, "Turn on");
+};
 
 // ---------------- Navigation ----------------
 function show(page) {
@@ -470,7 +499,7 @@ async function start() {
   show("overview");
   clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden")) load(); }, 20_000);
 }
-S.token ? start() : logout();
+api("/api/admin/me").then((me) => { S.user = `${me.name} · ${me.role}`; start(); }).catch(() => logout());
 
 // Renewal: where businesses pay (ZAAD / eDahab merchant), period prices and grace days — shown in the app's Renew page.
 $("#renewSettings").onclick = async () => {

@@ -1,44 +1,87 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Lock card shown while a transfer is being dialled: the app is dimmed and blocked; it unlocks by itself. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/overlayUssdRunning"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#99000000"
+    android:background="#8C1B1F2A"
     android:clickable="true"
     android:focusable="true"
+    android:elevation="24dp"
     android:visibility="gone">
 
     <com.google.android.material.card.MaterialCardView
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:layout_marginHorizontal="32dp"
-        app:cardBackgroundColor="@color/hage_card"
-        app:cardCornerRadius="12dp"
-        app:contentPadding="28dp">
+        android:layout_marginHorizontal="36dp"
+        app:cardBackgroundColor="@android:color/white"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="8dp"
+        app:strokeWidth="0dp"
+        app:contentPaddingBottom="28dp"
+        app:contentPaddingLeft="24dp"
+        app:contentPaddingRight="24dp"
+        app:contentPaddingTop="28dp">
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
-            android:minWidth="220dp"
             android:orientation="vertical">
 
-            <ProgressBar
+            <FrameLayout
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/bg_lock_circle">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_form_lock"
+                    app:tint="@color/hage_primary_dark" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/textLockTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:indeterminateTint="@color/hage_primary" />
+                android:layout_marginTop="18dp"
+                android:gravity="center"
+                android:text="Sending transfer…"
+                android:textColor="@color/hage_on_surface"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/textLockDetail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:textColor="@color/hage_muted"
+                android:textSize="14sp" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:indeterminate="true"
+                app:indicatorColor="@color/hage_primary"
+                app:trackColor="@color/hage_primary_container"
+                app:trackCornerRadius="4dp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="14dp"
                 android:gravity="center"
-                android:text="@string/ussd_running_overlay"
-                android:textColor="@color/hage_on_surface"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:text="The screen unlocks by itself when dialling ends."
+                android:textColor="@color/hage_hint"
+                android:textSize="12sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 </FrameLayout>
