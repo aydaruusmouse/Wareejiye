@@ -35,3 +35,7 @@ backend/build/
 backend/.gradle/
 backend/.kotlin/
 android/.kotlin/
+
+# Customer data exports and Python cache — never commit
+exports/
+__pycache__/

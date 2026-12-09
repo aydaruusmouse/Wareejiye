@@ -86,7 +86,7 @@ class LoginActivity : AppCompatActivity() {
                 binding.inputOwner.text.toString().isBlank() -> { err.text = "Enter your full name"; return }
                 binding.inputPhone.text.toString().count { it.isDigit() } < 7 -> { err.text = "Enter a valid phone number"; return }
                 email.isNotEmpty() && !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> { err.text = "Enter a valid email"; return }
-                pass.length < 6 -> { err.text = "Password must be at least 6 characters"; return }
+                pass.let { (it.length < 8 || it.none(Char::isLetter) || it.none(Char::isDigit)) } -> { err.text = "Password must be at least 8 characters with letters and numbers"; return }
                 pass != binding.inputConfirm.text.toString() -> { err.text = "Passwords do not match"; return }
             }
         } else if (user.isBlank() || pass.isBlank()) {

@@ -196,7 +196,7 @@ object Portal {
     fun changePassword(businessId: String, current: String, new: String) = transaction {
         val user = AppUsers.selectAll().where { AppUsers.businessId eq businessId }.firstOrNull() ?: throw PortalError("No app user")
         if (!BCrypt.checkpw(current, user[AppUsers.passwordHash])) throw PortalError("Current password is wrong")
-        if (new.length < 6) throw PortalError("New password must be at least 6 characters")
+        LoginGuard.checkPassword(new, "New password")
         AppUsers.update({ AppUsers.businessId eq businessId }) { it[passwordHash] = BCrypt.hashpw(new, BCrypt.gensalt()); it[mustChangePassword] = false }
         audit("app", "business.change_password", businessId, "by phone")
         mapOf("ok" to true)
@@ -354,7 +354,7 @@ object Portal {
         if (phone.length < 7) throw PortalError("Enter a valid phone number")
         if (email.isNotEmpty() && !Regex("""^[^@\s]+@[^@\s]+\.[^@\s]+$""").matches(email)) throw PortalError("Enter a valid email")
         if (email.length > 64) throw PortalError("Email is too long")
-        if (r.password.length < 6) throw PortalError("Password must be at least 6 characters")
+        LoginGuard.checkPassword(r.password)
         transaction {
             // The phone number is the sign-in name; the email (optional) also works for sign-in.
             if (!AppUsers.selectAll().where { AppUsers.username eq phone }.empty()) throw PortalError("This phone number already has an account — sign in instead")
@@ -376,13 +376,23 @@ object Portal {
         return appLogin(phone, r.password, r.deviceName)
     }
 
+    const val DEVICE_IDLE_DAYS = 90
+
     /** "deviceId.token" → businessId, or null if unknown / revoked. */
     fun deviceBusiness(bearer: String): Pair<String, String>? = transaction {
         val did = bearer.substringBefore('.', "")
         val token = bearer.substringAfter('.', "")
         if (did.isBlank() || token.isBlank()) return@transaction null
         val d = Devices.selectAll().where { Devices.id eq did }.firstOrNull() ?: return@transaction null
-        if (d[Devices.revoked] || d[Devices.tokenHash] != sha256(token)) null else d[Devices.businessId] to did
+        if (d[Devices.revoked] || d[Devices.tokenHash] != sha256(token)) return@transaction null
+        // A phone unused for 90 days is signed out.
+        val last = runCatching { Instant.parse(d[Devices.lastSync] ?: d[Devices.createdAt]) }.getOrNull()
+        if (last != null && last.isBefore(Instant.now().minusSeconds(DEVICE_IDLE_DAYS * 86400L))) {
+            Devices.update({ Devices.id eq did }) { it[revoked] = true }
+            audit("system", "device.expired", d[Devices.businessId], "unused $DEVICE_IDLE_DAYS days")
+            return@transaction null
+        }
+        d[Devices.businessId] to did
     }
 
     fun sync(businessId: String, deviceId: String, req: SyncRequest): SyncResponse = transaction {

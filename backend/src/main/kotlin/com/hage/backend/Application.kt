@@ -77,7 +77,12 @@ fun Application.module(cfg: Config) {
         // ======================= Business phones =======================
         post("/api/app/login") {
             val r = call.receive<AppLoginRequest>()
-            call.respond(Portal.appLogin(r.username, r.password, r.deviceName))
+            val ip = call.request.local.remoteAddress
+            LoginGuard.check("app", r.username, ip)
+            val res = try { Portal.appLogin(r.username, r.password, r.deviceName) }
+                catch (e: PortalError) { LoginGuard.failed("app", r.username, ip); throw e }
+            LoginGuard.succeeded("app", r.username)
+            call.respond(res)
         }
         post("/api/app/signup") {
             val r = call.receive<SignupRequest>()
@@ -116,8 +121,13 @@ fun Application.module(cfg: Config) {
         // ======================= Admin portal =======================
         post("/api/admin/login") {
             val r = call.receive<LoginRequest>()
+            val ip = call.request.local.remoteAddress
+            try { LoginGuard.check("admin", r.username, ip) }
+            catch (e: PortalError) { return@post call.respond(HttpStatusCode.TooManyRequests, mapOf("error" to e.message)) }
             val (user, role) = Portal.adminLogin(r.username, r.password)
-                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Wrong username or password"))
+                ?: run { LoginGuard.failed("admin", r.username, ip)
+                    return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Wrong username or password")) }
+            LoginGuard.succeeded("admin", r.username)
             val token = JWT.create().withIssuer("hage-admin").withSubject(user).withClaim("role", role)
                 .withExpiresAt(Date(System.currentTimeMillis() + 12 * 3600_000L)).sign(algorithm)
             Portal.audit(user, "admin.login", null, "")

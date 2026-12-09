@@ -297,6 +297,7 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
                 )
             )
             addActivity(tx.id, "Bundle delivered successfully")
+            runCatching { com.hage.system.data.Referrals.onDelivered(context, db, tx.sender) }.getOrNull()?.let { addActivity(tx.id, it) }
         } else {
             markUnsuccessful(current, result.reason ?: "Unknown")
         }

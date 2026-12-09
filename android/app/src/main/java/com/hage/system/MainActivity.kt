@@ -25,6 +25,7 @@ import com.hage.system.ui.packages.ManagePackagesFragment
 import com.hage.system.ui.reports.ReportsFragment
 import com.hage.system.ui.more.SettingsFragment
 import com.hage.system.ui.more.SupportFragment
+import com.hage.system.ui.more.ReferralsFragment
 import com.hage.system.ui.preorders.PreOrdersFragment
 import com.hage.system.ui.profile.ProfileFragment
 import com.hage.system.ui.transactions.TransactionsFragment
@@ -99,6 +100,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_reports -> Triple(ReportsFragment(), "Reports", "Home / Reports")
                 R.id.nav_profile -> Triple(ProfileFragment(), "Profile", "Home / Profile")
                 R.id.nav_settings -> Triple(SettingsFragment(), "Settings", "Home / Settings")
+                R.id.nav_referrals -> Triple(ReferralsFragment(), "Referrals", "Home / Referrals")
                 R.id.nav_support -> Triple(SupportFragment(), "Support", "Home / Support")
                 else -> Triple(DashboardFragment(), "Dashboard", "Home / Dashboard")
             }

@@ -86,9 +86,9 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Recharge number", "Auto send", "Provider (SIM)", "Package category", "Notes"),
+            listOf("Name", "Recharge number", "Auto send", "Provider (SIM)", "Package category", "Notes", "Referred by (phone)"),
             listOf(existing.name.orEmpty(), existing.recharge_number, if (currentAutoSend) "On" else "Off",
-                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, currentPackage, existing.notes),
+                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, currentPackage, existing.notes, existing.referred_by),
             dropdowns = buildMap {
                 put(2, listOf("On", "Off"))
                 if (providers.isNotEmpty()) put(3, providers)
@@ -103,7 +103,11 @@ object DialogForms {
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim(),
                                 preferred_provider = v[3],
-                                notes = v.getOrElse(5) { "" }
+                                notes = v.getOrElse(5) { "" },
+                                // A customer cannot refer themselves; changing the referrer after the bonus is paid is not allowed.
+                                referred_by = v.getOrElse(6) { "" }.filter(Char::isDigit).takeLast(9)
+                                    .takeIf { it.length >= 7 && it != existing.phone.filter(Char::isDigit).takeLast(9) && !existing.referral_paid }
+                                    ?: existing.referred_by.takeIf { existing.referral_paid }.orEmpty()
                             )
                         )
                         repo.setCustomerPackageExact(existing.phone, packages[v[4]], v[3], v[2] != "Off")

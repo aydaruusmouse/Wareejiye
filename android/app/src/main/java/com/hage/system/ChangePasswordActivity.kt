@@ -42,7 +42,7 @@ class ChangePasswordActivity : AppCompatActivity() {
         val conf = b.inputConfirm.text?.toString().orEmpty()
         when {
             old.isEmpty() -> { b.layoutCurrent.error = "Enter the temporary password"; return }
-            new.length < 6 -> { b.layoutNew.error = "At least 6 characters"; return }
+            new.let { (it.length < 8 || it.none(Char::isLetter) || it.none(Char::isDigit)) } -> { b.layoutNew.error = "At least 8 characters with letters and numbers"; return }
             new != conf -> { b.layoutConfirm.error = "Passwords do not match — type them again"; return }
             new == old -> { b.layoutNew.error = "Choose a different password from the temporary one"; return }
         }

@@ -41,12 +41,14 @@ object SmsOut {
     const val AUTO_TOPUP = "auto_topup"
     const val AUTO_EXTRA = "auto_extra"
     const val AUTO_REFUND = "auto_refund"
+    const val AUTO_REFERRAL = "auto_referral"
 
     /** Label + colour status for a sent message's kind. */
     fun kindLabel(kind: String): Pair<String, String> = when (kind) {
         AUTO_TOPUP -> "Auto · Top-up needed" to "Pending"
         AUTO_EXTRA -> "Auto · Extra kept" to "Processing"
         AUTO_REFUND -> "Auto · Refund done" to "Successful"
+        AUTO_REFERRAL -> "Auto · Referral bonus" to "Successful"
         else -> if (kind.startsWith("group")) "Group SMS" to "Scheduled" else "Sent" to "Blocked"
     }
 
@@ -72,7 +74,9 @@ object SmsOut {
         AUTO_EXTRA to "T-Transfer: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
             "T-Transfer: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
         AUTO_REFUND to "T-Transfer: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
-            "T-Transfer: Your saved {amount} has been returned to you. Thank you."
+            "T-Transfer: Your saved {amount} has been returned to you. Thank you.",
+        AUTO_REFERRAL to "T-Transfer: Mahadsanid! {friend} oo aad noo keentay ayaa adeeg qaatay. {amount} ayaa lagugu daray, wadartaada waa {total}.\n" +
+            "T-Transfer: Thank you! {friend} whom you referred got a bundle. {amount} was added for you, your total is {total}."
     )
     fun template(ctx: Context, key: String): String = prefs(ctx).getString("text_$key", null) ?: DEFAULT_TEXTS[key].orEmpty()
     fun setTemplate(ctx: Context, key: String, text: String?) =
@@ -89,6 +93,9 @@ object SmsOut {
 
     fun extraText(bundle: String, extra: Double, wallet: Double) =
         render(AUTO_EXTRA, "bundle" to bundle, "extra" to n(extra), "total" to n(wallet))
+
+    fun referralText(friend: String, amount: Double, total: Double) =
+        render(AUTO_REFERRAL, "friend" to friend, "amount" to n(amount), "total" to n(total))
 
     @Suppress("UNUSED_PARAMETER")
     fun refundText(amount: Double, tix: String?) = render(AUTO_REFUND, "amount" to n(amount))

@@ -59,7 +59,11 @@ data class CustomerEntity(
     @ColumnInfo(defaultValue = "Active") val status: String = "Active",
     @ColumnInfo(defaultValue = "") val notes: String = "",
     /** Money the customer has with us: excess payments and partial payments waiting for a top-up. */
-    @ColumnInfo(defaultValue = "0") val balance: Double = 0.0
+    @ColumnInfo(defaultValue = "0") val balance: Double = 0.0,
+    /** Phone of the customer who brought this customer (referral); blank = none. */
+    @ColumnInfo(defaultValue = "") val referred_by: String = "",
+    /** The referrer's bonus for this customer has been paid (once, on the first delivered order). */
+    @ColumnInfo(defaultValue = "0") val referral_paid: Boolean = false
 )
 
 @Entity(tableName = "sim_routes")

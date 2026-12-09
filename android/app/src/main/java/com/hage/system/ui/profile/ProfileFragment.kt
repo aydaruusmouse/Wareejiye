@@ -135,7 +135,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             })
         }
-        val cur = box("Current password"); val new = box("New password (at least 6 characters)"); val conf = box("Confirm new password")
+        val cur = box("Current password"); val new = box("New password (8+ letters and numbers)"); val conf = box("Confirm new password")
         val col = android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0)
             listOf(cur, new, conf).forEach { addView(it) }
@@ -149,7 +149,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 listOf(cur, new, conf).forEach { it.error = null }
                 when {
                     v(cur).isEmpty() -> { cur.error = "Enter your current password"; return@setOnClickListener }
-                    v(new).length < 6 -> { new.error = "At least 6 characters"; return@setOnClickListener }
+                    v(new).let { (it.length < 8 || it.none(Char::isLetter) || it.none(Char::isDigit)) } -> { new.error = "At least 8 characters with letters and numbers"; return@setOnClickListener }
                     v(new) != v(conf) -> { conf.error = "Passwords do not match"; return@setOnClickListener }
                     v(new) == v(cur) -> { new.error = "Choose a different password"; return@setOnClickListener }
                 }
