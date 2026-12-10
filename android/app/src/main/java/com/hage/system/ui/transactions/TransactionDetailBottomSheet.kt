@@ -46,6 +46,14 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
     /** Package dropdown: names whose price equals the amount paid come first, marked with ✓. */
     /** Package label → price entry id, for the unassigned-order dropdown. */
     private var packageIds: Map<String, String> = emptyMap()
+    /**
+     * Bundle used when no category is chosen: only one category has a bundle for the amount (e.g. Casri 0.12 / 0.25),
+     * or the amount is below every bundle (→ the category of the cheapest one; the order then waits for a top-up).
+     * Null when several categories fit (0.5, 1): then the operator must choose.
+     */
+    private var autoPriceId: String? = null
+    private val CASRI = "134"
+    private val DHAMAYS = "137"
 
     private fun loadPackageChoices(paid: Double) {
         lifecycleScope.launch {
@@ -62,6 +70,15 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                     ?: return@mapNotNull null
                 C.label(code, name) to b.id   // category name only
             }.toMap()
+            val fits = cats.keys.mapNotNull { code -> C.bundleFor(prices, code, paid) }
+            val sameCurrency = prices.filter { (it.amount >= 100) == (paid >= 100) }
+            // Only Casri (*134*): amounts in the 0.12 / 0.25 range (only Casri has them) or below the cheapest bundle.
+            autoPriceId = when {
+                fits.size == 1 -> fits.first()
+                fits.isEmpty() && sameCurrency.isNotEmpty() && paid < sameCurrency.minOf { if (it.min_amount > 0) it.min_amount else it.amount } ->
+                    sameCurrency.minByOrNull { it.amount }
+                else -> null
+            }?.takeIf { C.codeOf(it) == CASRI }?.id
             binding.inputService.apply { keyListener = null; isCursorVisible = false; setOnClickListener { showDropDown() } }
             binding.inputService.setAdapter(
                 android.widget.ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, packageIds.keys.toList())
@@ -97,10 +114,29 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             if (aboveRange) { lifecycleScope.launch { repo.waitForTopupAboveRange(txId); load() }; return@setOnClickListener }
             val recharge = binding.inputRecharge.text?.toString().orEmpty()
             val label = binding.inputService.text?.toString().orEmpty()
-            val priceId = packageIds[label]
+            if (recharge.count { it.isDigit() } < 7) {
+                binding.layoutRecharge.error = "Enter the recharge number"
+                return@setOnClickListener
+            }
+            binding.layoutRecharge.error = null
+            // No category chosen: the amount itself picks it when only one category fits (Casri 0.12 / 0.25).
+            val auto = packageIds[label] == null && label.isBlank() && autoPriceId != null
+            val priceId = packageIds[label] ?: autoPriceId.takeIf { label.isBlank() }
+            // Never validate against "no package": that made the order Invalid ("does not match any  package price").
+            if (priceId == null && label.isBlank()) {
+                binding.layoutService.error = if (packageIds.isEmpty()) "No package is switched on — turn one on in Packages" else "Several categories fit this amount — choose the package category"
+                binding.inputService.showDropDown()
+                return@setOnClickListener
+            }
+            binding.layoutService.error = null
             lifecycleScope.launch {
-                if (priceId != null) repo.assignPackage(txId, recharge, priceId) else repo.assignCustomer(txId, recharge, label)
-                load()
+                if (priceId != null) repo.assignPackage(txId, recharge, priceId, if (auto) DHAMAYS else null) else repo.assignCustomer(txId, recharge, label)
+                val after = repo.transaction(txId)
+                // Valid and about to be sent: close at once so the lock screen shows while the bundle is dialled.
+                if (after != null && after.status == "Pending" && after.hold_reason == null) {
+                    android.widget.Toast.makeText(requireContext().applicationContext, "Assigned — sending ${after.service}…", android.widget.Toast.LENGTH_SHORT).show()
+                    dismissAllowingStateLoss()
+                } else load()   // invalid / waiting for top-up / auto send off: stay open to show why
             }
         }
         binding.btnResend.setOnClickListener {

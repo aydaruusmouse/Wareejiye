@@ -20,7 +20,7 @@ object InboxReplay {
     suspend fun ingest(context: Context, db: HageRoomDatabase, from: String, body: String, millis: Long, subId: Int) {
         // Payment short codes (222 / 898) are always payments, whichever SIM receives them.
         // Admin's payment-collector phone: forward ZAAD/EVC "received money" SMS to the portal.
-        if (isPaymentSender(from) && body.contains("ka heshay", ignoreCase = true)) {
+        if (isPaymentSender(from) && Regex("""ka\s*heshay|Received\s+from""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
             com.hage.system.data.BackendSync.forwardPaymentSms(context, from, body)
         }
         // Somtel service SMS (reseller balance / bundle confirmation) are handled here, not as payments.
@@ -47,10 +47,16 @@ object InboxReplay {
     }
 
     /** Replays inbox SMS received since the last one we processed (device reboot / service downtime). */
-    suspend fun replay(context: Context, db: HageRoomDatabase) {
+    /**
+     * Inbox replay. lookbackMs > 0 (the periodic check) re-reads the last minutes too, so a payment SMS the live
+     * receiver missed — or one whose timestamp is older than an SMS already seen — is still picked up.
+     * Only payment SMS (222 / 898) are re-read that way; one already saved is never added twice.
+     */
+    suspend fun replay(context: Context, db: HageRoomDatabase, lookbackMs: Long = 0L) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val since = prefs.getLong(KEY_LAST_MILLIS, -1L)
-        if (since < 0) {
+        val last = prefs.getLong(KEY_LAST_MILLIS, -1L)
+        val since = if (last >= 0 && lookbackMs > 0) last - lookbackMs else last
+        if (last < 0) {
             // First run: start from now rather than importing the whole inbox.
             markSeen(context, System.currentTimeMillis())
             return
@@ -72,9 +78,16 @@ object InboxReplay {
             Log.w(TAG, "READ_SMS not granted — cannot replay inbox", e)
             return
         }
-        // Fingerprints in Module A drop anything already handled by the live receiver.
-        rows.forEach { (from, body, meta) -> ingest(context, db, from, body, meta.first, meta.second) }
-        if (rows.isNotEmpty()) Log.i(TAG, "Replayed ${rows.size} SMS since $since")
+        // Skip SMS already saved (same sender + text); payment fingerprints also drop repeats.
+        val seen = if (rows.isEmpty()) emptySet() else db.smsDao().getAll().map { it.phone.filter(Char::isDigit) + "|" + it.body }.toHashSet()
+        var n = 0
+        rows.forEach { (from, body, meta) ->
+            if (from.filter(Char::isDigit) + "|" + body in seen) return@forEach
+            if (meta.first <= last && !isPaymentSender(from)) return@forEach   // look-back window: payments only
+            Log.i(TAG, "Missed SMS picked up from inbox: from=$from at ${Instant.ofEpochMilli(meta.first)}")
+            ingest(context, db, from, body, meta.first, meta.second); n++
+        }
+        if (n > 0) Log.i(TAG, "Replayed $n SMS since $since")
     }
 
     private fun markSeen(context: Context, millis: Long) {

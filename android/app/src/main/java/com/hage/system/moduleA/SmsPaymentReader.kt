@@ -33,14 +33,27 @@ object SmsPaymentParser {
 
     // ZAAD (222): "Tix: 16318080183, Waxaad SLSH1,000 ka heshay NAME (634411977) Tar: ..."
     private val zaadReceived = Pattern.compile(
-        """Waxaad\s+(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ka\s+heshay[^(]*\((\d{6,})\)""",
+        """Waxaad\s+(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ka\s*heshay[^(]*\((\d{6,})\)""",
         Pattern.CASE_INSENSITIVE
     )
     private val zaadTxn = Pattern.compile("""Tix:\s*(\d+)""", Pattern.CASE_INSENSITIVE)
+    // ZAAD (222) from another network: "SLSH1,500 ayaad kaheshay NAME(252672044499) via Soltelco , Hadhaagaagu ..." (no Tix)
+    private val zaadReceivedOther = Pattern.compile(
+        """(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ayaad\s+ka\s*heshay[^(]*\((\d{6,})\)""",
+        Pattern.CASE_INSENSITIVE
+    )
+    // English wording: "Ref:16441335469 confirmed. SLSH615,000 Received from NAME (634097961),Date: ..."
+    private val zaadReceivedEn = Pattern.compile(
+        """(SLSH|SLS|USD|\$)\s*([\d,]+(?:\.\d+)?)\s+Received\s+from[^(]*\((\d{6,})\)""",
+        Pattern.CASE_INSENSITIVE
+    )
+    private val refTxn = Pattern.compile("""Ref\s*:\s*(\d{6,})""", Pattern.CASE_INSENSITIVE)
+    /** 252672044499 / 00252… → 672044499 (stored numbers are the local 9 digits). */
+    private fun local(n: String) = if (n.length > 9 && (n.startsWith("252") || n.startsWith("00252"))) n.takeLast(9) else n
 
     fun parse(body: String, shortCode: String = "eMoney"): ParsedPayment {
         fun m(p: Pattern) = p.matcher(body).let { if (it.find()) it.group(1) else null }
-        zaadReceived.matcher(body).let { z ->
+        listOf(zaadReceived, zaadReceivedOther, zaadReceivedEn).forEach { pattern -> pattern.matcher(body).let { z ->
             if (z.find()) {
                 val amt = z.group(2)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
                 val cur = when (z.group(1)?.uppercase()) {
@@ -49,14 +62,14 @@ object SmsPaymentParser {
                     else -> Currency.guess(amt)
                 }
                 return ParsedPayment(
-                    senderNumber = z.group(3).orEmpty(),
+                    senderNumber = local(z.group(3).orEmpty()),
                     amount = amt,
                     currency = cur,
                     channel = "ZAAD",
-                    transactionId = m(zaadTxn)
+                    transactionId = m(zaadTxn) ?: m(refTxn)
                 )
             }
-        }
+        } }
         val amountStr = m(amount)?.replace(",", "") ?: "0"
         val amt = amountStr.toDoubleOrNull() ?: 0.0
         return ParsedPayment(

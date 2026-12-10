@@ -568,7 +568,8 @@ object Portal {
 
     // ZAAD / EVC "received money" SMS, e.g.
     // "[-ZAAD SERVICES-] Tix: 16318184191, Waxaad $100 ka heshay NAME (634411977) Tar: ..."
-    private val RECEIVED = Regex("""(?i)Waxaad\s+(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+ka\s+heshay[^(]*\((\d{6,})\)""")
+    // From another network (no Tix): "SLSH1,500 ayaad kaheshay NAME(252672044499) via Soltelco , ..."
+    private val RECEIVED = Regex("""(?i)(?:Waxaad\s+|(?=(?:SLSH|SLS|USD|\$)?\s*[\d,]+(?:\.\d+)?\s+ayaad\s+ka\s*heshay))(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+(?:ayaad\s+)?ka\s*heshay[^(]*\((\d{6,})\)""")
     private val REF = Regex("""(?i)(?:Tix|Tixraac|Ref|Transaction)\s*:?\s*(\w{6,})""")
     const val SLSH_PER_USD = 8500.0
 

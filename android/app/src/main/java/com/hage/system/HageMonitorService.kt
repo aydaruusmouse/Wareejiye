@@ -88,8 +88,14 @@ class HageMonitorService : Service() {
             Log.e(TAG, "Inbox replay failed", e)
         }
 
+        var lastReplay = System.currentTimeMillis()
         while (scope.isActive) {
             try {
+                // Every minute: payment SMS in the inbox from the last 30 minutes that the live receiver missed.
+                if (System.currentTimeMillis() - lastReplay > 60_000) {
+                    lastReplay = System.currentTimeMillis()
+                    runCatching { InboxReplay.replay(this, db, lookbackMs = 30 * 60_000L) }.onFailure { Log.e(TAG, "Inbox check failed", it) }
+                }
                 smsReader.pollUnprocessed()
                 bundleEngine.pollAndProcess()
                 HageRepository(db).cleanupPreOrders()

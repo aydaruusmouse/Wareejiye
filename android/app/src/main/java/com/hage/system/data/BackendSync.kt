@@ -46,7 +46,8 @@ object BackendSync {
     fun serverUrl(ctx: Context): String {
         val saved = prefs(ctx).getString(KEY_URL, "").orEmpty().trim().trimEnd('/')
         // Older builds saved the built-in address at sign-in; treat those as "use the current built-in address".
-        if (saved.isBlank() || saved in LEGACY_DEFAULTS) return com.hage.system.BuildConfig.DEFAULT_SERVER
+        // Older builds saved the PC's Wi-Fi address (http://192.168…:8080); the live server replaces any such address.
+        if (saved.isBlank() || saved in LEGACY_DEFAULTS || !saved.startsWith("https://")) return com.hage.system.BuildConfig.DEFAULT_SERVER
         return saved
     }
 
@@ -264,6 +265,8 @@ object BackendSync {
      * Saves the address and returns it, or null. Runs at most once a minute.
      */
     suspend fun discoverServer(ctx: Context): String? = withContext(Dispatchers.IO) {
+        // The live server has a fixed https address: no Wi-Fi search.
+        if (com.hage.system.BuildConfig.DEFAULT_SERVER.startsWith("https://")) return@withContext null
         val now = SystemClock.elapsedRealtime()
         if (now - lastDiscovery < 60_000) return@withContext null
         lastDiscovery = now

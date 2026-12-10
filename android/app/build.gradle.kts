@@ -12,10 +12,10 @@ android {
         applicationId = "com.hage.system"
         minSdk = 26
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
-        buildConfigField("String", "DEFAULT_SERVER", "\"http://10.170.28.87:8080\"")
+        buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/tt\"")
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -60,3 +60,12 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("com.google.code.gson:gson:2.11.0")
 }
+
+// Each build also gives a named copy: app/build/outputs/T-transfer/T-transfer-<versionName>.apk (1.0, 1.1, 1.2 …).
+val namedApk = tasks.register<Copy>("namedApk") {
+    val v = android.defaultConfig.versionName
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(layout.buildDirectory.dir("outputs/T-transfer"))
+    rename { "T-transfer-$v.apk" }
+}
+afterEvaluate { tasks.named("assembleDebug") { finalizedBy(namedApk) } }

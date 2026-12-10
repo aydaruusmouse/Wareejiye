@@ -221,6 +221,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Lock card over the whole app while a transfer is dialled; removed automatically when the dial ends. */
+    /** Closes every open dialog / bottom sheet, also ones opened from inside a page. */
+    private fun closeOpenDialogs(fm: androidx.fragment.app.FragmentManager) {
+        if (fm.isStateSaved) return
+        fm.fragments.forEach { f ->
+            if (f is androidx.fragment.app.DialogFragment && f.dialog?.isShowing == true) f.dismissAllowingStateLoss()
+            else if (f.isAdded) closeOpenDialogs(f.childFragmentManager)
+        }
+    }
+
     private fun setupDialLock() {
         val overlay = layoutInflater.inflate(R.layout.overlay_ussd_running, null)
         addContentView(overlay, android.view.ViewGroup.LayoutParams(
@@ -229,7 +238,10 @@ class MainActivity : AppCompatActivity() {
         val detail = overlay.findViewById<android.widget.TextView>(R.id.textLockDetail)
         lifecycleScope.launch {
             com.hage.system.data.DialLock.state.collect { s ->
-                if (s != null) { title.text = s.title; detail.text = s.detail; overlay.bringToFront() }
+                if (s != null) {
+                    title.text = s.title; detail.text = s.detail; overlay.bringToFront()
+                    closeOpenDialogs(supportFragmentManager)   // a pop-up (order details …) would cover the lock
+                }
                 overlay.visibility = if (s != null) android.view.View.VISIBLE else android.view.View.GONE
             }
         }
