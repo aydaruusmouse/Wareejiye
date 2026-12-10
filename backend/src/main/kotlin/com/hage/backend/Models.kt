@@ -16,7 +16,8 @@ data class SignupRequest(
     val phone: String = "",
     val email: String = "",
     val password: String,
-    @SerialName("device_name") val deviceName: String = ""
+    @SerialName("device_name") val deviceName: String = "",
+    @SerialName("referral_code") val referralCode: String = ""
 )
 
 /** What the phone needs to know about its account; cached so it works offline. */

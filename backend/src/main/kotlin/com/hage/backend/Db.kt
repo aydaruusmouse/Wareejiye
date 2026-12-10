@@ -50,6 +50,14 @@ object Businesses : Table("businesses") {
     val expiresAt = varchar("expires_at", 40)       // ISO instant; service allowed until then
     val notes = text("notes")
     val createdAt = varchar("created_at", 40)
+    /** Unique code this business shares; a new business that signs up with it earns this business a reward. */
+    val referralCode = varchar("referral_code", 16).default("")
+    /** Business id of the referrer (blank = none). */
+    val referredBy = varchar("referred_by", 64).default("")
+    /** Referral rewards waiting to be withdrawn (USD). */
+    val walletUsd = double("wallet_usd").default(0.0)
+    val payoutMethod = varchar("payout_method", 16).default("")
+    val payoutNumber = varchar("payout_number", 32).default("")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -190,8 +198,9 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Customers, CustomerPackages, Packages, Sims
+                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
+            Referral.ensureCodes()
         }
     }
 }

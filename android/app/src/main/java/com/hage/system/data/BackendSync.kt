@@ -134,9 +134,35 @@ object BackendSync {
         authenticate(ctx, url, "/api/app/login", JSONObject().put("username", username.trim()).put("password", password))
 
     /** Creates a new business account (free trial) and signs this phone in. */
-    suspend fun signup(ctx: Context, url: String, businessName: String, ownerName: String, phone: String, email: String, password: String): String? =
+    suspend fun signup(ctx: Context, url: String, businessName: String, ownerName: String, phone: String, email: String, password: String,
+                       referralCode: String = ""): String? =
         authenticate(ctx, url, "/api/app/signup", JSONObject().put("business_name", businessName.trim()).put("owner_name", ownerName.trim())
-            .put("phone", phone.trim()).put("email", email.trim()).put("password", password))
+            .put("phone", phone.trim()).put("email", email.trim()).put("password", password).put("referral_code", referralCode.trim().uppercase()))
+
+    /** Refer & earn: this business's code, offer, wallet, referred businesses and withdrawals. Returns (json, error). */
+    suspend fun referral(ctx: Context): Pair<JSONObject?, String?> = withContext(Dispatchers.IO) {
+        val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext null to "Not signed in"
+        try {
+            val conn = (URL("${serverUrl(ctx)}/api/app/referral").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000; readTimeout = 20_000; setRequestProperty("Authorization", "Bearer $token") }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+            conn.disconnect()
+            if (code in 200..299) JSONObject(text) to null
+            else null to (runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)")
+        } catch (e: Exception) { null to "Server not reachable" }
+    }
+
+    /** Ask for the whole referral wallet to be sent to this ZAAD / eDahab number. */
+    suspend fun referralPayout(ctx: Context, method: String, number: String): Pair<JSONObject?, String?> = withContext(Dispatchers.IO) {
+        val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext null to "Not signed in"
+        try {
+            val (code, text) = post("${serverUrl(ctx)}/api/app/referral/payout", JSONObject().put("method", method).put("number", number),
+                mapOf("Authorization" to "Bearer $token"))
+            if (code in 200..299) JSONObject(text) to null
+            else null to (runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)")
+        } catch (e: Exception) { null to "Server not reachable" }
+    }
 
     private suspend fun authenticate(ctx: Context, url: String, path: String, body: JSONObject): String? = withContext(Dispatchers.IO) {
         try {

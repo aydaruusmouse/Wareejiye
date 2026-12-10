@@ -113,6 +113,19 @@ fun Application.module(cfg: Config) {
             call.respond(Portal.changePassword(businessId, r.current, r.new))
         }
 
+        get("/api/app/referral") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            call.respond(Referral.mine(businessId))
+        }
+        post("/api/app/referral/payout") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            call.respond(Referral.requestPayout(businessId, call.receive()))
+        }
+
         post("/api/app/payment-claim") {
             val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
             val (businessId, _) = Portal.deviceBusiness(bearer)
@@ -219,6 +232,18 @@ fun Application.module(cfg: Config) {
                 }
 
                 get("/audit") { call.respond(Portal.auditLog(null)) }
+
+                get("/referrals") { call.respond(Referral.overview()) }
+                post("/referrals/settings") {
+                    if (call.role() != "owner") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Owner only"))
+                    Referral.saveSettings(call.receive(), call.actor()); call.respond(Referral.overview())
+                }
+                post("/referrals/payouts/{id}/paid") { call.respond(Referral.decide(call.parameters["id"]!!, true, call.receive(), call.actor())) }
+                post("/referrals/payouts/{id}/reject") { call.respond(Referral.decide(call.parameters["id"]!!, false, call.receive(), call.actor())) }
+                post("/businesses/{id}/referrer") {
+                    Referral.setReferrer(call.parameters["id"]!!, call.receive<Map<String, String>>()["code"].orEmpty(), call.actor())
+                    call.respond(Referral.overview())
+                }
             }
         }
     }

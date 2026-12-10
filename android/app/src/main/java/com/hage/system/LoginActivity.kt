@@ -49,6 +49,7 @@ class LoginActivity : AppCompatActivity() {
         binding.layoutOwner.isVisible = signUp
         binding.layoutPhone.isVisible = signUp
         binding.layoutEmail.isVisible = signUp
+        binding.layoutReferral.isVisible = signUp
         binding.layoutConfirm.isVisible = signUp
         binding.textTrial.isVisible = signUp
         binding.layoutUser.isVisible = m == Mode.SIGN_IN
@@ -98,7 +99,8 @@ class LoginActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val result = if (mode == Mode.SIGN_UP) {
                 BackendSync.signup(this@LoginActivity, url, "", binding.inputOwner.text.toString(),
-                    binding.inputPhone.text.toString(), binding.inputEmail.text.toString(), pass)
+                    binding.inputPhone.text.toString(), binding.inputEmail.text.toString(), pass,
+                    binding.inputReferral.text.toString())
             } else {
                 BackendSync.login(this@LoginActivity, url, user, pass)
             }

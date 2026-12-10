@@ -7,7 +7,8 @@
         <item android:id="@+id/nav_messaging" android:icon="@drawable/ic_nav_more" android:title="SMS" />
         <item android:id="@+id/nav_devices" android:icon="@drawable/ic_nav_devices" android:title="SIMs" />
         <item android:id="@+id/nav_packages" android:icon="@drawable/ic_form_package" android:title="Packages" />
-        <item android:id="@+id/nav_referrals" android:icon="@drawable/ic_form_person" android:title="Referrals" />
+        <item android:id="@+id/nav_referrals" android:icon="@drawable/ic_form_person" android:title="Customer referrals" />
+        <item android:id="@+id/nav_refer_earn" android:icon="@drawable/ic_send" android:title="Refer &amp; earn" />
         <item android:id="@+id/nav_support" android:icon="@drawable/ic_send" android:title="Support" />
     </group>
 </menu>

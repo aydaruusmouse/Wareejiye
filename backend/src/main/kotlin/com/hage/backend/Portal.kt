@@ -387,6 +387,9 @@ object Portal {
         if (email.length > 64) throw PortalError("Email is too long")
         LoginGuard.checkPassword(r.password)
         transaction {
+            val referrer = r.referralCode.trim().takeIf { it.isNotEmpty() }?.let {
+                Referral.codeOwner(it) ?: throw PortalError("Referral code ${it.uppercase()} is not valid — check it or leave it empty")
+            }
             // The phone number is the sign-in name; the email (optional) also works for sign-in.
             if (!AppUsers.selectAll().where { AppUsers.username eq phone }.empty()) throw PortalError("This phone number already has an account — sign in instead")
             if (email.isNotEmpty() && (!Businesses.selectAll().where { Businesses.email eq email }.empty() ||
@@ -400,7 +403,9 @@ object Portal {
                 // Trial days are given when the admin approves the account.
                 it[expiresAt] = Instant.now().toString()
                 it[notes] = "Signed up in the app"; it[createdAt] = now()
+                it[referredBy] = referrer.orEmpty()
             }
+            Referral.ensureCodes()
             AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[username] = phone; it[passwordHash] = BCrypt.hashpw(r.password, BCrypt.gensalt()) }
             audit(phone, "app.signup", bid, "$name — waiting for approval")
         }
@@ -504,6 +509,8 @@ object Portal {
         return Math.round(usd / b.yearlyPrice * 365).toInt()
     }
 
+    private fun usdOf(amount: Double, currency: String) = if (currency == "SLSH") amount / SLSH_PER_USD else amount
+
     /** Extends expiry from today or from the current expiry, whichever is later. */
     private fun extend(businessId: String, days: Int) {
         if (days <= 0) return
@@ -523,6 +530,7 @@ object Portal {
             it[daysAdded] = days; it[note] = r.note; it[recordedBy] = actor; it[paidAt] = now()
         }
         extend(r.businessId, days)
+        Referral.onPaid(r.businessId, usdOf(r.amount, r.currency))
         audit(actor, "payment.manual", r.businessId, "${r.amount} ${r.currency} ${r.method} → +$days days")
         Payments.selectAll().where { Payments.id eq pid }.first().toPayment()
     }
@@ -533,6 +541,7 @@ object Portal {
         val days = daysFor(businessId, p[Payments.amount], p[Payments.currency])
         Payments.update({ Payments.id eq paymentId }) { it[Payments.businessId] = businessId; it[daysAdded] = days }
         extend(businessId, days)
+        Referral.onPaid(businessId, usdOf(p[Payments.amount], p[Payments.currency]))
         // Remember this payer number for next time.
         val payer = p[Payments.payerPhone]
         if (payer.isNotBlank()) {
@@ -585,7 +594,7 @@ object Portal {
             it[Payments.method] = method; it[paySource] = "sms"; it[payerPhone] = payer; it[reference] = ref
             it[daysAdded] = days; it[note] = r.body.take(300); it[recordedBy] = "collector"; it[paidAt] = now()
         }
-        if (bid != null) extend(bid, days)
+        if (bid != null) { extend(bid, days); Referral.onPaid(bid, usdOf(amount, currency)) }
         audit("collector", "payment.sms", bid, "$amount $currency from $payer ${if (bid == null) "(unassigned)" else "→ +$days days"}")
         CollectorSmsResponse(true, bid != null, if (bid != null) "Payment added to ${match[Businesses.name]}" else "Saved as unassigned payment")
     }

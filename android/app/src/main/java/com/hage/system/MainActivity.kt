@@ -101,7 +101,8 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_reports -> Triple(ReportsFragment(), "Reports", "Home / Reports")
                 R.id.nav_profile -> Triple(ProfileFragment(), "Profile", "Home / Profile")
                 R.id.nav_settings -> Triple(SettingsFragment(), "Settings", "Home / Settings")
-                R.id.nav_referrals -> Triple(ReferralsFragment(), "Referrals", "Home / Referrals")
+                R.id.nav_referrals -> Triple(ReferralsFragment(), "Customer referrals", "Home / Customer referrals")
+                R.id.nav_refer_earn -> Triple(com.hage.system.ui.more.ReferEarnFragment(), "Refer & earn", "Home / Refer & earn")
                 R.id.nav_support -> Triple(SupportFragment(), "Support", "Home / Support")
                 else -> Triple(DashboardFragment(), "Dashboard", "Home / Dashboard")
             }

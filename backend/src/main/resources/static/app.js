@@ -73,7 +73,7 @@ function show(page) {
   $("#page-" + page).classList.remove("hidden");
   load();
 }
-const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", plans: "Plans", activity: "Activity log" };
+const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", referrals: "Referrals", plans: "Plans", activity: "Activity log" };
 $$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)));
 $$("[data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
 $("#globalSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { $("#bizSearch").value = e.target.value; show("businesses"); } });
@@ -98,6 +98,7 @@ async function load() {
     if (S.page === "business") await loadBusiness();
     if (S.page === "payments") await loadPayments();
     if (S.page === "plans") await loadPlans();
+    if (S.page === "referrals") await loadReferrals();
     if (S.page === "activity") await loadActivity();
   } catch (e) { console.error(e); }
 }
@@ -515,4 +516,70 @@ $("#renewSettings").onclick = async () => {
     { name: "renew_remind_days", label: "Daily reminder starts N days before expiry", value: v.renew_remind_days, type: "number" },
     { name: "renew_remind_time", label: "Reminder time (phone's local time)", value: v.renew_remind_time, type: "time" },
   ], async (d) => { await post("/api/admin/renew-settings", d); closeModal(); notify("Saved", "Phones get the new details on their next sync"); }, "Save");
+};
+
+// ---------------- Referrals ----------------
+// Each business has its own code; when a business that signed up with it pays for the first time, the code owner earns a reward
+// in their referral wallet. They ask for a withdrawal in the app; the admin sends the money and marks it Paid.
+async function loadReferrals() {
+  const r = await api("/api/admin/referrals"); S.ref = r;
+  const st = r.settings, rows = r.referrers, pays = r.payouts;
+  const waiting = pays.filter((p) => p.status === "requested");
+  const badge = $("#payoutBadge"); badge.textContent = waiting.length; badge.classList.toggle("hidden", !waiting.length);
+  const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  $("#refKpis").innerHTML =
+    kpiCard("Referral rewards", st.enabled ? "On" : "Off", st.enabled ? (st.bonus_type === "percent" ? st.bonus_percent + "% of first payment" : money(st.bonus_usd) + " per business") : "Turn on in Referral settings", st.enabled ? "#16A34A" : "#64748B", st.enabled ? "ok" : "x") +
+    kpiCard("Referred businesses", num(sum(rows, (x) => x.referred)), num(sum(rows, (x) => x.converted)) + " have paid", "#2563EB", "users") +
+    kpiCard("Rewards earned", money(sum(rows, (x) => x.earned_usd)), money(sum(rows, (x) => x.paid_usd)) + " paid out", "#7C3AED", "money") +
+    kpiCard("Waiting to send", money(sum(waiting, (x) => x.amount_usd)), waiting.length + " withdrawal(s) · " + money(sum(rows, (x) => x.wallet_usd)) + " still in wallets", "#EA580C", "clock", waiting.length ? "Action" : "");
+  const stBadge = (s) => `<span class="state st-${s === "paid" ? "active" : s === "rejected" ? "suspended" : "expiring"}">${esc(s)}</span>`;
+  $("#payoutTable").innerHTML = `<tr><th>Asked</th><th>Business</th><th>Amount</th><th>Send to</th><th>Status</th><th>Tix / note</th><th></th></tr>` +
+    (pays.map((p) => `<tr><td>${when(p.created_at)}</td><td>${esc(p.business_name)}</td><td><b>${money(p.amount_usd)}</b></td>
+      <td>${esc(p.method)} <b>${esc(p.number)}</b></td><td>${stBadge(p.status)}</td><td class="muted">${esc([p.reference, p.note].filter(Boolean).join(" · "))}</td>
+      <td>${p.status === "requested" ? `<button class="btn" data-paid="${p.id}">Mark paid</button> <button class="btn ghost" data-reject="${p.id}">Reject</button>` : ""}</td></tr>`).join("")
+      || `<tr><td colspan="7" class="empty">No withdrawals yet</td></tr>`);
+  $$("[data-paid]").forEach((b) => (b.onclick = () => {
+    const p = pays.find((x) => x.id === b.dataset.paid);
+    modal("Mark withdrawal as paid", [
+      { html: `<p>Send <b>${money(p.amount_usd)}</b> by <b>${esc(p.method)}</b> to <b>${esc(p.number)}</b> (${esc(p.business_name)}), then enter the transaction ID.</p>` },
+      { name: "reference", label: "Transaction ID (Tix)", required: true },
+      { name: "note", label: "Note (optional)" },
+    ], async (d) => { await post(`/api/admin/referrals/payouts/${p.id}/paid`, d); closeModal(); notify("Marked paid", ""); loadReferrals(); }, "Mark paid");
+  }));
+  $$("[data-reject]").forEach((b) => (b.onclick = () => {
+    modal("Reject withdrawal", [{ html: `<p>The money goes back to the business's referral wallet.</p>` }, { name: "note", label: "Reason", required: true }],
+      async (d) => { await post(`/api/admin/referrals/payouts/${b.dataset.reject}/reject`, d); closeModal(); loadReferrals(); }, "Reject");
+  }));
+  const q = ($("#refSearch").value || "").toLowerCase();
+  const list = rows.filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
+  $("#refTable").innerHTML = `<tr><th>Business</th><th>Code</th><th>Referred by</th><th>Brought</th><th>Paid</th><th>Earned</th><th>Wallet</th><th>Paid out</th><th></th></tr>` +
+    (list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td><code>${esc(x.code)}</code></td><td>${esc(x.referred_by) || '<span class="muted">—</span>'}</td>
+      <td>${num(x.referred)}</td><td>${num(x.converted)}</td><td>${money(x.earned_usd)}</td><td>${money(x.wallet_usd)}</td><td>${money(x.paid_usd)}</td>
+      <td><button class="btn ghost" data-setref="${x.business_id}">Set referrer</button></td></tr>`).join("") || `<tr><td colspan="9" class="empty">No businesses</td></tr>`);
+  $$("[data-setref]").forEach((b) => (b.onclick = () => {
+    const x = rows.find((y) => y.business_id === b.dataset.setref);
+    modal("Who referred " + x.name + "?", [
+      { html: `<p class="muted">Enter the code of the business that brought them (blank = none). Not possible after the reward was given.</p>` },
+      { name: "code", label: "Referral code", placeholder: "e.g. TTAB3CD" },
+    ], async (d) => { await post(`/api/admin/businesses/${x.business_id}/referrer`, { code: d.code }); closeModal(); loadReferrals(); }, "Save");
+  }));
+}
+$("#refSearch").addEventListener("input", () => loadReferrals());
+$("#refSettings").onclick = async () => {
+  const st = (await api("/api/admin/referrals")).settings;
+  modal("Referral settings", [
+    { name: "enabled", label: "Referral rewards", value: st.enabled ? "1" : "0", options: [{ value: "1", label: "On" }, { value: "0", label: "Off" }] },
+    { name: "bonus_type", label: "Reward type", value: st.bonus_type, options: [{ value: "fixed", label: "Fixed amount per business" }, { value: "percent", label: "% of the new business's first payment" }] },
+    { name: "bonus_usd", label: "Fixed reward (USD)", type: "number", step: "0.01", value: st.bonus_usd },
+    { name: "bonus_percent", label: "Reward % of first payment", type: "number", step: "0.1", value: st.bonus_percent },
+    { name: "min_friend_payment_usd", label: "New business must pay at least (USD, 0 = any)", type: "number", step: "0.01", value: st.min_friend_payment_usd },
+    { name: "friend_bonus_days", label: "Extra days for the new business (0 = none)", type: "number", value: st.friend_bonus_days },
+    { name: "min_payout_usd", label: "Smallest withdrawal (USD)", type: "number", step: "0.01", value: st.min_payout_usd },
+    { name: "max_per_month", label: "Max rewards per business per month (0 = no limit)", type: "number", value: st.max_per_month },
+  ], async (d) => {
+    await post("/api/admin/referrals/settings", { enabled: d.enabled === "1", bonus_type: d.bonus_type, bonus_usd: Number(d.bonus_usd || 0),
+      bonus_percent: Number(d.bonus_percent || 0), min_friend_payment_usd: Number(d.min_friend_payment_usd || 0), friend_bonus_days: Number(d.friend_bonus_days || 0),
+      min_payout_usd: Number(d.min_payout_usd || 0), max_per_month: Number(d.max_per_month || 0) });
+    closeModal(); notify("Saved", "Phones see the new offer next time they open Refer & earn"); loadReferrals();
+  }, "Save");
 };
