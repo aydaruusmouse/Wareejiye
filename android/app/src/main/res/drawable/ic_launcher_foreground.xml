@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineJoin="round" android:pathData="M37,33 h15 a21,21 0 0 1 0,42 h-15 z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M44,46 h19 M57,40 l6,6 l-6,6" />
-    <path android:strokeColor="#2DD4BF" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M63,62 h-19 M50,56 l-6,6 l6,6" />
+<!-- Wareejiye: teal tile, white "W" rising into an arrow, yellow dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="100" android:viewportHeight="100">
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="0.62" android:scaleY="0.62">
+        <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M24,38L37,70L50,46L63,70L77,32M66,33L77,31L80,42" />
+        <path android:fillColor="#FFFFFF" android:pathData="M18,38a6,6 0,1 0,12 0a6,6 0,1 0,-12 0z" />
+        <path android:fillColor="#FBBF24" android:pathData="M43.5,40a6.5,6.5 0,1 0,13 0a6.5,6.5 0,1 0,-13 0z" />
+    </group>
 </vector>

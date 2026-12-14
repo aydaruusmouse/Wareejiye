@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Hage System — unified cross-provider mobile-money bundle bridge",
+  "description": "Wareejiye — unified cross-provider mobile-money bundle bridge",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

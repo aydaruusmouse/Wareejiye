@@ -1,10 +1,10 @@
-/* T-Transfer Admin — navy navigation, blue primary actions, teal success. */
+/* Wareejiye Admin — navy navigation, teal primary actions, yellow accent. */
 :root {
-  --orange: #1D4ED8; --orange-600: #1E40AF; --orange-50: #EAF0FD;
-  --plum: #0B1F4B; --plum-900: #0B1F4B; --plum-50: #E6EBF5; --teal: #0E9F94; --mint: #2DD4BF; --sky: #60A5FA;
+  --orange: #0D9488; --orange-600: #0F766E; --orange-50: #E6FAF6;
+  --plum: #0F172A; --plum-900: #0F172A; --plum-50: #E2E8F0; --teal: #14B8A6; --mint: #CCFBF1; --sky: #FBBF24;
   --bg: #F4F7FB; --surface: #fff; --line: #D9DFEC; --line-2: #F0F1F4;
-  --text: #0B1F4B; --text-2: #4B5160; --muted: #5B6788;
-  --ok: #0E9F94; --ok-50: #DDF5F2; --bad: #E5383B; --bad-50: #FDECEC;
+  --text: #0F172A; --text-2: #4B5160; --muted: #5B6788;
+  --ok: #059669; --ok-50: #D1FAE5; --bad: #E5383B; --bad-50: #FDECEC;
   --warn: #F59E0B; --warn-50: #FFF5E0; --info: #2F6FEB; --info-50: #EAF1FE; --gray-50: #F1F2F4;
   --r: 12px; --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06);
 }
@@ -19,7 +19,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* ---------- Form controls ---------- */
 input, select { font: inherit; color: var(--text); height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; outline: none; transition: border-color .15s, box-shadow .15s; }
-input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(29,78,216,.15); }
+input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(13,148,136,.15); }
 input[type=date] { padding: 0 8px; }
 .field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 
@@ -51,10 +51,10 @@ input[type=date] { padding: 0 8px; }
 
 /* ---------- Sign in ---------- */
 .login { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login-art { background: #0B1F4B; color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; }
+.login-art { background: #0F172A; color: #fff; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between; }
 .login-art h2 { font-size: 44px; letter-spacing: -1px; line-height: 1.2; max-width: 440px; }
-.login-art p { color: #8EA0C8; max-width: 420px; font-size: 15px; }
-.login-art small { color: #A891AC; }
+.login-art p { color: #94A3B8; max-width: 420px; font-size: 15px; }
+.login-art small { color: #94A3B8; }
 .login-side { display: grid; place-items: center; background: #fff; padding: 24px; }
 .login-card { width: min(360px, 100%); display: grid; gap: 14px; }
 .login-card h1 { font-size: 26px; }
@@ -71,14 +71,14 @@ input[type=date] { padding: 0 8px; }
 .sidebar nav button { font: inherit; font-weight: 500; display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; text-align: left; }
 .sidebar nav button svg { width: 19px; height: 19px; flex: none; }
 .sidebar nav button:hover { background: rgba(255,255,255,.06); color: #fff; }
-.sidebar nav button.active { background: rgba(29,78,216,.55); color: #fff;  }
+.sidebar nav button.active { background: rgba(13,148,136,.55); color: #fff;  }
 .sidebar nav button.active svg { color: #fff; }
 .count { margin-left: auto; background: var(--orange); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 0 7px; line-height: 18px; }
 .side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-top: 1px solid rgba(255,255,255,.07); }
 .side-foot .avatar { background: var(--orange); color: #fff; }
 .side-foot .who { flex: 1; min-width: 0; line-height: 1.25; }
 .side-foot b { color: #fff; display: block; font-size: 13px; }
-.side-foot small { color: #8EA0C8; font-size: 12px; }
+.side-foot small { color: #94A3B8; font-size: 12px; }
 
 .shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar { height: 64px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; position: sticky; top: 0; z-index: 5; }
@@ -211,15 +211,16 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 
 /* ---------- Modal ---------- */
 .modal { position: fixed; inset: 0; background: rgba(22,16,26,.5); display: grid; place-items: center; z-index: 20; padding: 16px; animation: fade .15s; }
-.modal-card { background: #fff; border-radius: 14px; width: min(560px, 100%); max-height: 92vh; overflow: auto; box-shadow: 0 24px 64px rgba(16,24,40,.25); }
-.modal-h { padding: 18px 24px; border-bottom: 1px solid var(--line-2); }
+.modal-card { background: #fff; border-radius: 14px; width: min(620px, 100%); max-height: 96vh; overflow: auto; box-shadow: 0 24px 64px rgba(16,24,40,.25); }
+.modal-h { padding: 12px 22px; border-bottom: 1px solid var(--line-2); }
 .modal-h h3 { font-size: 17px; }
-.modal-b { padding: 20px 24px 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
-.modal-b label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.modal-b { padding: 12px 22px 2px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.modal-b input, .modal-b select { height: 34px; }
+.modal-b label { display: grid; gap: 3px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .modal-b label:has(input[name=payer_phones]), .modal-b label:has(input[name=notes]), .modal-b label:has(input[name=note]),
 .modal-b label:has(select[name=business_id]), .modal-b label:has(input[name=name]), .modal-b > :not(label) { grid-column: 1 / -1; }
 .modal-card .error { padding: 0 24px; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--line-2); background: #FAFAFB; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 22px; border-top: 1px solid var(--line-2); background: #FAFAFB; }
 .creds { background: var(--orange-50); border: 1px dashed var(--orange); border-radius: 10px; padding: 14px 16px; }
 .creds p { margin: 4px 0; }
 .creds b { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
@@ -239,7 +240,7 @@ table.compact th, table.compact td { padding: 8px 0; background: none; }
 .btn.danger-solid:hover { background: #C92A2D; border-color: #C92A2D; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 tr.paged-out{display:none !important}
-/* T-Transfer wordmark */
+/* Wareejiye wordmark */
 .wordmark { display: inline-flex; align-items: center; font-weight: 800; font-size: 22px; letter-spacing: -.5px; color: inherit; }
 .wordmark .mark { width: 1.25em; height: 1.25em; margin-right: 8px; }
 .sidebar .wordmark { font-size: 20px; color: #fff; }

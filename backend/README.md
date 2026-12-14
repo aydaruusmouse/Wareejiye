@@ -1,4 +1,4 @@
-# Hage System — Admin Portal (backend)
+# Wareejiye — Admin Portal (backend)
 
 Kotlin (Ktor) server for **you, the Hage owner**. It manages the businesses that use the Hage app:
 their app logins, yearly subscriptions and payments, and a summary of each business's activity.

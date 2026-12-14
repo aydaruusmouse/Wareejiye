@@ -26,7 +26,7 @@
                 </FrameLayout>
                 <LinearLayout style="@style/SettingsRowText">
                     <TextView style="@style/SettingsRowTitle" android:text="USSD accessibility" />
-                    <TextView style="@style/SettingsRowSub" android:text="Lets T-Transfer answer the USSD confirmation (1) for you" />
+                    <TextView style="@style/SettingsRowSub" android:text="Lets Wareejiye answer the USSD confirmation (1) for you" />
                 </LinearLayout>
                 <TextView
                     android:id="@+id/textAccessibilityState"
@@ -54,40 +54,8 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Exchange rate (row 1) and PINs (row 2) -->
-        <TextView style="@style/ProfileSection" android:text="Exchange rate" />
-        <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-                <com.google.android.material.textfield.TextInputLayout
-                    style="@style/HageTextInput"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:hint="SLSH per $1">
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/inputSlshRate"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="numberDecimal"
-                        android:textColor="@color/hage_on_surface"
-                        android:textSize="14sp" />
-                </com.google.android.material.textfield.TextInputLayout>
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnSaveProfit"
-                    style="@style/HageButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:layout_marginStart="8dp"
-                    android:textSize="13sp"
-                    android:text="Save" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView style="@style/ProfileSection" android:text="Security (PINs)" />
+        <!-- Conversion rate and PIN in one row -->
+        <TextView style="@style/ProfileSection" android:text="Security pins" />
         <LinearLayout style="@style/ProfileCard" android:paddingVertical="12dp">
             <LinearLayout
                 android:layout_width="match_parent"
@@ -100,9 +68,25 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginEnd="6dp"
-                    android:hint="Reseller PIN">
+                    android:visibility="gone"
+                    android:hint="SLSH per $1 (reports)">
                     <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/inputPin"
+                        android:id="@+id/inputSlshRate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberDecimal"
+                        android:textColor="@color/hage_on_surface"
+                        android:textSize="14sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/HageTextInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:hint="ServicePin">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/inputMoneyPin"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="numberPassword"
@@ -115,9 +99,9 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
-                    android:hint="Money PIN">
+                    android:hint="AdminPin (merchant)">
                     <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/inputMoneyPin"
+                        android:id="@+id/inputAdminPin"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:inputType="numberPassword"
@@ -125,14 +109,51 @@
                         android:textSize="14sp" />
                 </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveSettings"
-                style="@style/HageButton"
+            <LinearLayout
+                android:id="@+id/rowSecondPin"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+                <com.google.android.material.textfield.TextInputLayout
+                    style="@style/HageTextInput"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="Receiving number PIN (if different)">
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/inputPin"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="numberPassword"
+                        android:textColor="@color/hage_on_surface"
+                        android:textSize="14sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:textSize="13sp"
-                android:text="Unlock to change" />
+                android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSaveProfit"
+                    android:visibility="gone"
+                    style="@style/HageButton"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="6dp"
+                    android:textSize="13sp"
+                    android:text="Save rate" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSaveSettings"
+                    style="@style/HageButton"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:textSize="13sp"
+                    android:text="Unlock to change" />
+            </LinearLayout>
             <com.google.android.material.textfield.TextInputLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

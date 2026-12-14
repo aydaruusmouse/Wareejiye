@@ -2,13 +2,10 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <group android:checkableBehavior="single">
         <item android:id="@+id/nav_dashboard" android:icon="@drawable/ic_nav_dashboard" android:title="Dashboard" />
-        <item android:id="@+id/nav_preorders" android:icon="@drawable/ic_form_order" android:title="Pre-Orders" />
+        <item android:id="@+id/nav_rates" android:icon="@drawable/ic_refresh" android:title="Exchange rates" />
         <item android:id="@+id/nav_reports" android:icon="@drawable/ic_nav_dashboard" android:title="Reports" />
         <item android:id="@+id/nav_messaging" android:icon="@drawable/ic_nav_more" android:title="SMS" />
         <item android:id="@+id/nav_devices" android:icon="@drawable/ic_nav_devices" android:title="SIMs" />
-        <item android:id="@+id/nav_packages" android:icon="@drawable/ic_form_package" android:title="Packages" />
-        <item android:id="@+id/nav_referrals" android:icon="@drawable/ic_form_person" android:title="Customer referrals" />
-        <item android:id="@+id/nav_refer_earn" android:icon="@drawable/ic_send" android:title="Refer &amp; earn" />
         <item android:id="@+id/nav_support" android:icon="@drawable/ic_send" android:title="Support" />
     </group>
 </menu>

@@ -17,14 +17,14 @@
             android:background="@drawable/bg_header_orange"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingTop="20dp"
-            android:paddingBottom="14dp">
+            android:paddingTop="12dp"
+            android:paddingBottom="8dp">
 
             <TextView
                 android:id="@+id/textLogo"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:background="@drawable/ic_danab_mark"
+                android:background="@drawable/ic_wareejiye_mark"
                 android:gravity="center"
                 android:text=""
                 android:textColor="@android:color/white"
@@ -35,7 +35,7 @@
                 android:id="@+id/textLoginTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="6dp"
                 android:text="Welcome back"
                 android:textColor="@android:color/white"
                 android:textSize="19sp"
@@ -45,7 +45,7 @@
                 android:id="@+id/textLoginSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sign in to your T-Transfer business account"
+                android:text="Sign in to your Wareejiye business account"
                 android:textColor="#FFE3CC"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -54,14 +54,14 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="24dp">
+            android:paddingHorizontal="24dp" android:paddingVertical="12dp">
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/layoutBusiness"
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:hint="Business name"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -76,7 +76,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:hint="Full name"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -91,7 +91,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:hint="Phone number"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -106,7 +106,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:hint="Email (optional)"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -121,7 +121,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="4dp"
                 android:hint="Referral code (optional)"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -149,7 +149,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="4dp"
                 android:hint="Password">
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/inputPassword"
@@ -163,7 +163,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="4dp"
                 android:hint="Confirm password"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -179,7 +179,7 @@
                 style="@style/HageTextInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="6dp"
                 android:hint="Server address (testing)"
                 android:visibility="gone">
                 <com.google.android.material.textfield.TextInputEditText
@@ -193,7 +193,7 @@
                 android:id="@+id/textLoginError"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:textColor="@color/status_failed"
                 android:textSize="13sp" />
 
@@ -202,7 +202,7 @@
                 style="@style/HageButton"
                 android:layout_width="match_parent"
                 android:layout_height="54dp"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="10dp"
                 android:text="Sign in" />
 
             <TextView
@@ -210,9 +210,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="8dp"
                 android:padding="8dp"
-                android:text="New to T-Transfer? Create an account"
+                android:text="New to Wareejiye? Create an account"
                 android:textColor="@color/hage_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -222,7 +222,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:text="New accounts are activated after T-Transfer admin approval (7-day free trial)"
+                android:text="New accounts are activated after Wareejiye admin approval (7-day free trial)"
                 android:textColor="@color/hage_muted"
                 android:textSize="12sp"
                 android:visibility="gone" />
@@ -232,7 +232,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="4dp"
                 android:padding="8dp"
                 android:text="Need help? Contact support"
                 android:textColor="@color/hage_primary"
@@ -243,7 +243,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="28dp"
+                android:layout_marginTop="8dp"
                 android:padding="8dp"
                 android:text="Payment collector setup"
                 android:textColor="@color/hage_muted"

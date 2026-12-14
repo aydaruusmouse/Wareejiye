@@ -1,1 +1,1 @@
--keepclassmembers class com.hage.system.bridge.HageBridge { *; }
+-keepclassmembers class com.wareejiye.system.bridge.HageBridge { *; }

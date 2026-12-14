@@ -5,20 +5,24 @@ plugins {
 }
 
 android {
-    namespace = "com.hage.system"
+    namespace = "com.wareejiye.system"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.hage.system"
+        applicationId = "com.wareejiye.system"
         minSdk = 26
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
-        buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/tt\"")
+        buildConfigField("String", "DEFAULT_SERVER", "\"\"") // TODO: Wareejiye server, e.g. https://api.wareejiye.com
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
+        // Debug: test server on the PC, reached over USB with `adb reverse tcp:8095 tcp:8095`.
+        debug {
+            buildConfigField("String", "DEFAULT_SERVER", "\"http://127.0.0.1:8095\"")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -44,6 +48,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
@@ -61,11 +66,11 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
 }
 
-// Each build also gives a named copy: app/build/outputs/T-transfer/T-transfer-<versionName>.apk (1.0, 1.1, 1.2 …).
+// Each build also gives a named copy: app/build/outputs/Wareejiye/Wareejiye-<versionName>.apk (1.0, 1.1, 1.2 …).
 val namedApk = tasks.register<Copy>("namedApk") {
     val v = android.defaultConfig.versionName
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    into(layout.buildDirectory.dir("outputs/T-transfer"))
-    rename { "T-transfer-$v.apk" }
+    into(layout.buildDirectory.dir("outputs/Wareejiye"))
+    rename { "Wareejiye-$v.apk" }
 }
 afterEvaluate { tasks.named("assembleDebug") { finalizedBy(namedApk) } }

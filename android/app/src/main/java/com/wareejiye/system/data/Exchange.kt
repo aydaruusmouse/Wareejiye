@@ -1,0 +1,187 @@
+package com.wareejiye.system.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.floor
+
+/**
+ * Exchange mode (Settings → Exchange): a customer sends money to this phone (number or merchant), the payment SMS
+ * (898 / 222) gives the sender, amount and Tix, and the app pays the sender back in the other currency at the saved rate:
+ *
+ *   received $10 from 634xxxxxx  →  rate 11,500  →  dial  *220*634xxxxxx*115000#  →  answer PIN  →  order "Transferred"
+ *
+ * Several rates: each [Rate] covers a range of the received amount (e.g. $1–$49.99 at 11,500, $50+ at 11,600).
+ * An amount no rate covers is not paid automatically — the order waits for the operator.
+ */
+object Exchange {
+    private const val PREFS = "wareejiye_exchange"
+
+    /** Received [from] currency, amount range [min]..[max] (max 0 = no maximum), SLSH per $1 [rate]. */
+    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double) {
+        fun covers(currency: String, amount: Double) =
+            from.equals(currency, true) && amount >= min && (max <= 0 || amount <= max)
+        fun label(): String {
+            val unit = if (from == "USD") "$" else "SLSH "
+            val range = if (max > 0) "$unit${fmt(min)} – $unit${fmt(max)}" else "$unit${fmt(min)} and above"
+            return "$range  →  1 $ = ${"%,.0f".format(rate)} SLSH"
+        }
+    }
+
+    /** Amount and currency paid back for one received payment. */
+    data class Quote(val rate: Double, val amount: Double, val currency: String)
+
+    /** Default step-1 codes: Telesom ZAAD send money. {PHONE} = the sender, {AMOUNT} = the payout. */
+    const val DEFAULT_SLSH_CODE = "*220*{PHONE}*{AMOUNT}#"
+    const val DEFAULT_REPLY = "{PIN}"
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun fmt(v: Double) = if (v % 1.0 == 0.0) "%,.0f".format(v) else "%,.2f".format(v)
+
+    /** Wareejiye is an exchange app: every payment is paid back at the saved rate (no bundles). */
+    @Suppress("UNUSED_PARAMETER") fun enabled(ctx: Context) = true
+
+    fun rates(ctx: Context): List<Rate> = runCatching {
+        val arr = JSONArray(prefs(ctx).getString("rates", "[]"))
+        (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0)) }
+        }.filter { it.rate > 0 }
+    }.getOrDefault(emptyList())
+
+    /** One rate change: when, what (Added / Changed / Deleted), the rate before and after, and who changed it. */
+    data class Change(val at: String, val action: String, val before: String, val after: String, val by: String)
+
+    /** Every rate change, newest first — kept so you can see when the rate changed. */
+    fun history(ctx: Context): List<Change> = runCatching {
+        val arr = JSONArray(prefs(ctx).getString("history", "[]"))
+        (0 until arr.length()).map { i -> arr.getJSONObject(i).let {
+            Change(it.optString("at"), it.optString("action"), it.optString("before"), it.optString("after"), it.optString("by"))
+        } }
+    }.getOrDefault(emptyList())
+
+    private fun record(ctx: Context, action: String, before: Rate?, after: Rate?) {
+        val by = BackendSync.account(ctx)?.let { a -> a.username.ifBlank { a.ownerName }.ifBlank { a.businessName } }?.ifBlank { null } ?: "This phone"
+        val arr = JSONArray().put(JSONObject().put("at", java.time.Instant.now().toString()).put("action", action)
+            .put("before", before?.label().orEmpty()).put("after", after?.label().orEmpty()).put("by", by))
+        val old = runCatching { JSONArray(prefs(ctx).getString("history", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until minOf(old.length(), 999)) arr.put(old.get(i))
+        prefs(ctx).edit().putString("history", arr.toString()).apply()
+    }
+
+    /** Ranges of the same currency may not overlap; returns the rate it clashes with ([ignore] = the one being edited). */
+    fun overlap(ctx: Context, r: Rate, ignore: Rate? = null): Rate? = rates(ctx).filter { it != ignore }.firstOrNull {
+        it.from == r.from && r.min <= (if (it.max > 0) it.max else Double.MAX_VALUE) && (if (r.max > 0) r.max else Double.MAX_VALUE) >= it.min
+    }
+
+    fun addRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) + r); record(ctx, "Added", null, r) }
+    fun updateRate(ctx: Context, old: Rate, new: Rate) {
+        saveRates(ctx, rates(ctx).map { if (it == old) new else it }); record(ctx, "Changed", old, new)
+    }
+    fun deleteRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) - r); record(ctx, "Deleted", r, null) }
+
+    private fun saveRates(ctx: Context, list: List<Rate>) {
+        val arr = JSONArray()
+        list.sortedWith(compareBy({ it.from }, { it.min })).forEach {
+            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate))
+        }
+        prefs(ctx).edit().putString("rates", arr.toString()).apply()
+    }
+
+    // USSD steps per number type: a normal number (Wallets.NUMBER, the keys used before) or a merchant ("m_" keys).
+    private fun key(type: String, k: String) = if (type == Wallets.MERCHANT) "m_$k" else k
+
+    /** Step 1 (code dialled) for sending [currency] from a [type] number; step 2 is [reply]. */
+    fun code(ctx: Context, currency: String, type: String = Wallets.NUMBER): String =
+        prefs(ctx).getString(key(type, "code_$currency"), null)
+            ?: if (currency == "SLSH" && type == Wallets.NUMBER) DEFAULT_SLSH_CODE else ""
+    /** Balance USSD per currency (the PIN is typed into the prompt). Normal-number Shilling defaults to ZAAD *222#. */
+    fun balanceCode(ctx: Context, currency: String, type: String = Wallets.NUMBER): String =
+        prefs(ctx).getString(key(type, "balance_$currency"), null)
+            ?: if (currency == "SLSH" && type == Wallets.NUMBER) "*222#" else ""
+    fun saveBalanceCodes(ctx: Context, type: String, slsh: String, usd: String) {
+        prefs(ctx).edit().putString(key(type, "balance_SLSH"), slsh.trim()).putString(key(type, "balance_USD"), usd.trim()).apply()
+    }
+
+    /**
+     * Send steps for [currency] from a [type] number: step 1 is the code dialled, every next step is typed into
+     * the screen that follows (e.g. ["*220*{PHONE}*{AMOUNT}#", "{PIN}"] or ["*712#", "1", "{PHONE}", "{AMOUNT}", "{PIN}"]).
+     * Empty = this currency is not sent from that number type.
+     */
+    fun steps(ctx: Context, currency: String, type: String = Wallets.NUMBER): List<String> {
+        prefs(ctx).getString(key(type, "steps_$currency"), null)?.let { saved ->
+            return runCatching { JSONArray(saved).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+        }
+        return DEFAULT_SEND[key(type, currency)].orEmpty()
+    }
+
+    // Telesom ZAAD defaults (normal number / merchant). Editable in Settings → Exchange → USSD steps.
+    private val DEFAULT_SEND = mapOf(
+        "SLSH" to listOf("*220*{PHONE}*{AMOUNT}#", "{PIN}"),
+        "m_SLSH" to listOf("*206*{PHONE}*{AMOUNT}*{ADMINPIN}", "{PIN}"),
+    )
+    private val DEFAULT_BALANCE = mapOf(
+        "SLSH" to listOf("*222#", "{PIN}", "1"),
+        "USD" to listOf("*888#", "{PIN}", "1"),
+        "m_SLSH" to listOf("*201#", "{PIN}"),
+        "m_USD" to listOf("*801#", "{PIN}"),
+    )
+    fun saveSteps(ctx: Context, currency: String, type: String, steps: List<String>) {
+        val clean = steps.map { it.trim() }.filter { it.isNotEmpty() }
+        prefs(ctx).edit().putString(key(type, "steps_$currency"), JSONArray(clean).toString()).apply()
+    }
+
+    /** Balance steps: step 1 dialled, then the answers (e.g. ["*222#", "{PIN}"]). Empty = not checked. */
+    fun balanceSteps(ctx: Context, currency: String, type: String = Wallets.NUMBER): List<String> {
+        prefs(ctx).getString(key(type, "bsteps_$currency"), null)?.let { saved ->
+            return runCatching { JSONArray(saved).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+        }
+        return DEFAULT_BALANCE[key(type, currency)].orEmpty()
+    }
+    fun saveBalanceSteps(ctx: Context, currency: String, type: String, steps: List<String>) {
+        val clean = steps.map { it.trim() }.filter { it.isNotEmpty() }
+        prefs(ctx).edit().putString(key(type, "bsteps_$currency"), JSONArray(clean).toString()).apply()
+    }
+
+    fun reply(ctx: Context, type: String = Wallets.NUMBER): String =
+        prefs(ctx).getString(key(type, "reply"), DEFAULT_REPLY)?.ifBlank { DEFAULT_REPLY } ?: DEFAULT_REPLY
+    fun saveUssd(ctx: Context, type: String, slshCode: String, usdCode: String, reply: String) {
+        prefs(ctx).edit().putString(key(type, "code_SLSH"), slshCode.trim()).putString(key(type, "code_USD"), usdCode.trim())
+            .putString(key(type, "reply"), reply.trim().ifBlank { DEFAULT_REPLY }).apply()
+    }
+
+    // Minimum received: a payment smaller than this (customer's total in that currency) is not exchanged. Default $5; Shilling none (0).
+    const val BELOW_MIN_KEEP = "keep"      // kept in the customer's balance + reminder SMS; paid when they top up
+    const val BELOW_MIN_REFUND = "refund"  // sent back to the customer from the receiving number
+
+    fun minPayout(ctx: Context, currency: String): Double =
+        prefs(ctx).getFloat("minrecv_$currency", if (currency == "USD") 5f else 0f).toDouble()
+    fun belowMinAction(ctx: Context): String = prefs(ctx).getString("below_min", BELOW_MIN_KEEP) ?: BELOW_MIN_KEEP
+    fun saveMinimum(ctx: Context, slsh: Double, usd: Double, action: String) =
+        prefs(ctx).edit().putFloat("minrecv_SLSH", slsh.toFloat()).putFloat("minrecv_USD", usd.toFloat()).putString("below_min", action).apply()
+
+    /**
+     * What the sender gets back: dollars received × rate in SLSH (whole shillings, rounded down),
+     * or shillings received ÷ rate in dollars (cents, rounded down). Null when no rate covers the amount.
+     */
+    fun quote(ctx: Context, currency: String, amount: Double): Quote? = quote(rates(ctx), currency, amount)
+
+    fun quote(rates: List<Rate>, currency: String, amount: Double): Quote? {
+        val r = rates.filter { it.covers(currency, amount) }.maxByOrNull { it.min } ?: return null
+        return if (currency.equals("USD", true)) Quote(r.rate, floor(amount * r.rate + 1e-6), "SLSH")
+        else Quote(r.rate, floor(amount / r.rate * 100 + 1e-6) / 100, "USD")
+    }
+
+    fun money(amount: Double, currency: String) =
+        if (currency == "USD") "$" + "%,.2f".format(amount) else "SLSH " + "%,.0f".format(amount)
+
+    /** Number as dialled: local 9 digits (252 / 00252 prefix removed). */
+    fun dialNumber(phone: String): String {
+        val d = phone.filter { it.isDigit() }
+        return if (d.length > 9 && (d.startsWith("252") || d.startsWith("00252"))) d.takeLast(9) else d
+    }
+
+    /** USSD amount: SLSH as a whole number, USD with cents only when needed (10 / 10.5 / 10.25). */
+    fun ussdAmount(amount: Double, currency: String): String =
+        if (currency == "SLSH" || amount % 1.0 == 0.0) "%.0f".format(amount)
+        else "%.2f".format(amount).trimEnd('0').trimEnd('.')
+}

@@ -1,0 +1,206 @@
+package com.wareejiye.backend
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.transactions.transaction
+
+/*
+ * Multi-business data model.
+ *  - Admin portal (you): Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings.
+ *  - Each business's phone uploads its own records, tagged with business_id.
+ * SIM PINs are never uploaded.
+ */
+
+// ---------------- Portal / billing ----------------
+
+object Admins : Table("admins") {
+    val id = varchar("id", 64)
+    val username = varchar("username", 64).uniqueIndex()
+    val passwordHash = varchar("password_hash", 100)
+    val role = varchar("role", 16)                 // owner | staff
+    val createdAt = varchar("created_at", 40)
+    /** Two-step login: active authenticator secret (null = off) and one being set up. */
+    val totpSecret = varchar("totp_secret", 64).nullable()
+    val totpPending = varchar("totp_pending", 64).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Plans : Table("plans") {
+    val id = varchar("id", 64)
+    val name = varchar("name", 64)
+    val yearlyPrice = double("yearly_price")
+    val maxDevices = integer("max_devices")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Businesses : Table("businesses") {
+    val id = varchar("id", 64)
+    val name = varchar("name", 128)
+    val ownerName = varchar("owner_name", 128)
+    val phone = varchar("phone", 32)
+    /** Sign-in email (businesses that signed up in the app); blank for portal-created ones. */
+    val email = varchar("email", 128).default("")
+    /** Numbers this business pays from (comma separated) — used to match ZAAD/EVC SMS. */
+    val payerPhones = varchar("payer_phones", 256)
+    val planId = varchar("plan_id", 64)
+    val status = varchar("status", 16)             // active | suspended
+    val expiresAt = varchar("expires_at", 40)       // ISO instant; service allowed until then
+    val notes = text("notes")
+    val createdAt = varchar("created_at", 40)
+    /** Unique code this business shares; a new business that signs up with it earns this business a reward. */
+    val referralCode = varchar("referral_code", 16).default("")
+    /** Business id of the referrer (blank = none). */
+    val referredBy = varchar("referred_by", 64).default("")
+    /** Referral rewards waiting to be withdrawn (USD). */
+    val walletUsd = double("wallet_usd").default(0.0)
+    val payoutMethod = varchar("payout_method", 16).default("")
+    val payoutNumber = varchar("payout_number", 32).default("")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** App login for a business (one per business). */
+object AppUsers : Table("app_users") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val username = varchar("username", 64).uniqueIndex()
+    val passwordHash = varchar("password_hash", 100)
+    /** Set by an admin password reset: the phone must choose a new password at its next sign-in. */
+    val mustChangePassword = bool("must_change_password").default(false)
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** A phone signed in to a business; its token authenticates every sync. */
+object Devices : Table("devices") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val tokenHash = varchar("token_hash", 100)
+    val name = varchar("name", 128)
+    val appVersion = varchar("app_version", 32)
+    val lastSync = varchar("last_sync", 40).nullable()
+    val revoked = bool("revoked")
+    val createdAt = varchar("created_at", 40)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Payments : Table("payments") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).nullable().index()   // null = unassigned (auto SMS, unknown payer)
+    val amount = double("amount")
+    val currency = varchar("currency", 8)          // USD | SLSH
+    val method = varchar("method", 16)             // ZAAD | EVC | Cash | Bank
+    val paySource = varchar("source", 8)           // sms | manual
+    val payerPhone = varchar("payer_phone", 32)
+    val reference = varchar("reference", 64)       // carrier transaction id (de-duplication)
+    val daysAdded = integer("days_added")
+    val note = text("note")
+    val recordedBy = varchar("recorded_by", 64)
+    val paidAt = varchar("paid_at", 40)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object AuditLog : Table("audit_log") {
+    val id = varchar("id", 64)
+    val actor = varchar("actor", 64)
+    val action = varchar("action", 64)
+    val businessId = varchar("business_id", 64).nullable()
+    val detail = text("detail")
+    val at = varchar("at", 40)
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** Key/value portal settings (e.g. the payment-collector key). */
+object Settings : Table("settings") {
+    val key = varchar("key", 64)
+    val value = text("value")
+    override val primaryKey = PrimaryKey(key)
+}
+
+// ---------------- Business data uploaded by phones ----------------
+
+object Transactions : Table("transactions") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val sender = varchar("sender", 32)
+    val recharge = varchar("recharge", 32)
+    val service = varchar("service", 128)
+    val price = double("price")
+    val data = double("data")
+    val status = varchar("status", 32)
+    val provider = varchar("provider", 64)
+    val simNo = varchar("sim_no", 32)
+    val failureReason = text("failure_reason").nullable()
+    val createdAt = varchar("created_at", 40)
+    val processTime = varchar("process_time", 40).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Customers : Table("customers") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val phone = varchar("phone", 32)
+    val name = varchar("name", 128).nullable()
+    val recharge = varchar("recharge", 32)
+    val status = varchar("status", 32)
+    val notes = text("notes")
+    val createdAt = varchar("created_at", 40)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object CustomerPackages : Table("customer_packages") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val sender = varchar("sender", 32)
+    val service = varchar("service", 128)
+    val provider = varchar("provider", 64)
+    val price = double("price")
+    val dataCost = double("data_cost")
+    val enabled = bool("enabled")
+    val autoSend = bool("auto_send")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Packages : Table("packages") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val service = varchar("service", 128)
+    val provider = varchar("provider", 64)
+    val amount = double("amount")
+    val dataCost = double("data_cost")
+    val ussd = varchar("ussd", 128)
+    val enabled = bool("enabled")
+    val autoSend = bool("auto_send")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Sims : Table("sims") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val simNo = varchar("sim_no", 32)
+    val service = varchar("service", 64)
+    val balance = double("balance")
+    val enabled = bool("enabled")
+    val updatedAt = varchar("updated_at", 40)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Db {
+    fun init(cfg: Config) {
+        val ds = HikariDataSource(HikariConfig().apply {
+            jdbcUrl = cfg.dbUrl
+            username = cfg.dbUser
+            password = cfg.dbPassword
+            maximumPoolSize = 5
+        })
+        Database.connect(ds)
+        transaction {
+            SchemaUtils.createMissingTablesAndColumns(
+                Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
+                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+            )
+            Referral.ensureCodes()
+        }
+    }
+}

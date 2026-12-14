@@ -1,4 +1,4 @@
-# Hage System — Native Android App
+# Wareejiye — Native Android App
 
 Unified cross-provider mobile-money bundle bridge. **One native Android app** with three internal modules sharing a Room SQLite database.
 
@@ -50,7 +50,7 @@ Configure in **More → Bundle USSD Steps**:
 ## Project structure
 
 ```
-android/app/src/main/java/com/hage/system/
+android/app/src/main/java/com/wareejiye/system/
 ├── moduleA/          # SMS payment reader
 ├── moduleB/          # USSD bundle dispatch
 ├── ussd/             # USSD engine (from SARIF_XALIYE)

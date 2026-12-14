@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="Narrow today's payments"
-                android:textColor="#E0E7FF"
+                android:textColor="#CCFBF1"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

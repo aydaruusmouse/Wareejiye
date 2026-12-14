@@ -1,0 +1,230 @@
+package com.wareejiye.system.moduleB
+
+import android.content.Context
+import android.util.Log
+import com.wareejiye.system.data.Exchange
+import com.wareejiye.system.data.HOLD_NO_RATE
+import com.wareejiye.system.data.HOLD_BELOW_MIN
+import com.wareejiye.system.data.HOLD_REFUND
+import com.wareejiye.system.data.STATUS_REFUNDED
+import com.wareejiye.system.data.Wallets
+import com.wareejiye.system.data.HageRoomDatabase
+import com.wareejiye.system.data.isExchange
+import com.wareejiye.system.data.STATUS_TRANSFERRED
+import com.wareejiye.system.data.SimRouteEntity
+import com.wareejiye.system.data.TransactionEntity
+import com.wareejiye.system.ussd.PlaceholderUssd
+import com.wareejiye.system.ussd.SendMoneyUssdInteractive
+import com.wareejiye.system.ussd.UssdExecutor
+import com.wareejiye.system.ussd.UssdResult
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+
+/**
+ * Pays exchange orders back to the sender with a two-step USSD on the Telesom SIM:
+ *   step 1  dial the code, e.g. *220*{PHONE}*{AMOUNT}#
+ *   step 2  answer the prompt, e.g. {PIN}
+ *
+ * Money rules: an order is dialled once (Pending → Processing). It becomes Transferred only when ZAAD's reply
+ * confirms it. A clear refusal is Unsuccessful ("not sent"); an unclear reply is Unsuccessful with "check ZAAD
+ * before resending" — never dialled again by itself, so a customer is never paid twice.
+ */
+class ExchangeEngine(private val db: HageRoomDatabase, private val context: Context) {
+    private val tag = "WareejiyeExchange"
+
+    private val SUCCESS = listOf("u dirtay", "u wareejisay", "waxaad dirtay", "la diray", "success", "guul", "sent", "transferred")
+    private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "failed", "incorrect", "invalid", "error",
+        "ma guulaysan", "lama", "insufficient", "not registered", "ma diiwaan", "not sent", "unsuccessful")
+
+    suspend fun pollAndProcess() {
+        if (!com.wareejiye.system.data.SendSwitch.isOn(context)) return
+        releaseWhenRateAdded()
+        for (tx in db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_REFUND }) {
+            if (!refund(tx)) break
+        }
+        for (tx in db.transactionDao().getPendingExchange()) {
+            if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
+        }
+    }
+
+    /** Orders that arrived when no rate covered the amount: priced and queued as soon as the operator adds one. */
+    private suspend fun releaseWhenRateAdded() {
+        db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_NO_RATE }.forEach { tx ->
+            val q = Exchange.quote(context, tx.currency, tx.price) ?: return@forEach
+            db.transactionDao().upsert(tx.copy(hold_reason = null, failure_reason = null, exchange_rate = q.rate,
+                payout_amount = q.amount, payout_currency = q.currency))
+            addActivity(tx.id, "Rate ${"%,.0f".format(q.rate)} added → pays ${Exchange.money(q.amount, q.currency)}")
+        }
+    }
+
+    /** Earlier payments of this sender kept below the minimum (same currency), oldest first. */
+    private suspend fun heldFor(tx: TransactionEntity) = db.transactionDao().getByStatus("Pending").filter {
+        it.id != tx.id && it.isExchange() && it.hold_reason == HOLD_BELOW_MIN && it.currency == tx.currency &&
+            Exchange.dialNumber(it.sender) == Exchange.dialNumber(tx.sender)
+    }.sortedBy { it.created_at }
+
+    /** Not enough to send: keep it in the customer's balance with a reminder SMS, or refund it (Settings → Exchange). */
+    private suspend fun belowMinimum(tx: TransactionEntity, total: Double, q: Exchange.Quote, min: Double) {
+        val minText = Exchange.money(min, tx.currency)
+        if (Exchange.belowMinAction(context) == Exchange.BELOW_MIN_REFUND) {
+            db.transactionDao().upsert(tx.copy(hold_reason = HOLD_REFUND, failure_reason = "Below the minimum $minText — refunding"))
+            addActivity(tx.id, "Received ${Exchange.money(total, tx.currency)}, below the minimum $minText → refund ${Exchange.money(tx.price, tx.currency)}")
+            return
+        }
+        // What the customer still has to send, in the currency they pay with.
+        val missing = if (tx.currency == "USD") kotlin.math.ceil((min - total) * 100 - 1e-6) / 100 else kotlin.math.ceil(min - total - 1e-6)
+        val totalText = Exchange.money(total, tx.currency)
+        db.transactionDao().upsert(tx.copy(hold_reason = HOLD_BELOW_MIN, exchange_rate = q.rate, payout_amount = q.amount,
+            payout_currency = q.currency, failure_reason = "Below the minimum $minText — kept in the customer's balance ($totalText)"))
+        addActivity(tx.id, "Below the minimum $minText: balance $totalText → ${Exchange.money(q.amount, q.currency)}. " +
+            "Waits for a top-up of ${Exchange.money(missing, tx.currency)} (or refund it)")
+        runCatching {
+            com.wareejiye.system.data.SmsOut.auto(context, db, com.wareejiye.system.data.SmsOut.AUTO_BELOW_MIN, tx.sender,
+                com.wareejiye.system.data.SmsOut.belowMinText(Exchange.money(tx.price, tx.currency), minText, totalText, Exchange.money(missing, tx.currency)))
+        }
+    }
+
+    /** One send: route, codes for that number type, PIN. Null [Dial.wait] = dialled. */
+    private class Dial(val wait: String? = null, val text: String = "", val failed: UssdResult.Failure? = null, val route: SimRouteEntity? = null)
+
+    private suspend fun dial(txId: String, route: SimRouteEntity?, type: String, currency: String, phone: String, amountValue: Double,
+                             what: String, before: suspend (SimRouteEntity) -> Unit): Dial {
+        route ?: return Dial("Waiting — no enabled SIM; add one in SIMs")
+        val steps = Exchange.steps(context, currency, type)
+        if (steps.isEmpty()) return Dial("Waiting — set the ${Wallets.label(type)} $currency send steps in Settings → Exchange")
+        val pin = com.wareejiye.system.data.SimPins.forRoute(context, route)
+        if (pin.isBlank() && steps.any { it.contains("{PIN}") }) return Dial("Waiting — set the ServicePin in Settings → Security pins")
+        val admin = com.wareejiye.system.ussd.SecurePrefs(context).adminPin
+        if (admin.isBlank() && steps.any { it.contains("{ADMINPIN}") }) return Dial("Waiting — set the AdminPin in Settings → Security pins")
+        if (phoneBusy()) return Dial("Waiting — phone is on a call; sends when the call ends")
+        val amount = Exchange.ussdAmount(amountValue, currency)
+        val pinDigits = PlaceholderUssd.resolvePinDigitsForUssd(pin)
+        fun fill(s: String) = s.replace("{PHONE}", phone).replace("{RECIPIENT}", phone).replace("{AMOUNT}", amount).replace("{ADMINPIN}", PlaceholderUssd.resolvePinDigitsForUssd(admin)).replace("{PIN}", pinDigits)
+
+        before(route)   // claimed as Processing before dialling: never sent twice
+        val money = Exchange.money(amountValue, currency)
+        addActivity(txId, "$what $money to $phone from ${route.sim_no} (${Wallets.label(type)})")
+        val results = com.wareejiye.system.data.DialLock.during("Sending…", "$money → $phone") {
+            SendMoneyUssdInteractive.dialThenReplies(context, UssdExecutor(context, route.subscription_id), fill(steps[0]), steps.drop(1).map { fill(it) })
+        }
+        val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
+        if (text.isNotBlank()) addActivity(txId, "ZAAD reply: " + BundleUssdDispatcher.cleanCarrierText(text))
+        runCatching { com.wareejiye.system.data.WalletBalance.updateFrom(context, text, "ZAAD reply after send", currency) }
+        Log.i(tag, "$what ${txId.take(8)} reply: ${text.take(200)}")
+        return Dial(null, text, results.filterIsInstance<UssdResult.Failure>().firstOrNull(), route)
+    }
+
+    private fun confirmed(d: Dial) = d.failed == null && !refused(d) && SUCCESS.any { d.text.contains(it, true) }
+    private fun refused(d: Dial) = FAILURE.any { d.text.contains(it, true) || d.failed?.message?.contains(it, true) == true }
+    private fun notSent(d: Dial) = refused(d) || d.failed?.code == UssdResult.FAILURE_USSD_LAUNCH
+    private fun tixOf(text: String) =
+        Regex("""(?:Tix|Tixraac|Ref)\s*:?\s*(\d{6,})""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1).orEmpty()
+    private fun reasonOf(d: Dial) = if (notSent(d)) "Not sent: " + (d.failed?.message?.takeIf { it.isNotBlank() } ?: BundleUssdDispatcher.cleanCarrierText(d.text))
+        else "No ZAAD confirmation — check the ZAAD statement before resending" + (d.failed?.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+
+    /** Returns false when nothing can be sent right now (the order stays Pending). */
+    private suspend fun process(tx0: TransactionEntity): Boolean {
+        val phone = Exchange.dialNumber(tx0.recharge.ifBlank { tx0.sender })
+        if (phone.length < 9) { fail(tx0, "Not sent: invalid number '$phone'"); return true }
+
+        // Earlier small payments kept in the customer's balance are paid together with this one.
+        val held = heldFor(tx0)
+        val total = tx0.price + held.sumOf { it.price }
+        val q = Exchange.quote(context, tx0.currency, total)
+            ?: if (held.isEmpty() && tx0.payout_amount > 0) Exchange.Quote(tx0.exchange_rate, tx0.payout_amount, tx0.payout_currency) else null
+        if (q == null || q.amount <= 0) { fail(tx0, "Not sent: no rate covers ${Exchange.money(total, tx0.currency)}"); return true }
+        val min = Exchange.minPayout(context, tx0.currency)   // minimum the customer must send (received currency)
+        if (min > 0 && total < min - 1e-9) { belowMinimum(tx0, total, q, min); return true }
+
+        val tx = tx0.copy(exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency)
+        if (held.isNotEmpty()) addActivity(tx.id, "Includes the customer's balance: " +
+            held.joinToString(" + ") { Exchange.money(it.price, it.currency) } + " → total ${Exchange.money(total, tx.currency)}")
+
+        val type = Wallets.sendType(context)
+        val d = dial(tx.id, Wallets.sendRoute(context, db), type, q.currency, phone, q.amount, "Paying") { route ->
+            db.transactionDao().getById(tx.id)?.let {
+                db.transactionDao().upsert(it.copy(status = "Processing", sim_no = route.sim_no, account_no = route.account_no,
+                    exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency))
+            }
+            held.forEach { h -> db.transactionDao().upsert(h.copy(status = "Processing", hold_reason = null)) }
+        }
+        d.wait?.let { addActivityOnce(tx.id, it); return false }
+
+        val current = db.transactionDao().getById(tx.id) ?: return true
+        val payout = Exchange.money(q.amount, q.currency)
+        val ok = confirmed(d)
+        if (ok) {
+            val tix = tixOf(d.text)
+            db.transactionDao().upsert(current.copy(status = STATUS_TRANSFERRED, process_time = Instant.now().toString(), failure_reason = null, payout_ref = tix))
+            addActivity(tx.id, "Transferred $payout to $phone" + (if (tix.isNotEmpty()) " (Tix $tix)" else ""))
+        } else fail(current, reasonOf(d))
+        held.forEach { h ->
+            db.transactionDao().getById(h.id)?.let {
+                if (ok) db.transactionDao().upsert(it.copy(status = STATUS_TRANSFERRED, payout_amount = 0.0, payout_currency = q.currency,
+                    process_time = Instant.now().toString(), failure_reason = null, payout_ref = "with order ${tx.id.take(8)}"))
+                else db.transactionDao().upsert(it.copy(status = "Unsuccessful", failure_reason = "Paid together with order ${tx.id.take(8)}: " + reasonOf(d)))
+            }
+            addActivity(h.id, if (ok) "Paid together with order ${tx.id.take(8)} ($payout)" else "Payment together with order ${tx.id.take(8)} failed")
+        }
+        return true
+    }
+
+    /** Sends the received money back to the sender from the receiving number (minimum not reached, or Refund tapped). */
+    private suspend fun refund(tx: TransactionEntity): Boolean {
+        val phone = Exchange.dialNumber(tx.sender)
+        if (phone.length < 9 || tx.price <= 0) { fail(tx, "Refund not sent: invalid number '$phone'"); return true }
+        val type = Wallets.receiveType(context)
+        val d = dial(tx.id, Wallets.receiveRoute(context, db), type, tx.currency, phone, tx.price, "Refunding") { route ->
+            db.transactionDao().getById(tx.id)?.let {
+                db.transactionDao().upsert(it.copy(status = "Processing", hold_reason = null, sim_no = route.sim_no, account_no = route.account_no))
+            }
+        }
+        d.wait?.let { addActivityOnce(tx.id, it); return false }
+        val current = db.transactionDao().getById(tx.id) ?: return true
+        val money = Exchange.money(tx.price, tx.currency)
+        if (confirmed(d)) {
+            val tix = tixOf(d.text)
+            db.transactionDao().upsert(current.copy(status = STATUS_REFUNDED, process_time = Instant.now().toString(), failure_reason = null,
+                payout_amount = tx.price, payout_currency = tx.currency, payout_ref = tix))
+            addActivity(tx.id, "Refunded $money to $phone" + (if (tix.isNotEmpty()) " (Tix $tix)" else ""))
+            runCatching {
+                val out = com.wareejiye.system.data.SmsOut
+                out.auto(context, db, out.AUTO_REFUND, tx.sender, out.template(context, out.AUTO_REFUND).replace("{amount}", money))
+            }
+        } else fail(current, reasonOf(d).replace("Not sent", "Refund not sent"))
+        return true
+    }
+
+    private var lastCallSeen = 0L
+    private fun phoneBusy(): Boolean {
+        val inCall = runCatching { context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true }.getOrDefault(false)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (inCall) { lastCallSeen = now; return true }
+        return now - lastCallSeen < 3_000L
+    }
+
+    private suspend fun fail(tx: TransactionEntity, reason: String) {
+        db.transactionDao().upsert(tx.copy(status = "Unsuccessful", failure_reason = reason))
+        addActivity(tx.id, reason)
+        Log.w(tag, "Exchange ${tx.id.take(8)} unsuccessful: $reason")
+    }
+
+    private suspend fun addActivityOnce(txId: String, message: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.activity_json)
+        if (arr.length() > 0 && arr.getJSONObject(arr.length() - 1).optString("message") == message) return
+        addActivity(txId, message)
+    }
+
+    private suspend fun addActivity(txId: String, message: String) {
+        val tx = db.transactionDao().getById(txId) ?: return
+        val arr = JSONArray(tx.activity_json).put(JSONObject().apply {
+            put("id", java.util.UUID.randomUUID().toString())
+            put("timestamp", Instant.now().toString())
+            put("message", message)
+            put("type", "system")
+        })
+        db.transactionDao().upsert(tx.copy(activity_json = arr.toString()))
+    }
+}

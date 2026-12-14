@@ -65,7 +65,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="T-Transfer USSD bundle dispatch and SMS payment monitoring." />
+                android:value="Wareejiye USSD bundle dispatch and SMS payment monitoring." />
         </service>
 
         <service
@@ -100,8 +100,8 @@
             android:name=".data.SmsReport"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.hage.system.SMS_SENT" />
-                <action android:name="com.hage.system.SMS_DELIVERED" />
+                <action android:name="com.wareejiye.system.SMS_SENT" />
+                <action android:name="com.wareejiye.system.SMS_DELIVERED" />
             </intent-filter>
         </receiver>
     </application>

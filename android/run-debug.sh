@@ -29,15 +29,15 @@ echo ">>> Installing…"
 ./gradlew installDebug
 
 echo ">>> Launching app (MainActivity)…"
-adb shell am force-stop com.hage.system
-adb shell am start -n com.hage.system/.MainActivity
+adb shell am force-stop com.wareejiye.system
+adb shell am start -n com.wareejiye.system/.MainActivity
 
 sleep 1
-PID="$(adb shell pidof com.hage.system 2>/dev/null | tr -d '\r' || true)"
+PID="$(adb shell pidof com.wareejiye.system 2>/dev/null | tr -d '\r' || true)"
 adb logcat -c
 
 if [[ -n "$PID" ]]; then
-  echo ">>> logcat for com.hage.system (pid $PID). Ctrl+C to stop."
+  echo ">>> logcat for com.wareejiye.system (pid $PID). Ctrl+C to stop."
   adb logcat --pid="$PID"
 else
   echo ">>> Could not read pid yet; streaming logcat filtered by 'hage'. Ctrl+C to stop."

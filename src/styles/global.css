@@ -1,14 +1,14 @@
 :root {
-  --bg-primary: #0f0f1a;
-  --bg-secondary: #1a1a2e;
-  --bg-card: #1e1e32;
-  --bg-elevated: #252540;
-  --border: #2d2d4a;
+  --bg-primary: #0B1120;
+  --bg-secondary: #0F172A;
+  --bg-card: #152033;
+  --bg-elevated: #1E293B;
+  --border: #273449;
   --text-primary: #f0f0f5;
   --text-secondary: #a0a0b8;
   --text-muted: #6b6b85;
-  --accent: #7c3aed;
-  --accent-light: #a78bfa;
+  --accent: #14B8A6;
+  --accent-light: #5EEAD4;
   --success: #22c55e;
   --warning: #eab308;
   --danger: #ef4444;

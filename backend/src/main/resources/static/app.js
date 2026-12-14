@@ -1,4 +1,4 @@
-// T-Transfer Admin Portal — manage businesses, their app credentials, yearly payments and activity.
+// Wareejiye Admin Portal — manage businesses, their app credentials, yearly payments and activity.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 try { localStorage.removeItem("hage_admin_token"); } catch (e) {}
@@ -56,7 +56,7 @@ $("#security").onclick = async () => {
   const s = await post("/api/admin/2fa/setup");
   modal("Turn on two-step login", [
     { html: `<ol class="steps"><li>Install <b>Google Authenticator</b> (or Microsoft Authenticator) on your phone.</li>
-      <li>Tap <b>+</b> → <b>Enter a setup key</b>. Account: <b>T-Transfer</b>, key:</li></ol>
+      <li>Tap <b>+</b> → <b>Enter a setup key</b>. Account: <b>Wareejiye</b>, key:</li></ol>
       <p class="creds"><b style="letter-spacing:2px;word-break:break-all">${esc(s.secret.replace(/(.{4})/g, "$1 ").trim())}</b></p>
       <p class="muted">Keep this key private. Then type the 6-digit code the app shows:</p>` },
     { name: "code", label: "6-digit code", required: true },
@@ -200,8 +200,8 @@ $("#custStatSearch").oninput = renderCustStats;
 async function loadOverview() {
   const o = await api("/api/admin/overview");
   $("#ovKpis").innerHTML =
-    kpiCard("Businesses", o.businesses, `${o.active} active · ${o.suspended} suspended`, "#0B1F4B", "biz", o.phones_online + " online") +
-    kpiCard("Income this month", money(o.income_month), `${money(o.income_year)} this year`, "#1D4ED8", "money") +
+    kpiCard("Businesses", o.businesses, `${o.active} active · ${o.suspended} suspended`, "#0F172A", "biz", o.phones_online + " online") +
+    kpiCard("Income this month", money(o.income_month), `${money(o.income_year)} this year`, "#0D9488", "money") +
     kpiCard("Transfers today", num(o.transfers_today), "bundles sent by all businesses", "#059669", "send", o.success_rate_today + "% ok") +
     kpiCard("Needs attention", o.pending + o.expiring + o.expired, `${o.pending} pending · ${o.expiring} expiring · ${o.expired} expired`, "#DC2626", "alert", o.pending ? o.pending + " to approve" : "");
   const st = [["Active", o.active, "#059669"], ["Expiring", o.expiring, "#D97706"], ["Expired", o.expired, "#DC2626"], ["Suspended", o.suspended, "#6B7280"], ["Pending", o.pending || 0, "#2F6FEB"]];
@@ -259,7 +259,7 @@ $("#addBiz").onclick = async () => {
   ], async (d) => {
     const r = await post("/api/admin/businesses", { ...d, trial_days: Number(d.trial_days || 0) });
     S.biz = r.business.id;
-    showCredentials("Business created", r.credentials, `<p><b>${esc(r.business.name)}</b> — sign in on their T-Transfer app with:</p>`);
+    showCredentials("Business created", r.credentials, `<p><b>${esc(r.business.name)}</b> — sign in on their Wareejiye app with:</p>`);
     loadBusinesses();
   });
 };
@@ -306,7 +306,7 @@ async function loadSub() {
     const s = await api(`${base}/summary?${range()}`);
     $("#sBalance").textContent = money(s.reseller_balance);
     $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${money(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
-    $("#sKpis").innerHTML = kpiCard("Sales", num(s.sales), "in this period", "#1D4ED8", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} ordered in this period`, "#0B1F4B", "users") +
+    $("#sKpis").innerHTML = kpiCard("Sales", num(s.sales), "in this period", "#0D9488", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} ordered in this period`, "#0F172A", "users") +
       [["Successful", "#059669", "ok"], ["Unsuccessful", "#DC2626", "x"], ["Pending", "#D97706", "clock"], ["Invalid", "#7C3AED", "alert"]].map(([n, c, i]) => kpiCard(n, s.counts[n] || 0, "amount " + num((s.status_amounts || {})[n] || 0), c, i)).join("");
     S.custStats = s.customer_stats || []; renderCustStats();
     const top = Math.max(4, Math.ceil(Math.max(0, ...s.daily_sales.map((d) => d.amount)) / 4) * 4);

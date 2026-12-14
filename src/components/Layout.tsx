@@ -19,7 +19,7 @@ export function Layout() {
         <div className="header-brand">
           <span className="header-logo">H</span>
           <div>
-            <h1 className="header-title">Hage System</h1>
+            <h1 className="header-title">Wareejiye</h1>
             <span className="header-subtitle">smartlink · Operator Console</span>
           </div>
         </div>

@@ -39,3 +39,8 @@ android/.kotlin/
 # Customer data exports and Python cache — never commit
 exports/
 __pycache__/
+backend/data-test/
+
+# Scraped exchanger lists (third-party data)
+edahab_exchangers*.xlsx
+edahab_exchangers*.csv

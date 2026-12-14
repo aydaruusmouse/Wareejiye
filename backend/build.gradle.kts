@@ -4,7 +4,7 @@ plugins {
     application
 }
 
-group = "com.hage"
+group = "com.wareejiye"
 version = "1.0.0"
 
 repositories { mavenCentral() }
@@ -34,4 +34,4 @@ dependencies {
 
 kotlin { jvmToolchain(17) }
 
-application { mainClass.set("com.hage.backend.ApplicationKt") }
+application { mainClass.set("com.wareejiye.backend.ApplicationKt") }
