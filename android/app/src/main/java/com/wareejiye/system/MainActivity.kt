@@ -276,13 +276,13 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Wareejiye is ON", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            // Turning OFF: nothing is dialled and payment SMS are not recorded.
+            // Turning OFF: payment SMS are still recorded as Pending orders, but nothing is dialled until ON.
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Turn Wareejiye OFF?")
-                .setMessage("Nothing will be dialled and payment SMS will not be recorded until you turn it ON again.")
+                .setMessage("Payment SMS are still recorded as Pending orders, but nothing is dialled until you turn it ON again.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Turn OFF") { _, _ ->
-                    sw.setManual(this, false, capture = false); paint()
+                    sw.setManual(this, false, capture = true); paint()
                     Toast.makeText(this, "Wareejiye is OFF", Toast.LENGTH_SHORT).show()
                 }.show()
         }
