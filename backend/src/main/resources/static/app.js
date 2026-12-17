@@ -474,6 +474,8 @@ $("#bEdit").onclick = async () => {
     { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
     { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
     { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
+    { name: "steps_visible", label: "USSD step details in the app", value: b.steps_visible === false ? "hide" : "show",
+      options: [{ value: "show", label: "Show the steps" }, { value: "hide", label: "Hide — Merchant / Normal number only" }] },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
@@ -1355,7 +1357,7 @@ const CFG_ANY = "config.rate|config.merchant|config.prices|config.ussd", PLAN_AN
 const USSD_TYPES = [["merchant", "Merchant"], ["number", "Normal number"]];
 const USSD_KEYS = [["steps_SLSH", "Send Shilling (222)"], ["steps_USD", "Send Dollar (898)"], ["bsteps_SLSH", "Shilling balance"], ["bsteps_USD", "Dollar balance"]];
 async function loadUssd() {
-  const r = await api("/api/admin/ussd-steps"); S.ussd = r.steps || {}; $("#ussdShow").checked = r.show !== false;
+  const r = await api("/api/admin/ussd-steps"); S.ussd = r.steps || {};
   $("#ussdWhen").textContent = r.updated_at ? "Every business phone downloads these at its next sync · updated " + when(r.updated_at) : "Every business phone downloads these at its next sync";
   renderUssd();
 }
@@ -1376,11 +1378,11 @@ function renderUssd() {
     if (!(await ask({ title: "Remove this step?", message: esc(cell(b)[+b.dataset.i] || "Empty step") + " — save to apply it on every phone.", ok: "Remove", danger: true }))) return;
     cell(b).splice(+b.dataset.i, 1); renderUssd();
   }));
-  $("#ussdSave").classList.toggle("hidden", !edit); $("#ussdShow").disabled = !edit;
+  $("#ussdSave").classList.toggle("hidden", !edit);
 }
 $("#ussdSave").onclick = async () => {
   if (!(await ask({ title: "Save USSD steps?", message: "Every business phone will use these steps after its next sync.", ok: "Save" }))) return;
-  try { const r = await api("/api/admin/ussd-steps", { method: "PUT", body: JSON.stringify({ steps: S.ussd, show: $("#ussdShow").checked }) }); S.ussd = r.steps; renderUssd(); notify("Saved", "Phones pick up the new steps at their next sync."); }
+  try { const r = await api("/api/admin/ussd-steps", { method: "PUT", body: JSON.stringify({ steps: S.ussd }) }); S.ussd = r.steps; renderUssd(); notify("Saved", "Phones pick up the new steps at their next sync."); }
   catch (e) { notify("Not saved", e.message || String(e)); }
 };
 PAGE_PERM.config = CFG_ANY + "|" + PLAN_ANY;

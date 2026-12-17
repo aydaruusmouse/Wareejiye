@@ -145,7 +145,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -226,7 +226,10 @@ object Portal {
             it[payerPhones] = normalizePhones(listOf(old.payerPhones, r.payerPhones, r.phone).joinToString(","))
             it[planId] = r.planId; it[notes] = r.notes; it[email] = r.email.trim().lowercase()
             bundleModeOf(r.bundleMode)?.let { m -> it[bundleMode] = m }
+            when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
         }
+        val vis = when (r.stepsVisible) { "show" -> true; "hide" -> false; else -> null }
+        if (vis != null && vis != old.stepsVisible) audit(actor, "business.steps_visible", id, if (vis) "USSD step details shown" else "USSD step details hidden")
         bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
         val day = r.expiresOn.trim()
         if (day.isNotEmpty()) {
@@ -344,8 +347,7 @@ object Portal {
         val at = now()
         Settings.upsert { it[key] = "ussd_steps"; it[value] = stepsJson.encodeToString(stepsSer, clean) }
         Settings.upsert { it[key] = "ussd_steps_at"; it[value] = at }
-        Settings.upsert { it[key] = "ussd_steps_show"; it[value] = if (show) "1" else "0" }
-        audit(actor, "config.ussd_steps", null, "USSD steps updated" + if (show) "" else " (details hidden from businesses)")
+        audit(actor, "config.ussd_steps", null, "USSD steps updated")
         UssdStepsDto(clean, at, show)
     }
 
@@ -404,7 +406,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = ussdSteps().show,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

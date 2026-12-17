@@ -204,7 +204,8 @@ data class BusinessRow(
     /** billed − paid: above 0 = outstanding (owes), below 0 = paid in advance (credit). */
     @SerialName("balance_usd") val balanceUsd: Double = 0.0,
     @SerialName("portal_access") val portalAccess: Boolean = false,
-    @SerialName("bundle_mode") val bundleMode: String = "category"
+    @SerialName("bundle_mode") val bundleMode: String = "category",
+    @SerialName("steps_visible") val stepsVisible: Boolean = true
 )
 
 @Serializable
@@ -224,7 +225,9 @@ data class BusinessRequest(
     /** Optional new expiry date (yyyy-MM-dd, end of that day); blank = unchanged. */
     @SerialName("expires_on") val expiresOn: String = "",
     /** category | amount | both; blank = unchanged (category for a new business). */
-    @SerialName("bundle_mode") val bundleMode: String = ""
+    @SerialName("bundle_mode") val bundleMode: String = "",
+    /** "show" | "hide"; blank = unchanged. */
+    @SerialName("steps_visible") val stepsVisible: String = ""
 )
 
 /** Shown once after create / reset. */

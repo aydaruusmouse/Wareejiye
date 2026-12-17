@@ -71,6 +71,8 @@ object Businesses : Table("businesses") {
     val slshPerUsd = double("slsh_per_usd").default(0.0)
     /** How the app picks bundles: category (customer's preferred category) | amount (price ranges of all bundles) | both. */
     val bundleMode = varchar("bundle_mode", 16).default("category")
+    /** The business sees its USSD step details in the app (off = Merchant / Normal number choice only). */
+    val stepsVisible = bool("steps_visible").default(true)
     override val primaryKey = PrimaryKey(id)
 }
 
