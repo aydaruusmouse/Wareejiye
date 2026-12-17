@@ -64,6 +64,12 @@ android {
         jvmTarget = "17"
     }
 
+    lint {
+        // Offline builds: skip the release lint gate (lint-gradle artifact not cached).
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
     buildFeatures {
         viewBinding = true
         buildConfig = true

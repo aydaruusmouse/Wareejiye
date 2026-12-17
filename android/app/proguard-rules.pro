@@ -19,3 +19,7 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Optional annotations referenced by Tink (security-crypto); not needed at runtime.
+-dontwarn javax.annotation.**
+-dontwarn com.google.errorprone.annotations.**
