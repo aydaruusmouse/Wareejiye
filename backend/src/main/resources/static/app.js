@@ -476,10 +476,13 @@ $("#bEdit").onclick = async () => {
     { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
     { name: "steps_visible", label: "USSD step details in the app", value: b.steps_visible === false ? "hide" : "show",
       options: [{ value: "show", label: "Show the steps" }, { value: "hide", label: "Hide — Merchant / Normal number only" }] },
+    { name: "min_slsh", label: "Minimum to receive — SLSH (0 = none)", type: "number", step: "any", value: b.min_slsh ?? 0 },
+    { name: "min_usd", label: "Minimum to receive — $ (0 = none)", type: "number", step: "any", value: b.min_usd ?? 0 },
     { name: "min_visible", label: "Minimum to receive in the app", value: b.min_visible === false ? "hide" : "show",
-      options: [{ value: "show", label: "Show" }, { value: "hide", label: "Hide" }] },
+      options: [{ value: "show", label: "Show — the business can change it too" }, { value: "hide", label: "Hide" }] },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
+    for (const k of ["min_slsh", "min_usd"]) d[k] = Math.max(0, parseFloat(d[k]) || 0);
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
 $("#bReset").onclick = async () => {

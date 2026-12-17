@@ -45,7 +45,10 @@ data class AccountDto(
     @SerialName("ussd_steps") val ussdSteps: Map<String, Map<String, List<String>>> = emptyMap(),
     @SerialName("ussd_steps_at") val ussdStepsAt: String = "",
     @SerialName("ussd_steps_show") val ussdStepsShow: Boolean = true,
-    @SerialName("min_show") val minShow: Boolean = true
+    @SerialName("min_show") val minShow: Boolean = true,
+    @SerialName("min_slsh") val minSlsh: Double = 0.0,
+    @SerialName("min_usd") val minUsd: Double = 0.0,
+    @SerialName("min_at") val minAt: String = ""
 )
 
 @Serializable
@@ -207,7 +210,10 @@ data class BusinessRow(
     @SerialName("portal_access") val portalAccess: Boolean = false,
     @SerialName("bundle_mode") val bundleMode: String = "category",
     @SerialName("steps_visible") val stepsVisible: Boolean = true,
-    @SerialName("min_visible") val minVisible: Boolean = true
+    @SerialName("min_visible") val minVisible: Boolean = true,
+    @SerialName("min_slsh") val minSlsh: Double = 0.0,
+    @SerialName("min_usd") val minUsd: Double = 0.0,
+    @SerialName("min_at") val minAt: String = ""
 )
 
 @Serializable
@@ -231,7 +237,10 @@ data class BusinessRequest(
     /** "show" | "hide"; blank = unchanged. */
     @SerialName("steps_visible") val stepsVisible: String = "",
     /** "show" | "hide"; blank = unchanged. */
-    @SerialName("min_visible") val minVisible: String = ""
+    @SerialName("min_visible") val minVisible: String = "",
+    /** Minimum received (null = unchanged). */
+    @SerialName("min_slsh") val minSlsh: Double? = null,
+    @SerialName("min_usd") val minUsd: Double? = null
 )
 
 /** Shown once after create / reset. */

@@ -75,6 +75,10 @@ object Businesses : Table("businesses") {
     val stepsVisible = bool("steps_visible").default(true)
     /** The business sees "Minimum to receive" in the app settings. */
     val minVisible = bool("min_visible").default(true)
+    /** Minimum received before an exchange is paid (set by admin; 0 = no minimum). [minAt] = when admin last changed it. */
+    val minSlsh = double("min_slsh").default(0.0)
+    val minUsd = double("min_usd").default(0.0)
+    val minAt = varchar("min_at", 40).default("")
     override val primaryKey = PrimaryKey(id)
 }
 

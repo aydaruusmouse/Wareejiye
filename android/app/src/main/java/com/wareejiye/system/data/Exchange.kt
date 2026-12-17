@@ -165,6 +165,12 @@ object Exchange {
         ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE).edit()
             .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
             .putBoolean("min_show", account.optBoolean("min_show", true)).apply()
+        // Minimum set by admin in the portal: applied once per change (the business may change it after, when shown).
+        val minAt = account.optString("min_at", "")
+        if (minAt.isNotBlank() && minAt != prefs(ctx).getString("min_at_applied", "")) {
+            saveMinimum(ctx, account.optDouble("min_slsh", 0.0), account.optDouble("min_usd", 0.0), belowMinAction(ctx))
+            prefs(ctx).edit().putString("min_at_applied", minAt).apply()
+        }
         val all = account.optJSONObject("ussd_steps") ?: return
         for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER)) {
             val m = all.optJSONObject(type) ?: continue
@@ -206,7 +212,7 @@ object Exchange {
     const val BELOW_MIN_REFUND = "refund"  // sent back to the customer from the receiving number
 
     fun minPayout(ctx: Context, currency: String): Double =
-        prefs(ctx).getFloat("minrecv_$currency", if (currency == "USD") 5f else 0f).toDouble()
+        prefs(ctx).getFloat("minrecv_$currency", 0f).toDouble()
     fun belowMinAction(ctx: Context): String = prefs(ctx).getString("below_min", BELOW_MIN_KEEP) ?: BELOW_MIN_KEEP
     fun saveMinimum(ctx: Context, slsh: Double, usd: Double, action: String) =
         prefs(ctx).edit().putFloat("minrecv_SLSH", slsh.toFloat()).putFloat("minrecv_USD", usd.toFloat()).putString("below_min", action).apply()
