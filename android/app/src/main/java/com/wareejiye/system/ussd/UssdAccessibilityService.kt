@@ -1174,7 +1174,7 @@ class UssdAccessibilityService : AccessibilityService() {
                 if (now.isNotBlank() && now != prompt && !now.contains("…") ) { last = now; break }
                 kotlinx.coroutines.delay(300)
             }
-            Log.i(TAG, "answerPopup: reply=${last.take(200)} dismiss=$dismissAfter")
+            Log.i(TAG, "answerPopup: reply=${last.take(200).let { if (reply.isNotEmpty()) it.replace(reply, "****") else it }} dismiss=$dismissAfter")
             if (dismissAfter) svc.dismissUntilGone()
             return prompt to last
         }

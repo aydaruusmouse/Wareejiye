@@ -379,7 +379,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             balSlsh.set(ex.balanceSteps(ctx, "SLSH", type, net)); balUsd.set(ex.balanceSteps(ctx, "USD", type, net))
         }
         // Network tabs: Telesom always; each other network appears once a SIM of it is added in SIMs.
-        val netGroup = android.widget.RadioGroup(ctx).apply { orientation = android.widget.RadioGroup.HORIZONTAL; visibility = View.GONE }
+        val netGroup = android.widget.RadioGroup(ctx).apply { orientation = android.widget.RadioGroup.HORIZONTAL; visibility = View.GONE; tag = "net" }
         box.addView(netGroup, box.indexOfChild(tabs))
         viewLifecycleOwner.lifecycleScope.launch {
             val nets = listOf("Telesom") + com.wareejiye.system.HageApplication.instance.db.simRouteDao().getAll()
@@ -590,7 +590,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     }
 
     // ------------------------------------------------------------------ tabs
-    private val TABS = listOf("exchange" to "Exchange", "security" to "Security", "sms" to "SMS")
+    private val TABS = listOf("exchange" to "USSD steps", "security" to "Security", "sms" to "SMS")
 
     /** Groups the settings into tabs: each section (header + card) goes under one tab; only the chosen tab shows. */
     private fun buildTabs() {
@@ -751,6 +751,14 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             }
         }
         ussdCards.forEach { walk(it) }
+        // Admin can hide the step details: then only the Merchant / Normal number choice shows.
+        val show = requireContext().getSharedPreferences("wareejiye_exchange", android.content.Context.MODE_PRIVATE).getBoolean("ussd_steps_show", true)
+        (stepsCard as? android.view.ViewGroup)?.let { c ->
+            for (i in 0 until c.childCount) { val v = c.getChildAt(i)
+                if (v is android.widget.RadioGroup && v.childCount > 0 && v.tag != "net") { if (v.visibility != View.VISIBLE) v.visibility = View.VISIBLE }
+                else if (!show) v.visibility = View.GONE
+            }
+        }
         if (quiet) return
         ussdLockBtn?.apply {
             val ctx = context

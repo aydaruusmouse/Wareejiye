@@ -174,7 +174,7 @@ object SendMoneyUssdInteractive {
         if (!executor.launchSystemUssdPopup(normalizeUssd(code))) {
             return@withContext listOf(UssdResult.Failure(UssdResult.FAILURE_USSD_LAUNCH, "failed to launch USSD popup"))
         }
-        Log.i(TAG, "dialThenReply: popup opened, waiting for prompt to answer '$reply'")
+        Log.i(TAG, "dialThenReply: popup opened, waiting for prompt to answer '****'")
         val (prompt, finalReply) = UssdAccessibilityService.answerUssdPopup(reply, promptTimeoutMs = promptWaitMs)
         if (prompt == null) {
             val running = UssdAccessibilityService.isRunning()
@@ -184,7 +184,7 @@ object SendMoneyUssdInteractive {
             return@withContext listOf(UssdResult.Failure(-6,
                 if (running) "confirmation prompt not answered" else "Accessibility service not running — toggle Wareejiye off/on in Accessibility settings"))
         }
-        Log.i(TAG, "dialThenReply: prompt='${prompt.take(120)}' final='${finalReply.take(160)}'")
+        Log.i(TAG, "dialThenReply: prompt='${prompt.take(120).replace(reply, "****")}' final='${finalReply.take(160).replace(reply, "****")}'")
         // Success/failure is judged on the final screen; fall back to the prompt if none was read.
         listOf(UssdResult.Message(finalReply.ifBlank { prompt }))
     }

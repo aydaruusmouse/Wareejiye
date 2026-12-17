@@ -331,10 +331,10 @@ object Portal {
     /** USSD steps every business phone uses (set here, downloaded at sync; phones can't edit them). */
     fun ussdSteps(): UssdStepsDto = transaction {
         val saved = runCatching { stepsJson.decodeFromString(stepsSer, setting("ussd_steps")) }.getOrNull()
-        UssdStepsDto(saved ?: DEFAULT_STEPS, setting("ussd_steps_at"))
+        UssdStepsDto(saved ?: DEFAULT_STEPS, setting("ussd_steps_at"), setting("ussd_steps_show") != "0")
     }
 
-    fun saveUssdSteps(steps: Map<String, Map<String, List<String>>>, actor: String): UssdStepsDto = transaction {
+    fun saveUssdSteps(steps: Map<String, Map<String, List<String>>>, show: Boolean, actor: String): UssdStepsDto = transaction {
         val clean = STEP_TYPES.associateWith { t -> STEP_KEYS.associateWith { k -> steps[t]?.get(k).orEmpty().map { it.trim() }.filter { it.isNotEmpty() } } }
         clean.forEach { (t, m) -> m.forEach { (k, l) ->
             if (l.isNotEmpty() && !l[0].startsWith("*")) throw PortalError("${if (t == "merchant") "Merchant" else "Normal number"}: step 1 must be a USSD code starting with *")
@@ -344,8 +344,9 @@ object Portal {
         val at = now()
         Settings.upsert { it[key] = "ussd_steps"; it[value] = stepsJson.encodeToString(stepsSer, clean) }
         Settings.upsert { it[key] = "ussd_steps_at"; it[value] = at }
-        audit(actor, "config.ussd_steps", null, "USSD steps updated")
-        UssdStepsDto(clean, at)
+        Settings.upsert { it[key] = "ussd_steps_show"; it[value] = if (show) "1" else "0" }
+        audit(actor, "config.ussd_steps", null, "USSD steps updated" + if (show) "" else " (details hidden from businesses)")
+        UssdStepsDto(clean, at, show)
     }
 
     fun renewSettings(): Map<String, String> = transaction { RENEW_DEFAULTS.keys.associateWith { setting(it) } }
@@ -403,7 +404,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = ussdSteps().show,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,
