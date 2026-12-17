@@ -12,16 +12,16 @@ android {
         applicationId = "com.wareejiye.system"
         minSdk = 26
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
-        buildConfigField("String", "DEFAULT_SERVER", "\"\"") // TODO: Wareejiye server, e.g. https://api.wareejiye.com
+        buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     buildTypes {
         // Debug: test server on the PC, reached over USB with `adb reverse tcp:8095 tcp:8095`.
         debug {
-            buildConfigField("String", "DEFAULT_SERVER", "\"http://127.0.0.1:8095\"")
+            buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         }
         release {
             isMinifyEnabled = false

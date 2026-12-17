@@ -52,7 +52,7 @@ object BackendSync {
     }
 
     /** Built-in addresses used by earlier versions of the app. */
-    private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090", "http://10.44.116.87:8080", "http://192.168.8.142:8080")
+    private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090", "http://10.44.116.87:8080", "http://192.168.8.142:8080", "http://127.0.0.1:8095")
     fun isSignedIn(ctx: Context) = prefs(ctx).getString(KEY_TOKEN, null) != null
     fun lastOk(ctx: Context) = prefs(ctx).getString(KEY_LAST_OK, null)
     fun lastError(ctx: Context) = prefs(ctx).getString(KEY_LAST_ERROR, null)
