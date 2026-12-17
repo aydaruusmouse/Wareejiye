@@ -26,7 +26,7 @@
                 </FrameLayout>
                 <LinearLayout style="@style/SettingsRowText">
                     <TextView style="@style/SettingsRowTitle" android:text="USSD accessibility" />
-                    <TextView style="@style/SettingsRowSub" android:text="Lets Wareejiye answer the USSD confirmation (1) for you" />
+                    <TextView style="@style/SettingsRowSub" android:visibility="gone" android:text="Lets Wareejiye answer the USSD confirmation (1) for you" />
                 </LinearLayout>
                 <TextView
                     android:id="@+id/textAccessibilityState"
@@ -48,7 +48,7 @@
                 </FrameLayout>
                 <LinearLayout style="@style/SettingsRowText">
                     <TextView style="@style/SettingsRowTitle" android:text="Simulate a payment" />
-                    <TextView style="@style/SettingsRowSub" android:text="Creates a test order to check the flow" />
+                    <TextView style="@style/SettingsRowSub" android:visibility="gone" android:text="Creates a test order to check the flow" />
                 </LinearLayout>
                 <TextView style="@style/SettingsChevron" />
             </LinearLayout>

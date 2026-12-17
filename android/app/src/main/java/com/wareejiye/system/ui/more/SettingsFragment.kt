@@ -60,6 +60,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         listOf(binding.switchSmsTopup, binding.switchSmsExtra).forEach { (it.parent as? View)?.visibility = View.GONE }
         binding.inputBundleSteps.setText(prefs.bundleUssdSteps)
         setupSecurity(prefs)
+        view.post { if (_binding != null) buildTabs() }
 
         // Exchange rate (SLSH → USD) used by Reports
         val pd = com.wareejiye.system.data.Profit
@@ -244,16 +245,12 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(paddingLeft, dp(12), paddingRight, dp(12))
         }
-        box.addView(android.widget.TextView(ctx).apply {
-            textSize = 12f; setTextColor(muted)
-            text = "A customer sends Dollar (898) → the app sends Shilling cash (222) back to the same number at your rate, then marks the order Transferred."
-        })
 
         fun title(t: String) = android.widget.TextView(ctx).apply {
             text = t; textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(14), 0, dp(4))
             setTextColor(ctx.getColor(com.wareejiye.system.R.color.hage_on_surface))
         }
-        fun note(t: String) = android.widget.TextView(ctx).apply { textSize = 12f; setTextColor(muted); text = t }
+        fun note(t: String) = android.widget.TextView(ctx).apply { visibility = View.GONE; text = t }   // descriptions hidden
         fun field(hint: String, value: String, number: Boolean = false) = com.google.android.material.textfield.TextInputLayout(ctx).apply {
             this.hint = hint
             addView(com.google.android.material.textfield.TextInputEditText(context).apply {
@@ -290,7 +287,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             sims.indexOfFirst { it.id == r?.id }.takeIf { it >= 0 }?.let { ac(sendSim).setText(labels[it], false) }
             if (sims.isEmpty()) sendSim.helperText = "Add a SIM in SIMs first"
             // The steps follow the sending SIM's type (from the SIMs table).
-            fun typeHint(id: String?) { id?.let { val t = W.typeOf(ctx, it); sendSim.helperText = "Type: ${W.label(t)} — its USSD steps are shown below"; showStepsFor(t) } }
+            fun typeHint(id: String?) { id?.let { val t = W.typeOf(ctx, it); sendSim.helperText = null; showStepsFor(t) } }
             typeHint(r?.id)
             ac(sendSim).setOnItemClickListener { _, _, pos, _ -> typeHint(sims.getOrNull(pos)?.id) }
         }
@@ -561,6 +558,76 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         binding.textAccessibilityState.text = label
         binding.textAccessibilityState.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, fg))
         binding.textAccessibilityState.background.mutate().setTint(androidx.core.content.ContextCompat.getColor(ctx, bg))
+    }
+
+    // ------------------------------------------------------------------ tabs
+    private val TABS = listOf("exchange" to "Exchange", "ussd" to "USSD steps", "security" to "Security", "sms" to "SMS", "app" to "App")
+
+    /** Groups the settings into tabs: each section (header + card) goes under one tab; only the chosen tab shows. */
+    private fun buildTabs() {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        val root = (binding.root as android.view.ViewGroup).getChildAt(0) as? android.widget.LinearLayout ?: return
+        val sectionTab = mapOf("USSD automation" to "app", "Security pins" to "security", "Automatic customer SMS" to "sms",
+            "SMS wake-up call" to "sms", "Cloud sync" to "app", "Exchange" to "exchange")
+        // Split the Exchange card into its parts (Sending number · USSD steps · Minimum), each its own card.
+        val exHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Exchange" }
+        if (exHeader != null) {
+            val exBox = root.getChildAt(root.indexOfChild(exHeader) + 1) as android.view.ViewGroup
+            val partTab = mapOf("Sending number" to "exchange", "USSD steps" to "ussd", "Minimum to receive" to "exchange")
+            var at = root.indexOfChild(exBox)
+            root.removeView(exBox); root.removeView(exHeader); at--
+            val kids = (0 until exBox.childCount).map { exBox.getChildAt(it) }; exBox.removeAllViews()
+            var card: android.widget.LinearLayout? = null
+            for (v in kids) {
+                val t = (v as? android.widget.TextView)?.text?.toString()
+                if (t != null && t in partTab) {
+                    root.addView(android.widget.TextView(ctx, null, 0, com.wareejiye.system.R.style.ProfileSection).apply { text = t; tag = "tab:" + partTab[t] }, ++at,
+                        android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (16 * d).toInt() })
+                    card = android.widget.LinearLayout(ctx, null, 0, com.wareejiye.system.R.style.ProfileCard).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL; setPadding(paddingLeft, (12 * d).toInt(), paddingRight, (12 * d).toInt()); tag = "tab:" + partTab[t] }
+                    root.addView(card, ++at, android.widget.LinearLayout.LayoutParams(-1, -2).apply { leftMargin = (16 * d).toInt(); rightMargin = (16 * d).toInt() })
+                    continue   // the section header replaces the bold title
+                }
+                card?.addView(v)
+            }
+        }
+        // Tag every other child with the tab of the header above it.
+        var cur = "app"
+        for (i in 0 until root.childCount) {
+            val v = root.getChildAt(i)
+            val own = (v.tag as? String)?.takeIf { it.startsWith("tab:") }
+            if (own != null) { cur = own.removePrefix("tab:"); continue }
+            (v as? android.widget.TextView)?.text?.toString()?.let { sectionTab[it] }?.let { cur = it }
+            v.tag = "tab:$cur"
+        }
+        val tabs = com.google.android.material.tabs.TabLayout(ctx).apply {
+            tabMode = com.google.android.material.tabs.TabLayout.MODE_SCROLLABLE
+            setBackgroundColor(ctx.getColor(com.wareejiye.system.R.color.hage_bg))
+            setSelectedTabIndicatorColor(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
+            setTabTextColors(ctx.getColor(com.wareejiye.system.R.color.hage_muted), ctx.getColor(com.wareejiye.system.R.color.hage_primary))
+            TABS.forEach { (_, label) -> addTab(newTab().setText(label)) }
+        }
+        root.addView(tabs, 0, android.widget.LinearLayout.LayoutParams(-1, -2))
+        val sp = ctx.getSharedPreferences("wareejiye_ui", android.content.Context.MODE_PRIVATE)
+        fun show(key: String) {
+            sp.edit().putString("settings_tab", key).apply()
+            var firstHeader = true
+            for (i in 1 until root.childCount) {
+                val v = root.getChildAt(i)
+                val on = v.tag == "tab:$key"
+                v.visibility = if (on) View.VISIBLE else View.GONE
+                // The first section title of a tab repeats the tab name when the tab has one section: keep it small but visible.
+                if (on && v is android.widget.TextView && firstHeader) { firstHeader = false }
+            }
+        }
+        val start = sp.getString("settings_tab", "exchange")!!.let { k -> TABS.indexOfFirst { it.first == k }.coerceAtLeast(0) }
+        tabs.getTabAt(start)?.select()
+        show(TABS[start].first)
+        tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(t: com.google.android.material.tabs.TabLayout.Tab) = show(TABS[t.position].first)
+            override fun onTabUnselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
+            override fun onTabReselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
+        })
     }
 
     override fun onDestroyView() {
