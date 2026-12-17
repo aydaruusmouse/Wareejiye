@@ -24,7 +24,7 @@ android {
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         targetSdk = 34
-        versionCode = 5
+        versionCode = 6
         versionName = "1.1"
     }
 

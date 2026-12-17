@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Certificate pinning for the production cloud only (nasiye.net).
-  Pins are SPKI SHA-256 of the SSL.com issuing CA and root CA (NOT the leaf),
-  so ordinary certificate renewals keep working while a cert from any other CA
-  (a MITM / look-alike server) is rejected.
+  Production cloud (nasiye.net): the app bundles the server's SSL.com CA chain
+  (issuing CA + root) as a trust anchor, so it trusts the certificate on EVERY
+  device regardless of what the phone's built-in CA store happens to include.
+  The device's system anchors are kept too, so ordinary validation still works.
 
-  If the server ever moves to a different certificate authority, these pins must
-  be updated and a new app version shipped BEFORE the server switches, or phones
-  will stop connecting.
+  This replaced strict SPKI pinning, which was too fragile across devices.
+  If the server ever moves to a different certificate authority, update
+  res/raw/ca_nasiye.pem and ship a new app version before the server switches.
 
-  Everything else keeps the platform defaults (base-config below preserves the
-  LAN cleartext used for local server discovery in debug builds).
+  base-config keeps the LAN cleartext used for local server discovery in debug.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
@@ -21,11 +20,9 @@
 
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">nasiye.net</domain>
-        <pin-set>
-            <!-- SSL.com TLS Issuing RSA CA R1 (issuing CA) -->
-            <pin digest="SHA-256">0FKBVxnyd4Jq8v8ST+3sjO+WoB7PLBEpSdixbHE1L4g=</pin>
-            <!-- SSL.com TLS RSA Root CA 2022 (root, backup) -->
-            <pin digest="SHA-256">K89VOmb1cJAN3TK6bf4ezAbJGC1mLcG2Dh97dnwr3VQ=</pin>
-        </pin-set>
+        <trust-anchors>
+            <certificates src="@raw/ca_nasiye" />
+            <certificates src="system" />
+        </trust-anchors>
     </domain-config>
 </network-security-config>
