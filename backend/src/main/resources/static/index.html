@@ -55,12 +55,12 @@
             <div class="ld-text"><span class="ld-tag">03 · Customers</span><h2>Customers and wallets</h2><p>Every number gets a profile: receive number, wallet balance, rates given and history. Leftover money waits in the wallet for the next order.</p>
               <ul><li>Search and filter any customer</li><li>Send-now from balance</li><li>Refund button when needed</li></ul></div>
             <div class="ld-pic"><div class="mock-list">
-              <div class="ml-row"><i>AH</i><span><b>Abdi Hassan</b><small>Dhamays · 3 orders</small></span><em>$0.15</em></div>
+              <div class="ml-row"><i>AH</i><span><b>Abdi Hassan</b><small>SLSH → $ · 3 orders</small></span><em>$0.15</em></div>
               <div class="ml-row"><i>SM</i><span><b>Sahra Mohamed</b><small>$ → SLSH · 9 orders</small></span><em>$0.00</em></div>
-              <div class="ml-row"><i>KY</i><span><b>Khalid Yusuf</b><small>Dhamays · 1 order</small></span><em>$1.40</em></div></div></div>
+              <div class="ml-row"><i>KY</i><span><b>Khalid Yusuf</b><small>$ → SLSH · 1 order</small></span><em>$1.40</em></div></div></div>
           </article>
           <article class="ld-slide s-green">
-            <div class="ld-text"><span class="ld-tag">04 · Reports</span><h2>Live sales and reports</h2><p>See income, exchange volume and orders for any period, compare with the period before, and export to CSV or print.</p>
+            <div class="ld-text"><span class="ld-tag">04 · Reports</span><h2>Live exchange reports</h2><p>See income, exchange volume and orders for any period, compare with the period before, and export to CSV or print.</p>
               <ul><li>Dashboard KPIs and trends</li><li>Per-business leaderboard</li><li>Dollar and SLSH at your rate</li></ul></div>
             <div class="ld-pic"><div class="mock-chart"><small>This week</small><div class="bars"><i style="--h:40%"></i><i style="--h:62%"></i><i style="--h:50%"></i><i style="--h:85%"></i><i style="--h:58%"></i><i style="--h:95%"></i><i style="--h:70%"></i></div><div class="days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div></div></div>
           </article>
@@ -80,7 +80,7 @@
           <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></i><h3>SMS payment reader</h3><p>ZAAD and EVC messages turn into orders with amount, sender and transaction ID.</p></div>
           <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg></i><h3>Automatic USSD sending</h3><p>The payout is dialled for the customer, with a lock screen while it sends.</p></div>
           <div class="ld-card"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/></svg></i><h3>Customers &amp; wallets</h3><p>Preferred categories, balances, top-ups and refunds for every number.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><h3>Reports &amp; dashboard</h3><p>Income, sales, success rate and order sizes for any period, with CSV export.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><h3>Reports &amp; dashboard</h3><p>Income, exchange volume, success rate and order sizes for any period, with CSV export.</p></div>
           <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg></i><h3>Subscriptions</h3><p>Plans, renewals by ZAAD or eDahab, grace days and automatic payment matching.</p></div>
           <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></i><h3>Roles &amp; secure access</h3><p>Give each team member only what they need, with two-step login and an activity log.</p></div>
         </div>
@@ -189,10 +189,10 @@
           <div class="grid-ov">
             <div class="card">
               <div class="card-h"><div><h3 id="trendTitle">Trend</h3><small class="muted" id="trendSub"></small></div>
-                <div class="seg" id="trendMetric"><button class="active" data-m="income_usd">Income</button><button data-m="sales_usd">Sales</button><button data-m="transfers">Transfers</button><button data-m="new_businesses">New businesses</button></div></div>
+                <div class="seg" id="trendMetric"><button class="active" data-m="income_usd">Income</button><button data-m="sales_usd">Volume</button><button data-m="transfers">Orders</button><button data-m="new_businesses">New businesses</button></div></div>
               <div class="card-b"><div id="trendChart" class="area-chart"></div></div>
             </div>
-            <div class="card"><div class="card-h"><div><h3>Transfers by status</h3><small class="muted">In the chosen period</small></div></div><div class="card-b"><div id="statusDonut"></div></div></div>
+            <div class="card"><div class="card-h"><div><h3>Orders by status</h3><small class="muted">In the chosen period</small></div></div><div class="card-b"><div id="statusDonut"></div></div></div>
           </div>
           <div class="grid3">
             <div class="card"><div class="card-h"><div><h3>Order sizes</h3><small class="muted">Transferred orders, value in $</small></div></div><div class="card-b"><div id="topBundles" class="hbars"></div></div></div>
@@ -406,7 +406,7 @@
           </div>
           <div class="grid-ov" style="margin-top:20px">
             <div class="card">
-              <div class="card-h"><div><h3 id="repSeriesTitle">By day</h3><small class="muted">Income, sales and transfers per period</small></div>
+              <div class="card-h"><div><h3 id="repSeriesTitle">By day</h3><small class="muted">Income, exchange volume and orders per period</small></div>
                 <button class="btn ghost sm" id="repCsvSeries">Export CSV</button></div>
               <div class="table-wrap"><table id="repSeriesTable"></table></div>
             </div>

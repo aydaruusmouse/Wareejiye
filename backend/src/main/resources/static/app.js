@@ -237,7 +237,7 @@ const counts = (ok, bad, pen) => `<td class="n-ok">${ok}</td><td class="n-bad">$
 async function loadSales() {
   const rows = await api(`/api/admin/sales?${periodOf(S.salesRange)}`);
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
-  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Total sales</th><th>Transfers</th><th>Customers</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th></tr>` +
+  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Total sales</th><th>Orders</th><th>Customers</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th></tr>` +
     (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${num(r.sales)}</b></td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
       (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${num(sum("sales"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
       `<tr><td colspan="8" class="empty">No businesses yet</td></tr>`);
@@ -292,12 +292,6 @@ function renderBusinesses() {
 }
 $("#bizSearch").oninput = renderBusinesses; $("#bizState").onchange = renderBusinesses;
 
-const BUNDLE_MODES = [
-  { value: "category", label: "By category — the customer's preferred category picks the bundle" },
-  { value: "amount", label: "By amount — the amount paid picks the bundle from all bundles" },
-  { value: "both", label: "Both — per customer: by category or by amount" },
-];
-const bundleModeName = (m) => ({ category: "By category", amount: "By amount", both: "Both" })[m] || "By category";
 const planOptions = () => S.plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.yearly_price)}/year, ${p.max_devices} phone(s)` }));
 async function ensurePlans() { if (!S.plans.length) S.plans = await api("/api/admin/plans"); }
 
@@ -785,7 +779,7 @@ function kpiRow(r) {
   const prev = `vs ${nice(new Date(r.prev_from))} – ${nice(new Date(r.prev_to))}`;
   return kpiTile("Subscription income", money(r.income.value), r.income, "#1D4ED8", "money", s("income_usd"), `${num(r.payments.value)} payments · was ${money(r.income.previous)}`) +
     kpiTile("Exchange volume", money(r.sales_usd.value), r.sales_usd, "#7C3AED", "box", s("sales_usd"), `$ value of transferred orders · was ${money(r.sales_usd.previous)}`) +
-    kpiTile("Transfers", num(r.transfers.value), r.transfers, "#0E9F94", "send", s("transfers"), `was ${num(r.transfers.previous)}`) +
+    kpiTile("Orders", num(r.transfers.value), r.transfers, "#0E9F94", "send", s("transfers"), `was ${num(r.transfers.previous)}`) +
     kpiTile("Success rate", r.success_rate.value.toFixed(1) + "%", r.success_rate, "#059669", "ok", r.series.map((x) => (x.transfers ? (x.successful * 100) / x.transfers : 0)), `was ${r.success_rate.previous.toFixed(1)}%`) +
     kpiTile("Customers served", num(r.customers.value), r.customers, "#EA580C", "users", [], `unique senders · was ${num(r.customers.previous)}`) +
     kpiTile("New businesses", num(r.new_businesses.value), r.new_businesses, "#2563EB", "biz", s("new_businesses"), `was ${num(r.new_businesses.previous)}`) +
@@ -828,7 +822,7 @@ function hbars(el, items, fmt) {
 }
 function bizTable(rows, compact) {
   const maxSales = Math.max(...rows.map((r) => r.sales_usd), 0) || 1;
-  return `<tr><th>#</th><th>Business</th><th>Status</th><th class="num">Volume</th><th class="num">Transfers</th><th class="num">Success</th><th class="num">Customers</th><th class="num">Paid to you</th>${compact ? "" : '<th class="num">Failed</th><th>Last sync</th>'}</tr>` +
+  return `<tr><th>#</th><th>Business</th><th>Status</th><th class="num">Volume</th><th class="num">Orders</th><th class="num">Success</th><th class="num">Customers</th><th class="num">Paid to you</th>${compact ? "" : '<th class="num">Failed</th><th>Last sync</th>'}</tr>` +
     (rows.map((r, i) => `<tr class="click" data-biz="${r.id}"><td class="rank">${i + 1}</td><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><div><b>${esc(r.name)}</b><div class="mini-bar"><span style="width:${(r.sales_usd / maxSales) * 100}%"></span></div></div></div></td>
       <td>${stateBadge(r.state)}</td><td class="num"><b>${money(r.sales_usd)}</b></td><td class="num">${num(r.transfers)}</td>
       <td class="num"><span class="pill ${r.success_rate >= 90 ? "ok" : r.success_rate >= 70 ? "warn" : r.transfers ? "bad" : ""}">${r.transfers ? r.success_rate + "%" : "—"}</span></td>
@@ -844,8 +838,8 @@ async function loadDash() {
   const bizName = F.dash.biz ? (S.businesses.find((b) => b.id === F.dash.biz)?.name || "") : "";
   $("#heroRange").textContent = (PERIODS.find((p) => p[0] === F.dash.p)?.[1] || "") + " · " + rangeTitle(r);
   $("#heroTitle").textContent = bizName ? bizName : "Business performance";
-  $("#heroSub").textContent = bizName ? "Sales, transfers and payments for this business" : `${num(r.total_businesses)} ${r.total_businesses === 1 ? "business" : "businesses"} · ${num(r.phones_online)} ${r.phones_online === 1 ? "phone" : "phones"} online now`;
-  $("#heroStats").innerHTML = [["Income", money(r.income.value), delta(r.income)], ["Exchange volume", money(r.sales_usd.value), delta(r.sales_usd)], ["Transfers", num(r.transfers.value), delta(r.transfers)]]
+  $("#heroSub").textContent = bizName ? "Exchange volume, orders and payments for this business" : `${num(r.total_businesses)} ${r.total_businesses === 1 ? "business" : "businesses"} · ${num(r.phones_online)} ${r.phones_online === 1 ? "phone" : "phones"} online now`;
+  $("#heroStats").innerHTML = [["Income", money(r.income.value), delta(r.income)], ["Exchange volume", money(r.sales_usd.value), delta(r.sales_usd)], ["Orders", num(r.transfers.value), delta(r.transfers)]]
     .map(([l, v, d]) => `<div class="hs"><small>${l}</small><b>${v}</b>${d}</div>`).join("");
   $("#ovKpis").innerHTML = kpiRow(r);
   drawTrend();
@@ -861,7 +855,7 @@ function drawTrend() {
   const m = $("#trendMetric .active")?.dataset.m || "income_usd";
   const money_ = m === "income_usd" || m === "sales_usd";
   const total = r.series.reduce((t, x) => t + (x[m] || 0), 0);
-  $("#trendTitle").textContent = { income_usd: "Subscription income", sales_usd: "Exchange volume", transfers: "Transfers", new_businesses: "New businesses" }[m];
+  $("#trendTitle").textContent = { income_usd: "Subscription income", sales_usd: "Exchange volume", transfers: "Orders", new_businesses: "New businesses" }[m];
   $("#trendSub").textContent = `${r.granularity === "month" ? "Per month" : "Per day"} · total ${money_ ? money(total) : num(total)}`;
   areaChart($("#trendChart"), r.series, m, money_ ? fmtUsd : fmtNum);
 }
@@ -888,10 +882,10 @@ function downloadCsv(name, rows) {
 }
 const repName = (k) => { const r = S.repReport; return `wareejiye-${k}-${r.from}_to_${r.to}.csv`; };
 $("#repCsvBiz").onclick = () => { const r = S.repReport; if (!r) return;
-  downloadCsv(repName("businesses"), [["Business", "Status", "Exchange volume USD", "Transfers", "Successful", "Failed", "Success %", "Customers", "Paid to you USD", "Last sync"],
+  downloadCsv(repName("businesses"), [["Business", "Status", "Exchange volume USD", "Orders", "Successful", "Failed", "Success %", "Customers", "Paid to you USD", "Last sync"],
     ...r.businesses.map((b) => [b.name, b.state, b.sales_usd.toFixed(2), b.transfers, b.successful, b.failed, b.success_rate, b.customers, b.paid_usd.toFixed(2), b.last_sync || ""])]); };
 $("#repCsvSeries").onclick = () => { const r = S.repReport; if (!r) return;
-  downloadCsv(repName(r.granularity === "month" ? "by-month" : "by-day"), [["Period", "Income USD", "Exchange volume USD", "Transfers", "Successful", "New businesses"],
+  downloadCsv(repName(r.granularity === "month" ? "by-month" : "by-day"), [["Period", "Income USD", "Exchange volume USD", "Orders", "Successful", "New businesses"],
     ...r.series.map((x) => [x.label, x.income_usd.toFixed(2), x.sales_usd.toFixed(2), x.transfers, x.successful, x.new_businesses])]); };
 $("#repCsvBundles").onclick = () => { const r = S.repReport; if (!r) return;
   downloadCsv(repName("order-sizes"), [["Order size", "Orders", "Volume USD"], ...r.top_bundles.map((x) => [x.name, x.count, x.value.toFixed(2)])]); };
