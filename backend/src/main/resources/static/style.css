@@ -758,3 +758,17 @@ table.stmt td { padding: 9px 20px; } table.stmt tr.total td { border-top: 2px so
 .appctl-amt input { border: 0 !important; box-shadow: none !important; margin: 0 !important; flex: 1; min-width: 0; font-weight: 600; }
 
 .cfg-fields label.full { grid-column: 1 / -1; }
+
+/* Edit business: wide popup that fits the page — fields in 3 columns, App controls in one row */
+.modal-card:has(.appctl) { width: min(1080px, 96vw); }
+.modal-b:has(.appctl) { grid-template-columns: repeat(3, 1fr); }
+.modal-b:has(.appctl) > label:has(input[name=name]) { grid-column: auto; }
+.appctl { display: grid; grid-template-columns: 1fr 1fr 1.3fr; }
+.appctl-h { grid-column: 1 / -1; }
+.appctl-row { border-bottom: 0; border-right: 1px dashed var(--line); align-items: flex-start; }
+.appctl-row .switch { margin-top: 2px; }
+@media (max-width: 760px) {
+  .modal-b:has(.appctl) { grid-template-columns: 1fr 1fr; }
+  .appctl { grid-template-columns: 1fr; }
+  .appctl-row { border-right: 0; border-bottom: 1px dashed var(--line); }
+}
