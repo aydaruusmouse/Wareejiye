@@ -106,7 +106,7 @@ object Exchange {
         }
     }
 
-    private fun saveRates(ctx: Context, list: List<Rate>) {
+    fun saveRates(ctx: Context, list: List<Rate>) {
         val arr = JSONArray()
         list.sortedWith(compareBy({ it.from }, { it.min })).forEach {
             arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell))

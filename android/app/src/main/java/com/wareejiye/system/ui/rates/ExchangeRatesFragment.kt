@@ -97,9 +97,14 @@ class ExchangeRatesFragment : Fragment() {
         val ctx = requireContext()
         content.removeAllViews()
         if (tab == 1) { renderHistory(); return }
+        // Each direction has its own rates and ranges: old two-way rates are split once (dollar range -> shilling range at its rate).
+        Exchange.rates(ctx).let { all -> if (all.any { it.from == "USD" && it.sell > 0 }) Exchange.saveRates(ctx, all.flatMap { r ->
+            if (r.from != "USD" || r.sell <= 0) listOf(r)
+            else listOfNotNull(r.copy(sell = 0.0).takeIf { it.rate > 0 }, Exchange.Rate("SLSH", r.min * r.sell, r.max * r.sell, r.sell, 0.0))
+        }) }
         val rates = Exchange.rates(ctx)
         val buy = rates.filter { it.from == "USD" && it.rate > 0 }.sortedBy { it.min }
-        val sell = rates.filter { (it.from == "USD" && it.sell > 0) || it.from == "SLSH" }.sortedBy { it.min }
+        val sell = rates.filter { it.from == "SLSH" && it.rate > 0 }.sortedBy { it.min }
         val history = Exchange.history(ctx)
         val green = c(R.color.status_success)
         val blue = 0xFF2563EB.toInt()
@@ -129,10 +134,10 @@ class ExchangeRatesFragment : Fragment() {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
                 addView(side("Receive $ → pay SLSH", "SLSH per \$1", buy.firstOrNull()?.rate), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(View(ctx).apply { setBackgroundColor(c(R.color.hero_pill)) }, LinearLayout.LayoutParams(dp(1), dp(64)).apply { rightMargin = dp(16) })
-                val s = sell.firstOrNull()?.let { if (it.from == "SLSH") it.rate else it.sell }
+                val s = sell.firstOrNull()?.rate
                 addView(side("Receive SLSH → pay $", "SLSH per \$1", s), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            val b0 = buy.firstOrNull()?.rate; val s0 = sell.firstOrNull()?.let { if (it.from == "SLSH") it.rate else it.sell }
+            val b0 = buy.firstOrNull()?.rate; val s0 = sell.firstOrNull()?.rate
             if (b0 != null && s0 != null) addView(tv("Margin  ${fmt0(s0 - b0)} SLSH per \$1", 12f, android.graphics.Color.WHITE, bold = true).apply {
                 background = rounded(c(R.color.hero_pill), 20); setPadding(dp(12), dp(6), dp(12), dp(6))
             }, lp(ViewGroup.LayoutParams.WRAP_CONTENT, top = 14))
@@ -176,20 +181,14 @@ class ExchangeRatesFragment : Fragment() {
         buy.forEachIndexed { i, r ->
             content.addView(tier(r, r.rate, green, i > 0, "\$10 → SLSH ${fmt0(Math.floor(10 * r.rate))}"), lp(bottom = 8))
         }
+        content.addView(addButton("+  Add dollar rate", green) { rateDialog(null, "USD") }, lp(bottom = 4))
 
         content.addView(sectionTitle("Receive SLSH  →  Pay \$", "Customer sends shillings on 222, gets dollars on 898", blue))
         if (sell.isEmpty()) content.addView(emptyTier("No rate yet — shillings received wait for the operator"), lp(bottom = 8))
         sell.forEachIndexed { i, r ->
-            val rt = if (r.from == "SLSH") r.rate else r.sell
-            content.addView(tier(r, rt, blue, i > 0, "SLSH 100,000 → \$${"%,.2f".format(Math.floor(100000 / rt * 100) / 100)}"), lp(bottom = 8))
+            content.addView(tier(r, r.rate, blue, i > 0, "SLSH 100,000 → \$${"%,.2f".format(Math.floor(100000 / r.rate * 100) / 100)}"), lp(bottom = 8))
         }
-
-        content.addView(MaterialButton(ctx).apply {
-            text = "+  Add rate"; isAllCaps = false; textSize = 15f
-            cornerRadius = dp(14); setPadding(0, dp(14), 0, dp(14))
-            setOnClickListener { rateDialog(null) }
-        }, lp(top = 8))
-
+        content.addView(addButton("+  Add shilling rate", blue) { rateDialog(null, "SLSH") }, lp(bottom = 4))
     }
 
     /** Change history tab: filter by kind of change and period, newest first, as a timeline. */
@@ -277,6 +276,13 @@ class ExchangeRatesFragment : Fragment() {
         return "$dir · " + if (r.max > 0) "$unit${f(r.min)} – $unit${f(r.max)}" else "$unit${f(r.min)} and above"
     }
 
+    private fun addButton(label: String, color: Int, onClick: () -> Unit) =
+        MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = label; isAllCaps = false; textSize = 14f; cornerRadius = dp(14)
+            setTextColor(color); strokeColor = android.content.res.ColorStateList.valueOf(color)
+            setOnClickListener { onClick() }
+        }
+
     private fun iconButton(icon: Int, desc: String, color: Int, onClick: () -> Unit) = android.widget.ImageButton(requireContext()).apply {
         setImageResource(icon); contentDescription = desc; background = null
         setColorFilter(ContextCompat.getColor(context, color))
@@ -293,9 +299,12 @@ class ExchangeRatesFragment : Fragment() {
             .show()
     }
 
-    /** Add a rate ([old] = null) or change one; the change is written to the history. */
-    private fun rateDialog(old: Exchange.Rate?) {
+    /** Add or change a rate for one direction: [dir0] "USD" = customer sends dollars, "SLSH" = customer sends shillings. */
+    private fun rateDialog(old: Exchange.Rate?, dir0: String = "USD") {
         val ctx = requireContext()
+        val dir = old?.from ?: dir0
+        val usd = dir == "USD"
+        val unit = if (usd) "\$" else "SLSH "
         fun num(hint: String, v: Double?) = TextInputLayout(ctx).apply {
             this.hint = hint
             addView(TextInputEditText(context).apply {
@@ -303,75 +312,69 @@ class ExchangeRatesFragment : Fragment() {
                 v?.takeIf { it > 0 }?.let { setText(if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()) }
             })
         }
-        val legacySlsh = old?.from == "SLSH"
-        fun heading(t: String, sub: String) = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(0, dp(14), 0, dp(2))
-            addView(tv(t, 14f, c(R.color.hage_on_surface), bold = true))
-            addView(tv(sub, 12f, c(R.color.hage_muted)))
-        }
-        val min = num("From \$", old?.min)
-        val max = num("Up to \$ (blank = no limit)", old?.max)
-        val rate = num("SLSH you pay for each \$1", if (legacySlsh) null else old?.rate)
-        val sellRate = num("SLSH the customer pays for each \$1", if (legacySlsh) old?.rate else old?.sell)
+        val min = num(if (usd) "From \$" else "From SLSH", old?.min)
+        val max = num(if (usd) "Up to \$" else "Up to SLSH", old?.max)
+        val rate = num("SLSH per \$1", old?.rate)
         val summary = tv("", 13f, c(R.color.hage_on_surface)).apply {
             background = rounded(c(R.color.hage_bg), 12, c(R.color.hage_card_stroke)); setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        fun v(l: TextInputLayout) = l.editText?.text?.toString()?.replace(",", "")?.toDoubleOrNull()
         fun refreshSummary() {
-            fun v(l: TextInputLayout) = l.editText?.text?.toString()?.replace(",", "")?.toDoubleOrNull()
-            val lo = v(min) ?: 0.0; val hi = v(max) ?: 0.0; val r = v(rate) ?: 0.0; val sl = v(sellRate) ?: 0.0
-            val who = if (hi > 0) "\$${fmtD(lo)} to \$${fmtD(hi)}" else "\$${fmtD(lo)} or more"
-            val ex = if (lo > 0) lo else 1.0
-            val lines = mutableListOf("For customers sending $who:")
-            lines += if (r > 0) "• Sends \$${fmtD(ex)} → gets SLSH ${fmt0(Math.floor(ex * r))}" else "• Sending dollars: not offered in this range"
-            lines += if (sl > 0) "• Sends SLSH ${fmt0(ex * sl)} → gets \$${fmtD(ex)}" else "• Sending shillings: not offered in this range"
-            summary.text = lines.joinToString("\n")
+            val lo = v(min) ?: 0.0; val hi = v(max) ?: 0.0; val r = v(rate) ?: 0.0
+            val range = if (hi > 0) "$unit${fmtD(lo)} – $unit${fmtD(hi)}" else "$unit${fmtD(lo)} and above"
+            summary.text = if (r <= 0) range else if (usd) {
+                val ex = if (lo > 0) lo else 10.0
+                "$range\n\$${fmtD(ex)} → SLSH ${fmt0(Math.floor(ex * r))}"
+            } else {
+                val ex = if (lo > 0) lo else 100000.0
+                "$range\nSLSH ${fmt0(ex)} → \$${"%,.2f".format(Math.floor(ex / r * 100) / 100)}"
+            }
         }
-        listOf(min, max, rate, sellRate).forEach { l -> l.editText?.addTextChangedListener(object : android.text.TextWatcher {
+        listOf(min, max, rate).forEach { l -> l.editText?.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
             override fun afterTextChanged(e: android.text.Editable?) = refreshSummary()
         }) }
+        val accent = if (usd) c(R.color.status_success) else 0xFF2563EB.toInt()
         val box = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), 0, dp(20), 0)
-            addView(heading("1. Which amounts?", "This rate is used when the customer sends an amount in this range (in dollars)."))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), 0)
+            addView(tv(if (usd) "Receive \$  →  Pay SLSH" else "Receive SLSH  →  Pay \$", 13f, accent, bold = true).apply {
+                background = rounded((accent and 0x00FFFFFF) or 0x1F000000, 12); setPadding(dp(12), dp(6), dp(12), dp(6))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(min, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
                 addView(max, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-            addView(heading("2. Customer sends Dollar → you pay Shilling", "How many shillings you pay for each dollar received."))
-            addView(rate)
-            addView(heading("3. Customer sends Shilling → you pay Dollar", "How many shillings the customer must send for each dollar. Leave blank if you don't offer it."))
-            addView(sellRate)
-            addView(heading("Preview", "What customers will get with this rate."))
-            addView(summary)
+            addView(rate, lp(top = 8))
+            addView(summary, lp(top = 12))
         }
         refreshSummary()
         val dlg = MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (old == null) "Add exchange rate" else "Change exchange rate")
+            .setTitle(if (old == null) (if (usd) "Add dollar rate" else "Add shilling rate") else "Change rate")
             .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", null)
             .show()
-        // Validate without closing the dialog on a mistake.
         dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            fun v(l: TextInputLayout) = l.editText?.text?.toString()?.replace(",", "")?.toDoubleOrNull()
-            val r = v(rate) ?: 0.0; val sl = v(sellRate) ?: 0.0; val lo = v(min) ?: 0.0; val hi = v(max) ?: 0.0
+            val r = v(rate) ?: 0.0; val lo = v(min) ?: 0.0; val hi = v(max) ?: 0.0
             when {
-                r <= 0 && sl <= 0 -> { rate.error = "Enter at least one rate (step 2 or 3)"; return@setOnClickListener }
-                hi > 0 && hi < lo -> { max.error = "Must be more than 'From'"; return@setOnClickListener }
+                r <= 0 -> { rate.error = "Enter the rate"; return@setOnClickListener }
+                hi > 0 && hi <= lo -> { max.error = "Must be more than 'From'"; return@setOnClickListener }
             }
-            val new = Exchange.Rate("USD", lo, hi, r, sl)
+            val new = Exchange.Rate(dir, lo, hi, r, 0.0)
             if (new == old) { dlg.dismiss(); return@setOnClickListener }
             fun save() {
                 if (old == null) Exchange.addRate(ctx, new) else Exchange.updateRate(ctx, old, new)
                 Toast.makeText(ctx, if (old == null) "Rate added" else "Rate changed — saved in history", Toast.LENGTH_SHORT).show()
                 dlg.dismiss(); render()
             }
-            val clashes = Exchange.rates(ctx).filter { it != old && it.from == "USD" &&
-                new.min <= (if (it.max > 0) it.max else Double.MAX_VALUE) && (if (new.max > 0) new.max else Double.MAX_VALUE) >= it.min }
+            val clashes = Exchange.rates(ctx).filter {
+                val itTop = if (it.max > 0) it.max else Double.MAX_VALUE
+                val newTop = if (new.max > 0) new.max else Double.MAX_VALUE
+                it != old && it.from == dir && new.min < itTop && it.min < newTop
+            }
             if (clashes.isEmpty()) { save(); return@setOnClickListener }
-            // Same range already has a rate: ask to replace it instead of silently refusing.
             MaterialAlertDialogBuilder(ctx)
                 .setTitle("Range already has a rate")
                 .setMessage("This overlaps:\n" + clashes.joinToString("\n") { "• " + it.label() } + "\n\nReplace with the new rate?")
