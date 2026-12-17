@@ -25,6 +25,11 @@ object Admins : Table("admins") {
     /** Two-step login: active authenticator secret (null = off) and one being set up. */
     val totpSecret = varchar("totp_secret", 64).nullable()
     val totpPending = varchar("totp_pending", 64).nullable()
+    val fullName = varchar("full_name", 64).nullable()
+    val active = bool("active").default(true)
+    val lastLogin = varchar("last_login", 40).nullable()
+    /** JSON map permission -> grant|deny for this user only. */
+    val permOverrides = text("perm_overrides").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -58,6 +63,14 @@ object Businesses : Table("businesses") {
     val walletUsd = double("wallet_usd").default(0.0)
     val payoutMethod = varchar("payout_method", 16).default("")
     val payoutNumber = varchar("payout_number", 32).default("")
+    /** Total billed in USD (the plan price at registration plus every renewal billed). Balance = billed − paid. */
+    val billedUsd = double("billed_usd").default(0.0)
+    /** Business portal (/business) allowed — switched on by an admin. */
+    val portalAccess = bool("portal_access").default(false)
+    /** The business's own dollar rate (set in its app, sent with each sync); 0 = not sent yet. Used for its bundle sales. */
+    val slshPerUsd = double("slsh_per_usd").default(0.0)
+    /** How the app picks bundles: category (customer's preferred category) | amount (price ranges of all bundles) | both. */
+    val bundleMode = varchar("bundle_mode", 16).default("category")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -205,9 +218,10 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts, BizUsers, BizCommands
             )
             Referral.ensureCodes()
         }
+        Books.init()
     }
 }

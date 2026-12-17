@@ -94,7 +94,7 @@ object Portal {
 
     fun adminLogin(username: String, password: String): Pair<String, String>? = transaction {
         val row = Admins.selectAll().where { Admins.username eq username.trim().lowercase() }.firstOrNull() ?: return@transaction null
-        if (!BCrypt.checkpw(password, row[Admins.passwordHash])) null else row[Admins.username] to row[Admins.role]
+        if (!row[Admins.active] || !BCrypt.checkpw(password, row[Admins.passwordHash])) null else row[Admins.username] to row[Admins.role]
     }
 
     // ------------------------------------------------------------------ plans
@@ -144,15 +144,49 @@ object Portal {
             status = this[Businesses.status], state = state(this[Businesses.status], this[Businesses.expiresAt]),
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
-            notes = this[Businesses.notes], createdAt = this[Businesses.createdAt]
+            notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
+    private fun round2(d: Double) = Math.round(d * 100) / 100.0
+
+    /** Everything this business has paid, in USD (SLSH converted at today's rate). */
+    private fun paidUsd(bid: String): Double =
+        Payments.selectAll().where { Payments.businessId eq bid }.sumOf { usdOf(it[Payments.amount], it[Payments.currency]) }
+
+    /** Businesses made before billing existed start even: billed = what they have paid so far. Runs once. */
+    private fun migrateBilling() {
+        if (setting("billing_v1") == "done") return
+        Businesses.selectAll().forEach { r -> val bid = r[Businesses.id]
+            if (r[Businesses.billedUsd] == 0.0) Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = paidUsd(bid) } }
+        Settings.upsert { it[key] = "billing_v1"; it[value] = "done" }
+    }
+
+    /** Bills the business (a renewal): the plan's yearly price unless another amount is given. */
+    fun charge(id: String, r: ChargeRequest, actor: String): BusinessRow = transaction {
+        val b = business(id)
+        val amt = r.amountUsd ?: b.yearlyPrice
+        require(amt > 0) { "Amount must be above 0" }
+        Businesses.update({ Businesses.id eq id }) { it[billedUsd] = b.billedUsd + amt }
+        audit(actor, "business.charge", id, "Billed $" + "%.2f".format(amt) + (if (r.note.isNotBlank()) " — ${r.note}" else ""))
+        business(id)
+    }
+
+    fun setPortalAccess(id: String, on: Boolean, actor: String): BusinessRow = transaction {
+        business(id)
+        Businesses.update({ Businesses.id eq id }) { it[portalAccess] = on }
+        Alerts.raise(actor, if (on) "portal_on" else "portal_off", "Business portal ${if (on) "allowed" else "turned off"} for ${business(id).name}", id)
+        business(id)
+    }
+
     fun businesses(): List<BusinessRow> = transaction {
+        migrateBilling()
         Businesses.selectAll().orderBy(Businesses.name).map { it.toBusiness() }
     }
 
     fun business(id: String): BusinessRow = transaction {
+        migrateBilling()
         Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.toBusiness() ?: throw PortalError("Business not found")
     }
 
@@ -173,12 +207,16 @@ object Portal {
             it[planId] = r.planId; it[status] = "active"; it[email] = r.email.trim().lowercase()
             // New business starts with its trial days (0 = must pay before sending).
             it[expiresAt] = Instant.now().plus(r.trialDays.toLong().coerceAtLeast(0), ChronoUnit.DAYS).toString()
-            it[notes] = r.notes; it[createdAt] = now()
+            it[notes] = r.notes; it[createdAt] = now(); it[bundleMode] = bundleModeOf(r.bundleMode) ?: "category"
+            // The plan is billed at registration: it shows as the balance to pay; paying more is kept as credit.
+            it[billedUsd] = Plans.selectAll().where { Plans.id eq r.planId }.first()[Plans.yearlyPrice]
         }
         AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[AppUsers.username] = username; it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()) }
         audit(actor, "business.create", bid, "${r.name} (user $username, trial ${r.trialDays} days)")
         CreatedBusiness(business(bid), Credentials(username, password))
     }
+
+    private fun bundleModeOf(v: String): String? = v.trim().lowercase().takeIf { it in setOf("category", "amount", "both") }
 
     fun updateBusiness(id: String, r: BusinessRequest, actor: String): BusinessRow = transaction {
         val old = business(id)
@@ -187,11 +225,15 @@ object Portal {
             // Payments are matched on the contact phone plus payer numbers remembered when assigning payments.
             it[payerPhones] = normalizePhones(listOf(old.payerPhones, r.payerPhones, r.phone).joinToString(","))
             it[planId] = r.planId; it[notes] = r.notes; it[email] = r.email.trim().lowercase()
+            bundleModeOf(r.bundleMode)?.let { m -> it[bundleMode] = m }
         }
+        bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
         val day = r.expiresOn.trim()
         if (day.isNotEmpty()) {
-            val d = runCatching { java.time.LocalDate.parse(day) }.getOrNull() ?: throw PortalError("Expiry date must be a valid date")
-            val exp = d.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().minusSeconds(1)
+            // A full date-time (ISO instant from the portal) sets the exact moment; a bare date means the end of that day.
+            val exp = runCatching { Instant.parse(day).truncatedTo(ChronoUnit.MINUTES) }.getOrNull()
+                ?: runCatching { java.time.LocalDate.parse(day) }.getOrNull()?.plusDays(1)?.atStartOfDay(java.time.ZoneId.systemDefault())?.toInstant()?.minusSeconds(1)
+                ?: throw PortalError("Expiry date must be a valid date")
             if (exp.toString() != old.expiresAt) {
                 Businesses.update({ Businesses.id eq id }) { it[expiresAt] = exp.toString() }
                 audit(actor, "business.expiry", id, "${localDate(old.expiresAt)} → $day")
@@ -219,7 +261,8 @@ object Portal {
         AppUsers.update({ AppUsers.businessId eq id }) { it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()); it[mustChangePassword] = true }
         // Old sessions stop working: the phone must sign in again with the new password.
         Devices.update({ Devices.businessId eq id }) { it[revoked] = true }
-        audit(actor, "business.reset_password", id, "phones signed out")
+        Sessions.revoke("biz", user[AppUsers.username])
+        audit(actor, "business.reset_password", id, "phones and portal signed out")
         Credentials(user[AppUsers.username], password)
     }
 
@@ -229,6 +272,7 @@ object Portal {
         if (!BCrypt.checkpw(current, user[AppUsers.passwordHash])) throw PortalError("Current password is wrong")
         LoginGuard.checkPassword(new, "New password")
         AppUsers.update({ AppUsers.businessId eq businessId }) { it[passwordHash] = BCrypt.hashpw(new, BCrypt.gensalt()); it[mustChangePassword] = false }
+        Sessions.revoke("biz", user[AppUsers.username])
         audit("app", "business.change_password", businessId, "by phone")
         mapOf("ok" to true)
     }
@@ -266,7 +310,8 @@ object Portal {
         "renew_zaad_merchant" to "", "renew_edahab_merchant" to "",
         "renew_zaad_ussd" to "", "renew_edahab_ussd" to "",          // e.g. *223*{MERCHANT}*{AMOUNT}# — blank = show number only
         "renew_pct_month" to "10", "renew_pct_6month" to "55", "renew_grace_days" to "3",
-        "renew_remind_days" to "5", "renew_remind_time" to "09:00"   // daily reminder: N days before expiry, at this local time
+        "renew_remind_days" to "5", "renew_remind_time" to "09:00",  // daily reminder: N days before expiry, at this local time
+        "slsh_per_usd" to "8500"                                       // dollar rate: SLSH for $1 (portal + phones)
     )
     fun setting(key: String): String = transaction {
         Settings.selectAll().where { Settings.key eq key }.firstOrNull()?.get(Settings.value) ?: RENEW_DEFAULTS[key].orEmpty()
@@ -283,7 +328,8 @@ object Portal {
     private fun renewOptions(b: BusinessRow): List<RenewOption> {
         if (b.yearlyPrice <= 0) return emptyList()
         fun opt(label: String, days: Int, pct: Double): RenewOption {
-            val usd = Math.round(b.yearlyPrice * pct / 100 * 100) / 100.0
+            // Whole dollars: the phone dialler drops a decimal point from a USSD pay code (22.14 would dial 2214).
+            val usd = maxOf(1.0, Math.round(b.yearlyPrice * pct / 100).toDouble())
             return RenewOption(label, days, usd, Math.round(usd * SLSH_PER_USD / 100) * 100.0)
         }
         return listOfNotNull(
@@ -314,32 +360,6 @@ object Portal {
         mapOf("ok" to "true", "message" to "Thanks — we will confirm your payment shortly")
     }
 
-    private val ratesJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-
-    /** Exchange rates for every business (kept in Settings). */
-    fun rates(): RatesResponse = transaction {
-        RatesResponse(runCatching { ratesJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(RateDto.serializer()), setting("exchange_rates")) }.getOrDefault(emptyList()),
-            setting("exchange_rates_at"))
-    }
-
-    /** Admin sets the rates for all businesses; each phone picks them up at its next sync. */
-    fun saveRates(list: List<RateDto>, actor: String): RatesResponse = transaction {
-        val clean = list.map { it.copy(from = if (it.from.equals("SLSH", true)) "SLSH" else "USD") }
-        clean.forEach { r ->
-            require(r.rate > 0 || r.sell > 0) { "Enter at least one rate" }
-            require(r.min >= 0 && (r.max == 0.0 || r.max > r.min)) { "Check the amount range (max must be above min, or 0 for no max)" }
-        }
-        clean.forEachIndexed { i, a -> clean.drop(i + 1).forEach { b ->
-            val aMax = if (a.max == 0.0) Double.MAX_VALUE else a.max; val bMax = if (b.max == 0.0) Double.MAX_VALUE else b.max
-            require(a.from != b.from || a.min >= bMax || b.min >= aMax) { "Two ${a.from} ranges overlap" }
-        } }
-        val at = now()
-        Settings.upsert { it[key] = "exchange_rates"; it[value] = ratesJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(RateDto.serializer()), clean) }
-        Settings.upsert { it[key] = "exchange_rates_at"; it[value] = at }
-        audit(actor, "Set rates", null, clean.joinToString("; ") { "$${it.min}-${if (it.max == 0.0) "up" else it.max}: receive $ ${it.rate}, receive SLSH ${it.sell}" }.ifBlank { "cleared" })
-        RatesResponse(clean, at)
-    }
-
     fun account(businessId: String): AccountDto = transaction {
         val b = business(businessId)
         val allowed = b.state == "active" || b.state == "expiring" || b.state == "grace"
@@ -350,14 +370,15 @@ object Portal {
             yearlyPrice = b.yearlyPrice,
             maxDevices = Plans.selectAll().where { Plans.id eq b.planId }.firstOrNull()?.get(Plans.maxDevices) ?: 1,
             graceDays = graceDays(),
-            rates = rates().rates, ratesUpdatedAt = rates().updatedAt,
+            slshPerUsd = SLSH_PER_USD,
+            bundleMode = b.bundleMode,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,
                 setting("renew_remind_time").takeIf { Regex("""\d{1,2}:\d{2}""").matches(it) } ?: "09:00"),
             message = when (b.state) {
-                "suspended" -> "Account suspended — contact Hage admin"
-                "pending" -> "Waiting for Hage admin approval"
+                "suspended" -> "Account suspended — contact Wareejiye admin"
+                "pending" -> "Waiting for Wareejiye admin approval"
                 "expired" -> "Subscription expired — pay ${b.yearlyPrice} to renew"
                 "expiring" -> "Subscription ends in ${b.daysLeft} days"
                 "grace" -> "Subscription expired — sending stops in ${graceDays() + b.daysLeft} day(s). Renew now"
@@ -459,6 +480,7 @@ object Portal {
     }
 
     fun sync(businessId: String, deviceId: String, req: SyncRequest): SyncResponse = transaction {
+        if (req.slshPerUsd > 0) Businesses.update({ Businesses.id eq businessId }) { it[Businesses.slshPerUsd] = req.slshPerUsd }
         req.transactions.forEach { t ->
             Transactions.upsert {
                 it[id] = t.id; it[Transactions.businessId] = businessId; it[sender] = t.sender; it[recharge] = t.recharge
@@ -600,7 +622,8 @@ object Portal {
     // From another network (no Tix): "SLSH1,500 ayaad kaheshay NAME(252672044499) via Soltelco , ..."
     private val RECEIVED = Regex("""(?i)(?:Waxaad\s+|(?=(?:SLSH|SLS|USD|\$)?\s*[\d,]+(?:\.\d+)?\s+ayaad\s+ka\s*heshay))(SLSH|SLS|USD|\$)?\s*([\d,]+(?:\.\d+)?)\s+(?:ayaad\s+)?ka\s*heshay[^(]*\((\d{6,})\)""")
     private val REF = Regex("""(?i)(?:Tix|Tixraac|Ref|Transaction)\s*:?\s*(\w{6,})""")
-    const val SLSH_PER_USD = 8500.0
+    /** Dollar rate set by the admin (Renewal settings): SLSH for $1. Used for prices, days bought and income. */
+    val SLSH_PER_USD: Double get() = setting("slsh_per_usd").replace(",", "").toDoubleOrNull()?.takeIf { it > 0 } ?: 8500.0
 
     fun collectorSms(r: CollectorSmsRequest): CollectorSmsResponse = transaction {
         val m = RECEIVED.find(r.body) ?: return@transaction CollectorSmsResponse(false, false, "Not a received-money SMS")
@@ -643,7 +666,6 @@ object Portal {
         val txToday = todayTx.map { it.status to it.createdAt }
         val done = todayTx.count { it.status in DONE || it.status in FAILED }
         val flow = flowOf(todayTx)
-        val r = rates()
         Overview(
             businesses = list.size,
             active = list.count { it.state == "active" },
@@ -661,8 +683,7 @@ object Portal {
             recentPayments = pays.take(8),
             collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty(),
             usdInToday = flow.usdIn, slshInToday = flow.slshIn, usdOutToday = flow.usdOut, slshOutToday = flow.slshOut,
-            waitingNow = allTx.count { it.status in WAITING },
-            rates = r.rates, ratesUpdatedAt = r.updatedAt
+            waitingNow = allTx.count { it.status in WAITING }
         )
     }
 
@@ -789,7 +810,10 @@ object Portal {
                 "status" to c[Customers.status], "orders" to l.size.toString(),
                 "usd_in" to done.sumOf { it.usdIn() }.toString(), "slsh_in" to done.sumOf { it.slshIn() }.toString(),
                 "usd_held" to held.sumOf { it.usdIn() }.toString(), "slsh_held" to held.sumOf { it.slshIn() }.toString(),
-                "last_at" to l.maxOfOrNull { it.createdAt }, "created_at" to c[Customers.createdAt]
+                "last_at" to l.maxOfOrNull { it.createdAt },
+                // Rate this business gave the customer on their latest transferred orders (each business sets its own rates).
+                "usd_rate" to done.filter { it.currency != "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(),
+                "slsh_rate" to done.filter { it.currency == "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(), "created_at" to c[Customers.createdAt]
             )
         }
     }

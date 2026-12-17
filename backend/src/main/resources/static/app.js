@@ -1,4 +1,4 @@
-// Wareejiye Admin Portal — manage businesses, their app credentials, yearly payments and activity.
+// Wareejiye Portal — manage businesses, their app credentials, yearly payments and activity.
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 try { localStorage.removeItem("hage_admin_token"); } catch (e) {}
@@ -13,13 +13,38 @@ const ymd = (d) => d.toISOString().slice(0, 10);
 const initials = (n) => String(n || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const stateBadge = (s) => `<span class="state st-${esc(s)}">${esc(s)}</span>`;
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, { ...opts, credentials: "same-origin", headers: { "Content-Type": "application/json" } });
+async function api(path, opts = {}, pw) {
+  const headers = { "Content-Type": "application/json" }; if (pw) headers["X-Confirm-Password"] = pw;
+  const res = await fetch(path, { ...opts, credentials: "same-origin", headers });
   if (res.status === 401) { logout(); throw new Error("Signed out"); }
   const body = await res.json().catch(() => ({}));
+  // Risky actions (delete business/payment, dollar rate, merchant numbers) need the password again.
+  if (res.status === 403 && body.need_password) {
+    const again = await askPassword(pw ? "Wrong password — try again" : "This is a sensitive change. Enter your password to confirm.");
+    if (!again) throw new Error("Cancelled");
+    return api(path, opts, again);
+  }
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
 }
+/** Small password box on top of everything (works even while another dialog is open). */
+function askPassword(message) {
+  return new Promise((done) => {
+    const w = document.createElement("div"); w.className = "pw-confirm";
+    w.innerHTML = `<form class="card"><h3>Confirm it's you</h3><p class="muted">${esc(message)}</p>
+      <input type="password" autocomplete="current-password" placeholder="Your password" required />
+      <div class="modal-actions"><button type="button" class="btn ghost">Cancel</button><button class="btn">Confirm</button></div></form>`;
+    document.body.appendChild(w); const inp = w.querySelector("input"); inp.focus();
+    const end = (v) => { w.remove(); done(v); };
+    w.querySelector(".ghost").onclick = () => end(null);
+    w.querySelector("form").onsubmit = (e) => { e.preventDefault(); end(inp.value); };
+  });
+}
+// Signed out after 30 minutes with no mouse or keyboard use (the server also ends idle sessions).
+{ let last = Date.now();
+  ["mousemove", "keydown", "click", "scroll", "touchstart"].forEach((ev) => addEventListener(ev, () => { last = Date.now(); }, { passive: true }));
+  setInterval(() => { if (Date.now() - last > 30 * 60_000 && !$("#app").classList.contains("hidden")) {
+    fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}); logout(); last = Date.now(); } }, 30_000); }
 const post = (p, b) => api(p, { method: "POST", body: JSON.stringify(b || {}) });
 
 // ---------------- Login ----------------
@@ -41,6 +66,27 @@ function logout() {
   clearInterval(S.timer);
   $("#app").classList.add("hidden"); $("#login").classList.remove("hidden");
 }
+$("#umEverywhere").onclick = async () => {
+  if (!(await ask({ title: "Sign out everywhere?", message: "Every browser where you are signed in — including this one — is signed out.", ok: "Sign out everywhere" }))) return;
+  await fetch("/api/admin/signout-everywhere", { method: "POST", credentials: "same-origin" }).catch(() => {}); logout();
+};
+// Bell: security alerts (owners / user managers) and unassigned payments.
+$("#bell").onclick = async (e) => {
+  e.stopPropagation(); const pop = $("#alertPop");
+  if (!pop.classList.contains("hidden")) return pop.classList.add("hidden");
+  const list = await api("/api/admin/alerts").catch(() => []); const un = Number($("#unassignedBadge").textContent || 0);
+  localStorage.setItem("tt_alert_seen", list[0]?.at || "");
+  const LBL = { new_ip: "New sign-in address", locked: "Login locked", money_settings: "Money settings changed", roles_changed: "Roles changed", role_change: "User role changed",
+    user_deleted: "User deleted", business_deleted: "Business deleted", payment_deleted: "Payment deleted", portal_on: "Business portal allowed", portal_off: "Business portal turned off" };
+  pop.innerHTML = `<div class="ap-h">Notifications</div>${un ? `<button class="ap-row" id="apPay"><b>${un} unassigned payment${un === 1 ? "" : "s"}</b><small>Match them to a business</small></button>` : ""}
+    ${list.map((a) => `<div class="ap-row"><b>${esc(LBL[a.kind] || a.kind)}</b><small>${esc(a.detail)}</small><small class="muted">${esc(a.actor)} · ${when(a.at)}</small></div>`).join("") || (un ? "" : '<div class="ap-row muted">No alerts</div>')}`;
+  pop.classList.remove("hidden");
+  $("#apPay")?.addEventListener("click", () => { pop.classList.add("hidden"); S.payFilter = "unassigned"; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x.dataset.pay === "unassigned")); show("payments"); });
+  $("#bellDot").classList.toggle("hidden", !un);
+};
+document.addEventListener("click", (e) => { if (!e.target.closest("#alertPop")) $("#alertPop")?.classList.add("hidden"); });
+async function checkAlerts() { const l = await api("/api/admin/alerts").catch(() => []);
+  if (l[0] && l[0].at !== localStorage.getItem("tt_alert_seen")) $("#bellDot").classList.remove("hidden"); }
 $("#logout").onclick = async () => { await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}); logout(); };
 
 // ---------------- Two-step login ----------------
@@ -73,11 +119,11 @@ function show(page) {
   $("#page-" + page).classList.remove("hidden");
   load();
 }
-const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", referrals: "Referrals", plans: "Plans", rates: "Exchange rates", activity: "Activity log" };
+const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", reports: "Reports", referrals: "Referrals", config: "Configuration", plans: "Plans", activity: "Activity log" };
 $$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)));
 $$("[data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
 $("#globalSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { $("#bizSearch").value = e.target.value; show("businesses"); } });
-$("#bell").onclick = () => { S.payFilter = "unassigned"; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x.dataset.pay === "unassigned")); show("payments"); };
+const _oldBell = () => { S.payFilter = "unassigned"; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x.dataset.pay === "unassigned")); show("payments"); };
 document.addEventListener("click", (e) => { $$("details.menu[open]").forEach((d) => { if (!d.contains(e.target) || e.target.closest(".menu-list")) d.removeAttribute("open"); }); });
 
 // Icon KPI card: label, value, sub text, colour, icon name, optional tag
@@ -97,40 +143,12 @@ async function load() {
     if (S.page === "businesses") await loadBusinesses();
     if (S.page === "business") await loadBusiness();
     if (S.page === "payments") await loadPayments();
-    if (S.page === "plans") await loadPlans();
-    if (S.page === "rates") await loadRates();
+    if (S.page === "config") await loadConfig();
     if (S.page === "referrals") await loadReferrals();
+    if (S.page === "reports") await loadReports();
     if (S.page === "activity") await loadActivity();
   } catch (e) { console.error(e); }
 }
-
-// ---------------- Exchange rates (all businesses) ----------------
-async function loadRates() {
-  const r = await api("/api/admin/rates");
-  S.rates = r.rates.length ? r.rates : [{ from: "USD", min: 1, max: 0, rate: 0 }];
-  $("#ratesInfo").textContent = r.updated_at ? "Last saved " + when(r.updated_at) : "Not set yet: phones use their own rates";
-  renderRates();
-}
-const rex = (r) => [r.rate > 0 ? `$10 → SLSH ${num(Math.floor(10 * r.rate))}` : "", r.sell > 0 ? `SLSH 100,000 → $${(Math.floor(100000 / r.sell * 100) / 100).toFixed(2)}` : ""].filter(Boolean).join(" · ") || "—";
-function renderRates() {
-  const inp = (i, k, v) => `<input type="number" step="any" min="0" data-ri="${i}" data-rk="${k}" value="${v}" style="width:130px" />`;
-  $("#ratesTable").innerHTML = `<tr><th>From $ (min)</th><th>To $ (max, 0 = no max)</th><th>Receive $ → pay SLSH<br><small>SLSH per $1</small></th><th>Receive SLSH → pay $<br><small>SLSH per $1</small></th><th>Example</th><th></th></tr>` +
-    S.rates.map((r, i) => `<tr><td>${inp(i, "min", r.min)}</td><td>${inp(i, "max", r.max)}</td><td>${inp(i, "rate", r.rate)}</td><td>${inp(i, "sell", r.sell || 0)}</td>
-      <td class="muted" data-rex="${i}">${rex(r)}</td><td><button class="btn ghost sm" data-rdel="${i}">Delete</button></td></tr>`).join("");
-  $$("[data-ri]").forEach((x) => (x.oninput = () => {
-    const r = S.rates[x.dataset.ri]; r[x.dataset.rk] = parseFloat(x.value) || 0;
-    $(`[data-rex="${x.dataset.ri}"]`).textContent = rex(r);
-  }));
-  $$("[data-rdel]").forEach((x) => (x.onclick = () => { S.rates.splice(+x.dataset.rdel, 1); renderRates(); }));
-}
-$("#rateAdd").onclick = () => { const last = S.rates[S.rates.length - 1]; S.rates.push({ from: "USD", min: last ? last.max || 0 : 1, max: 0, rate: last ? last.rate : 0, sell: last ? last.sell || 0 : 0 }); renderRates(); };
-$("#rateSave").onclick = async () => {
-  try {
-    const body = S.rates.map((x) => ({ from: "USD", min: +x.min || 0, max: +x.max || 0, rate: +x.rate || 0, sell: +x.sell || 0 }));
-    const r = await api("/api/admin/rates", { method: "PUT", body: JSON.stringify(body) });
-    S.rates = r.rates; renderRates(); $("#ratesInfo").textContent = "Saved " + when(r.updated_at) + ". Phones update at their next sync";
-  } catch (e) { alert(e.message); }
-};
 
 // ---------------- Confirmation dialog (replaces the browser's confirm/prompt/alert) ----------------
 // ask({ title, message, ok, danger, typeToConfirm }) → Promise<boolean>
@@ -184,13 +202,14 @@ function showCredentials(title, c, extra = "") {
 }
 
 // ---------------- Overview ----------------
-// Income per month for the last 12 months (USD; SLSH converted at 8,500 per $1)
+// Income per month for the last 12 months (USD; SLSH converted at the dollar rate set in Renewal settings)
 async function incomeChart() {
+  try { S.rate = Number((await api("/api/admin/renew-settings")).slsh_per_usd) || 8500; } catch (e) {}
   const pays = await api("/api/admin/payments");
   const now = new Date(), months = [];
   for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ key: d.getFullYear() + "-" + d.getMonth(), label: d.toLocaleString(undefined, { month: "short" }), v: 0 }); }
   pays.forEach((p) => { if (!p.business_id) return; const d = new Date(p.paid_at); const m = months.find((x) => x.key === d.getFullYear() + "-" + d.getMonth());
-    if (m) m.v += p.currency === "SLSH" ? p.amount / 8500 : p.amount; });
+    if (m) m.v += p.currency === "SLSH" ? p.amount / (S.rate || 8500) : p.amount; });
   const max = Math.max(10, ...months.map((m) => m.v)), top = Math.ceil(max / 4) * 4, total = months.reduce((t, m) => t + m.v, 0);
   $("#incTotals").textContent = money(total) + " in 12 months";
   $("#incChart").innerHTML = [0, 1, 2, 3, 4].map((i) => `<span class="yl" style="bottom:calc(26px + ${i * 25}% - ${i * 32 / 4}px)">$${num((top * i) / 4)}</span>`).join("") +
@@ -218,13 +237,13 @@ const counts = (ok, bad, pen) => `<td class="n-ok">${ok}</td><td class="n-bad">$
 async function loadSales() {
   const rows = await api(`/api/admin/sales?${periodOf(S.salesRange)}`);
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
-  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Volume</th><th>$ received</th><th>SLSH received</th><th>Orders</th><th>Customers</th><th>Transferred</th><th>Unsuccessful</th><th>Waiting</th></tr>` +
-    (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${usd(r.sales)}</b></td><td>${usd(r.usd_in)}</td><td>${slsh(r.slsh_in)}</td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
-      (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${usd(sum("sales"))}</td><td>${usd(sum("usd_in"))}</td><td>${slsh(sum("slsh_in"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
-      `<tr><td colspan="10" class="empty">No businesses yet</td></tr>`);
+  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Total sales</th><th>Transfers</th><th>Customers</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th></tr>` +
+    (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${num(r.sales)}</b></td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
+      (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${num(sum("sales"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
+      `<tr><td colspan="8" class="empty">No businesses yet</td></tr>`);
   bindBizClicks();
 }
-$$("[data-sr]").forEach((b) => (b.onclick = () => { S.salesRange = b.dataset.sr; $$("[data-sr]").forEach((x) => x.classList.toggle("active", x === b)); loadSales(); }));
+($$("[data-sr]") || []).forEach((b) => (b.onclick = () => { S.salesRange = b.dataset.sr; $$("[data-sr]").forEach((x) => x.classList.toggle("active", x === b)); loadSales(); }));
 
 function renderCustStats() {
   const q = $("#custStatSearch").value.toLowerCase();
@@ -237,30 +256,8 @@ $("#custStatSearch").oninput = renderCustStats;
 
 async function loadOverview() {
   const o = await api("/api/admin/overview");
-  $("#ovKpis").innerHTML =
-    kpiCard("Businesses", o.businesses, `${o.active} active · ${o.suspended} suspended`, "#0F172A", "biz", o.phones_online + " online") +
-    kpiCard("Income this month", money(o.income_month), `${money(o.income_year)} this year`, "#0D9488", "money") +
-    kpiCard("Exchanges today", num(o.transfers_today), `${o.waiting_now} waiting right now`, "#059669", "send", o.success_rate_today + "% ok") +
-    kpiCard("Needs attention", o.pending + o.expiring + o.expired, `${o.pending} pending · ${o.expiring} expiring · ${o.expired} expired`, "#DC2626", "alert", o.pending ? o.pending + " to approve" : "");
-  const tiers = (o.rates || []).filter((r) => r.rate > 0 || r.sell > 0);
-  const range = (r) => r.max > 0 ? `$${num(r.min)} – $${num(r.max)}` : `$${num(r.min)} and more`;
-  $("#rbWhen").textContent = o.rates_updated_at ? "Applied to every business · updated " + when(o.rates_updated_at) : "Applied to every business";
-  $("#rateBoard").innerHTML = tiers.length ? `<div class="rb">${tiers.map((r) => `<div class="rb-row"><span class="rb-range">${range(r)}</span>
-      <span class="rb-buy" title="Customer sends $">$1 &rarr; <b>${r.rate > 0 ? num(r.rate) : "—"}</b></span>
-      <span class="rb-sell" title="Customer sends SLSH">${r.sell > 0 ? `<b>${num(r.sell)}</b> &rarr; $1` : "—"}</span>
-      <span class="rb-gap">${r.rate > 0 && r.sell > 0 ? "margin " + num(r.sell - r.rate) : ""}</span></div>`).join("")}</div>
-      <div class="rb-key"><span class="k-buy">Customer sends $, gets SLSH</span><span class="k-sell">Customer sends SLSH, gets $</span></div>`
-    : `<div class="empty">No rates yet — <button class="link" data-goto="rates">set the rates</button>; until then phones keep orders waiting.</div>`;
-  $("#ovFlow").innerHTML = flowHtml({ usd_in: o.usd_in_today, slsh_in: o.slsh_in_today, usd_out: o.usd_out_today, slsh_out: o.slsh_out_today });
-  $$("#page-overview [data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
-  const st = [["Active", o.active, "#059669"], ["Expiring", o.expiring, "#D97706"], ["Expired", o.expired, "#DC2626"], ["Suspended", o.suspended, "#6B7280"], ["Pending", o.pending || 0, "#2F6FEB"]];
-  const tot = st.reduce((t, x) => t + x[1], 0); let acc = 0;
-  const grad = tot ? st.map(([, v, c]) => { const a0 = acc; acc += (v / tot) * 360; return `${c} ${a0}deg ${acc}deg`; }).join(",") : "#EEF0F5 0deg 360deg";
-  $("#stateDonut").innerHTML = `<div class="donut-wrap"><div class="donut" data-label="${tot}" style="background:conic-gradient(${grad})"></div>
-    <div class="legend">${st.map(([n, v, c]) => `<div><i style="background:${c}"></i>${n}<b>${v}</b></div>`).join("")}</div></div>`;
+  loadDash().catch((e) => console.error(e));
   $("#ovMini").innerHTML = `<div>Phones online<b>${o.phones_online}</b></div><div>Unassigned payments<b>${o.unassigned_payments}</b></div>`;
-  incomeChart().catch(() => {});
-  loadSales().catch(() => {});
   const left = (d, st) => (st === "pending" ? `<span style="color:#2F6FEB;font-weight:600">Approve</span>` : d < 0 ? `<span class="n-bad">${-d}d ago</span>` : `<span class="n-pen">${d}d left</span>`);
   $("#ovExpiring").innerHTML = `<tr><th>Business</th><th>Status</th><th class="num">Expires</th></tr>` +
     (o.expiring_soon.map((b) => `<tr class="click" data-biz="${b.id}"><td><b>${esc(b.name)}</b></td><td>${stateBadge(b.state)}</td><td class="num">${left(b.days_left, b.state)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">Nothing expiring soon</td></tr>`);
@@ -269,7 +266,7 @@ async function loadOverview() {
   bindBizClicks();
   S.collectorKey = o.collector_key;
   $("#unassignedBadge").textContent = o.unassigned_payments; $("#unassignedBadge").classList.toggle("hidden", !o.unassigned_payments);
-  $("#bellDot").classList.toggle("hidden", !o.unassigned_payments);
+  $("#bellDot").classList.toggle("hidden", !o.unassigned_payments); checkAlerts();
 }
 $("#showKey").onclick = () => { $("#collectorKey").textContent = $("#collectorKey").textContent.startsWith("•") ? S.collectorKey : "••••••••"; };
 
@@ -280,18 +277,27 @@ async function loadBusinesses() {
   S.businesses = await api("/api/admin/businesses");
   renderBusinesses();
 }
+/** Balance = billed − paid: red "owes", green "advance" credit, or "paid up". */
+function balTag(b) { const v = Number(b.balance_usd || 0);
+  return v > 0.004 ? `<span style="color:#DC2626;font-weight:700">${money(v)} due</span>` : v < -0.004 ? `<span style="color:#16A34A;font-weight:700">${money(-v)} advance</span>` : '<span class="muted">Paid up</span>'; }
 function renderBusinesses() {
   const q = $("#bizSearch").value.toLowerCase(), st = $("#bizState").value;
   const rows = S.businesses.filter((b) => (!st || b.state === st) && (!q || [b.name, b.owner_name, b.phone, b.username].join(" ").toLowerCase().includes(q)));
-  $("#bizTable").innerHTML = `<tr><th>Name</th><th>Phone</th><th>Plan</th><th>Status</th><th>Expires</th><th>App user</th><th>Phone app</th></tr>` +
+  $("#bizTable").innerHTML = `<tr><th>Name</th><th>Phone</th><th>Plan</th><th>Balance</th><th>Status</th><th>Expires</th><th>App user</th><th>Phone app</th></tr>` +
     (rows.map((b) => `<tr class="click" data-biz="${b.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(b.name))}</div><div><b>${esc(b.name)}</b><small>${esc(b.email) || ""}</small></div></div></td><td>${esc(b.phone) || "—"}</td>
-      <td>${esc(b.plan_name)} · ${money(b.yearly_price)}/yr</td><td>${stateBadge(b.state)}</td><td>${day(b.expires_at)} <span class="muted">(${b.days_left}d)</span></td>
+      <td>${esc(b.plan_name)} · ${money(b.yearly_price)}/yr</td><td>${balTag(b)}</td><td>${stateBadge(b.state)}</td><td>${day(b.expires_at)} <span class="muted">(${b.days_left}d)</span></td>
       <td>${esc(b.username)}</td><td><span class="${b.online ? "dot-on" : "dot-off"}"></span>${b.last_sync ? when(b.last_sync) : "never synced"}</td></tr>`).join("") ||
-      `<tr><td colspan="8" class="empty">No accounts yet — click “+ Add business”.</td></tr>`);
+      `<tr><td colspan="9" class="empty">No accounts yet — click “+ Add business”.</td></tr>`);
   bindBizClicks();
 }
 $("#bizSearch").oninput = renderBusinesses; $("#bizState").onchange = renderBusinesses;
 
+const BUNDLE_MODES = [
+  { value: "category", label: "By category — the customer's preferred category picks the bundle" },
+  { value: "amount", label: "By amount — the amount paid picks the bundle from all bundles" },
+  { value: "both", label: "Both — per customer: by category or by amount" },
+];
+const bundleModeName = (m) => ({ category: "By category", amount: "By amount", both: "Both" })[m] || "By category";
 const planOptions = () => S.plans.map((p) => ({ value: p.id, label: `${p.name} — ${money(p.yearly_price)}/year, ${p.max_devices} phone(s)` }));
 async function ensurePlans() { if (!S.plans.length) S.plans = await api("/api/admin/plans"); }
 
@@ -325,7 +331,17 @@ async function loadBusiness() {
   const fact = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
   $("#bMeta").innerHTML = fact("Contact", esc(b.phone) || "—") + fact("App username", esc(b.username)) +
     fact("Plan", `${esc(b.plan_name)} · ${money(b.yearly_price)}/yr`) +
-    fact("Expires", `${day(b.expires_at)} <span class="muted">(${b.days_left} days)</span>`);
+    fact("Balance", `${balTag(b)} <small class="muted">billed ${money(b.billed_usd)} · paid ${money(b.paid_usd)}</small>${can("payments.add") ? ' <button class="link" id="bCharge" type="button">Bill renewal</button>' : ""}`) +
+    fact("Expires", `${day(b.expires_at)} ${new Date(b.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} <span class="muted">(${timeLeft(b.expires_at)})</span>`);
+  $("#bCharge")?.addEventListener("click", () => modal("Bill a renewal", [
+    { html: `<p class="wide">Adds a charge to <b>${esc(b.name)}</b>'s balance. Their payments (or advance credit) pay it off.</p>` },
+    { name: "amount_usd", label: "Amount (USD)", type: "number", step: "0.01", value: b.yearly_price, required: true },
+    { name: "note", label: "Note", value: `${b.plan_name} plan — next year` },
+  ], async (d) => { await post(`/api/admin/businesses/${b.id}/charge`, { amount_usd: Number(d.amount_usd), note: d.note }); closeModal(); loadBusiness(); }, "Bill"));
+  $("#bPortal").textContent = b.portal_access ? "Turn off business portal" : "Allow business portal";
+  $("#bPortal").onclick = async () => {
+    if (!b.portal_access && !(await ask({ title: `Allow ${b.name} into the business portal?`, message: `They sign in at ${location.origin}/business with their app username (${b.username}) and password, and can add their own staff.`, ok: "Allow portal" }))) return;
+    await post(`/api/admin/businesses/${b.id}/${b.portal_access ? "portal-off" : "portal-on"}`); loadBusiness(); };
   $("#bToggle").textContent = b.status === "suspended" ? "Activate business" : b.status === "pending" ? "Reject (suspend)" : "Suspend business";
   $("#bApprove").classList.toggle("hidden", b.status !== "pending");
   $$("#subtabs button").forEach((x) => x.classList.toggle("active", x.dataset.sub === S.sub));
@@ -358,7 +374,7 @@ async function loadSub() {
     $("#sFlow").innerHTML = flowHtml(f, `<div class="mini">${rateLine ? `<div>Rates used<b>${rateLine}</b></div>` : ""}<div>Kept in customer wallets<b>${usd(f.usd_held)} · ${slsh(f.slsh_held)}</b></div><div>Refunded<b>${usd(f.usd_refunded)} · ${slsh(f.slsh_refunded)}</b></div></div>`);
     $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${num(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
     const c = (n) => (s.counts[n] || 0), a = (n) => ((s.status_amounts || {})[n] || 0);
-    $("#sKpis").innerHTML = kpiCard("Volume", usd(s.sales), "transferred orders, value in $", "#0D9488", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} exchanged in this period`, "#0F172A", "users") +
+    $("#sKpis").innerHTML = kpiCard("Volume", usd(s.sales), "transferred orders, value in $", "#1D4ED8", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} exchanged in this period`, "#0B1F4B", "users") +
       kpiCard("Transferred", c("Transferred") + c("Successful"), usd(a("Transferred") + a("Successful")), "#059669", "ok") +
       kpiCard("Unsuccessful", c("Unsuccessful") + c("TimedOut"), usd(a("Unsuccessful") + a("TimedOut")), "#DC2626", "x") +
       kpiCard("Waiting", c("Pending") + c("Processing"), "pending or awaiting ZAAD SMS", "#D97706", "clock") +
@@ -384,9 +400,10 @@ async function loadSub() {
   if (S.sub === "customers") {
     const rows = await api(`${base}/customers`); S.custRows = rows; S.custShow = 10;
     const wallet = (c) => [Number(c.usd_held) ? usd(c.usd_held) : "", Number(c.slsh_held) ? slsh(c.slsh_held) : ""].filter(Boolean).join(" · ");
-    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Receive number</th><th>Orders</th><th class="num">$ received</th><th class="num">SLSH received</th><th>In wallet</th><th>Last order</th><th>Status</th></tr>` +
+    const rates = (c) => [c.usd_rate ? `$1 &rarr; ${num(Number(c.usd_rate))}` : "", c.slsh_rate ? `${num(Number(c.slsh_rate))} &rarr; $1` : ""].filter(Boolean).join("<br>");
+    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Receive number</th><th>Orders</th><th class="num">$ received</th><th class="num">SLSH received</th><th>Rate given</th><th>In wallet</th><th>Last order</th><th>Status</th></tr>` +
       (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.orders)}</td><td class="num">${usd(c.usd_in)}</td><td class="num">${slsh(c.slsh_in)}</td>
-        <td>${wallet(c) ? `<span class="wallet-chip">${wallet(c)}</span>` : "—"}</td><td>${when(c.last_at)}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No customers synced yet</td></tr>`);
+        <td class="small">${rates(c) || "—"}</td><td>${wallet(c) ? `<span class="wallet-chip">${wallet(c)}</span>` : "—"}</td><td>${when(c.last_at)}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No customers synced yet</td></tr>`);
   }
   if (S.sub === "bpayments") $("#bPayTable").innerHTML = payRows(await api(`${base}/payments`), false);
   if (S.sub === "devices") {
@@ -437,13 +454,13 @@ $$("select.tfilter-sel").forEach((s) => (s.onchange = applyTableFilters));
 $("#custExport").onclick = () => {
   const q = $('input.tfilter[data-table="custTable"]').value.trim().toLowerCase();
   const st = $('select.tfilter-sel[data-table="custTable"]').value.toLowerCase();
-  const pick = (c) => [c.name, c.phone, c.recharge, c.orders, c.usd_in, c.slsh_in, c.usd_held, c.slsh_held, c.last_at, c.status];
+  const pick = (c) => [c.name, c.phone, c.recharge, c.orders, c.usd_in, c.slsh_in, c.usd_rate, c.slsh_rate, c.usd_held, c.slsh_held, c.last_at, c.status];
   const rows = (S.custRows || []).filter((c) => {
     const vals = pick(c).map((v) => String(v ?? "").toLowerCase());
-    return (!q || vals.join(" ").includes(q)) && (!st || vals[9] === st);
+    return (!q || vals.join(" ").includes(q)) && (!st || vals[11] === st);
   });
   const cell = (v) => { const x = String(v ?? ""); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-  const lines = [["Name", "Sender", "Receive number", "Orders", "USD received", "SLSH received", "USD in wallet", "SLSH in wallet", "Last order", "Status"].join(",")]
+  const lines = [["Name", "Sender", "Receive number", "Orders", "USD received", "SLSH received", "Rate $1 to SLSH", "SLSH rate per $1", "USD in wallet", "SLSH in wallet", "Last order", "Status"].join(",")]
     .concat(rows.map((c) => pick(c).map(cell).join(",")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -454,6 +471,10 @@ $("#custExport").onclick = () => {
 $("#txStatus").onchange = () => loadSub();
 let txTimer; $("#txSearch").oninput = () => { clearTimeout(txTimer); txTimer = setTimeout(loadSub, 300); };
 
+function timeLeft(iso) { let m = Math.floor((Date.parse(iso) - Date.now()) / 60000); if (isNaN(m)) return "—"; const past = m < 0; m = Math.abs(m);
+  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60;
+  const t = d ? `${d} day${d === 1 ? "" : "s"} ${h} h` : h ? `${h} h ${mm} min` : `${mm} min`; return past ? `expired ${t} ago` : `${t} left`; }
+function isoDayTime(iso) { const t = new Date(iso); if (isNaN(t)) return ""; const p = (n) => String(n).padStart(2, "0"); return `${isoDay(iso)}T${p(t.getHours())}:${p(t.getMinutes())}`; }
 function isoDay(iso) { const t = new Date(iso); if (isNaN(t)) return ""; const p = (n) => String(n).padStart(2, "0"); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; }
 $("#bEdit").onclick = async () => {
   await ensurePlans(); const b = S.current;
@@ -462,9 +483,10 @@ $("#bEdit").onclick = async () => {
     { name: "phone", label: "Contact phone", value: b.phone },
     { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
     { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
-    { name: "expires_on", label: "Expiry date (sending stops after this day)", type: "date", value: isoDay(b.expires_at) },
+    { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
     { name: "notes", label: "Notes", value: b.notes },
-  ], async (d) => { await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
+  ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
+    await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
 $("#bReset").onclick = async () => {
   if (!(await ask({ title: "Reset app password?", message: "A new password is created. The business's phone is signed out and must sign in with the new one.", ok: "Reset password" }))) return;
@@ -513,11 +535,16 @@ $$("[data-pay]").forEach((b) => (b.onclick = () => { S.payFilter = b.dataset.pay
 $("#addPayment").onclick = () => paymentModal(null);
 
 async function paymentModal(bizId) {
-  if (!S.businesses.length) S.businesses = await api("/api/admin/businesses");
+  S.businesses = await api("/api/admin/businesses");
   const fields = [];
-  if (!bizId) fields.push({ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: x.name })) });
+  const owe = (x) => Number(x?.balance_usd || 0);
+  const balLine = (x) => !x ? "" : owe(x) > 0.004 ? `Outstanding: <b style="color:#DC2626">${money(owe(x))}</b> — anything paid above this is kept as advance credit.`
+    : owe(x) < -0.004 ? `Already paid in advance: <b style="color:#16A34A">${money(-owe(x))}</b>.` : "Nothing outstanding — this payment is kept as advance credit.";
+  const first = bizId ? (S.current?.id === bizId ? S.current : S.businesses.find((x) => x.id === bizId)) : S.businesses[0];
+  if (!bizId) fields.push({ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: `${x.name}${owe(x) > 0.004 ? ` — owes ${money(owe(x))}` : ""}` })) });
+  fields.push({ html: `<div class="callout wide" id="payBal">${balLine(first)}</div>` });
   fields.push(
-    { name: "amount", label: "Amount", type: "number", step: "0.01", required: true },
+    { name: "amount", label: "Amount", type: "number", step: "0.01", required: true, value: owe(first) > 0.004 ? owe(first).toFixed(2) : "" },
     { name: "currency", label: "Currency", options: [{ value: "USD", label: "USD ($)" }, { value: "SLSH", label: "SLSH" }], value: "USD" },
     { name: "method", label: "Method", options: ["Cash", "ZAAD", "EVC", "Bank"].map((m) => ({ value: m, label: m })), value: "Cash" },
     { name: "reference", label: "Reference / receipt no." },
@@ -528,6 +555,9 @@ async function paymentModal(bizId) {
     await post("/api/admin/payments", { ...d, business_id: bizId || d.business_id, amount: Number(d.amount), days_added: d.days_added ? Number(d.days_added) : null });
     closeModal(); load();
   });
+  const sel = $('#modalBody [name="business_id"]');
+  if (sel) sel.onchange = () => { const x = S.businesses.find((y) => y.id === sel.value); $("#payBal").innerHTML = balLine(x);
+    $('#modalBody [name="amount"]').value = owe(x) > 0.004 ? owe(x).toFixed(2) : ""; };
 }
 
 // ---------------- Plans ----------------
@@ -559,14 +589,15 @@ async function start() {
   $$(".avatar.sm, .side-foot .avatar").forEach((a) => (a.textContent = initials(nm)));
   await ensurePlans().catch(() => {});
   show("overview");
-  clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden")) load(); }, 20_000);
+  clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden") && S.page !== "users") load(); }, 20_000);
 }
 api("/api/admin/me").then((me) => { S.user = `${me.name} · ${me.role}`; start(); }).catch(() => logout());
 
 // Renewal: where businesses pay (ZAAD / eDahab merchant), period prices and grace days — shown in the app's Renew page.
-$("#renewSettings").onclick = async () => {
+if ($("#renewSettings")) $("#renewSettings").onclick = async () => {
   const v = await api("/api/admin/renew-settings");
-  modal("Renewal payments", [
+  modal("Renewal payments & dollar rate", [
+    { name: "slsh_per_usd", label: "Dollar rate: SLSH for $1 (e.g. 11500)", value: v.slsh_per_usd, type: "number", step: "1", required: true },
     { name: "renew_zaad_merchant", label: "ZAAD merchant number", value: v.renew_zaad_merchant, placeholder: "e.g. 123456" },
     { name: "renew_edahab_merchant", label: "eDahab merchant number", value: v.renew_edahab_merchant, placeholder: "e.g. 654321" },
     { name: "renew_zaad_ussd", label: "ZAAD pay code (optional, {MERCHANT} {AMOUNT})", value: v.renew_zaad_ussd, placeholder: "blank = app shows the number only" },
@@ -582,6 +613,25 @@ $("#renewSettings").onclick = async () => {
 // ---------------- Referrals ----------------
 // Each business has its own code; when a business that signed up with it pays for the first time, the code owner earns a reward
 // in their referral wallet. They ask for a withdrawal in the app; the admin sends the money and marks it Paid.
+// ---------------- Referrals: KPIs, tabs (withdrawals / codes / program settings) ----------------
+S.rtab = "payouts"; S.pf = "requested";
+$$("[data-rtab]").forEach((b) => (b.onclick = () => { S.rtab = b.dataset.rtab; refTabs(); }));
+$$("[data-pf]").forEach((b) => (b.onclick = () => { S.pf = b.dataset.pf; $$("[data-pf]").forEach((x) => x.classList.toggle("active", x === b)); drawPayouts(); }));
+function refTabs() {
+  $$("[data-rtab]").forEach((b) => b.classList.toggle("active", b.dataset.rtab === S.rtab));
+  $$("[data-rpane]").forEach((p) => p.classList.toggle("hidden", p.dataset.rpane !== S.rtab));
+  if (S.rtab === "settings" && S.ref && !S.refDirty) fillRefForm(S.ref.settings);
+}
+// Standard row actions: small icon buttons with a tooltip, always visible (no menus that get cut off).
+const iconBtn = (act, title, icon, cls = "") => `<button class="ib ${cls}" data-act="${act}" title="${title}" aria-label="${title}"><svg viewBox="0 0 24 24">${icon}</svg></button>`;
+const IC = {
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', power: '<path d="M12 3v9M6.3 7.5a8 8 0 1 0 11.4 0"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', check: '<path d="M5 12l5 5L20 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+};
+
 async function loadReferrals() {
   const r = await api("/api/admin/referrals"); S.ref = r;
   const st = r.settings, rows = r.referrers, pays = r.payouts;
@@ -589,58 +639,740 @@ async function loadReferrals() {
   const badge = $("#payoutBadge"); badge.textContent = waiting.length; badge.classList.toggle("hidden", !waiting.length);
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
   $("#refKpis").innerHTML =
-    kpiCard("Referral rewards", st.enabled ? "On" : "Off", st.enabled ? (st.bonus_type === "percent" ? st.bonus_percent + "% of first payment" : money(st.bonus_usd) + " per business") : "Turn on in Referral settings", st.enabled ? "#16A34A" : "#64748B", st.enabled ? "ok" : "x") +
+    kpiCard("Program", st.enabled ? "Active" : "Paused", st.enabled ? (st.bonus_type === "percent" ? st.bonus_percent + "% of first payment" : money(st.bonus_usd) + " per new business") : "Turn on in Program settings", st.enabled ? "#16A34A" : "#64748B", st.enabled ? "ok" : "x") +
     kpiCard("Referred businesses", num(sum(rows, (x) => x.referred)), num(sum(rows, (x) => x.converted)) + " have paid", "#2563EB", "users") +
-    kpiCard("Rewards earned", money(sum(rows, (x) => x.earned_usd)), money(sum(rows, (x) => x.paid_usd)) + " paid out", "#7C3AED", "money") +
-    kpiCard("Waiting to send", money(sum(waiting, (x) => x.amount_usd)), waiting.length + " withdrawal(s) · " + money(sum(rows, (x) => x.wallet_usd)) + " still in wallets", "#EA580C", "clock", waiting.length ? "Action" : "");
-  const stBadge = (s) => `<span class="state st-${s === "paid" ? "active" : s === "rejected" ? "suspended" : "expiring"}">${esc(s)}</span>`;
-  $("#payoutTable").innerHTML = `<tr><th>Asked</th><th>Business</th><th>Amount</th><th>Send to</th><th>Status</th><th>Tix / note</th><th></th></tr>` +
-    (pays.map((p) => `<tr><td>${when(p.created_at)}</td><td>${esc(p.business_name)}</td><td><b>${money(p.amount_usd)}</b></td>
-      <td>${esc(p.method)} <b>${esc(p.number)}</b></td><td>${stBadge(p.status)}</td><td class="muted">${esc([p.reference, p.note].filter(Boolean).join(" · "))}</td>
-      <td>${p.status === "requested" ? `<button class="btn" data-paid="${p.id}">Mark paid</button> <button class="btn ghost" data-reject="${p.id}">Reject</button>` : ""}</td></tr>`).join("")
-      || `<tr><td colspan="7" class="empty">No withdrawals yet</td></tr>`);
-  $$("[data-paid]").forEach((b) => (b.onclick = () => {
-    const p = pays.find((x) => x.id === b.dataset.paid);
-    modal("Mark withdrawal as paid", [
-      { html: `<p>Send <b>${money(p.amount_usd)}</b> by <b>${esc(p.method)}</b> to <b>${esc(p.number)}</b> (${esc(p.business_name)}), then enter the transaction ID.</p>` },
+    kpiCard("Rewards earned", money(sum(rows, (x) => x.earned_usd)), money(sum(rows, (x) => x.paid_usd)) + " paid out · " + money(sum(rows, (x) => x.wallet_usd)) + " in wallets", "#7C3AED", "money") +
+    kpiCard("Waiting to send", money(sum(waiting, (x) => x.amount_usd)), waiting.length + " withdrawal request" + (waiting.length === 1 ? "" : "s"), "#EA580C", "clock", waiting.length ? "Action" : "");
+  $("#rtPayouts").textContent = waiting.length || ""; $("#rtCodes").textContent = rows.length || "";
+  drawPayouts(); drawCodes(); refTabs();
+}
+
+function drawPayouts() {
+  const pays = (S.ref?.payouts || []).filter((p) => S.pf === "all" || p.status === S.pf);
+  const stBadge = (s) => `<span class="state st-${s === "paid" ? "active" : s === "rejected" ? "suspended" : "expiring"}">${s === "requested" ? "waiting" : esc(s)}</span>`;
+  $("#payoutTable").innerHTML = `<tr><th>Requested</th><th>Business</th><th>Amount</th><th>Method</th><th>Send to</th><th>Status</th><th>Tix / note</th><th class="ta-r">Actions</th></tr>` +
+    (pays.map((p) => `<tr data-id="${p.id}"><td>${when(p.created_at)}</td><td><b>${esc(p.business_name)}</b></td><td><b>${money(p.amount_usd)}</b></td>
+      <td>${esc(p.method)}</td><td><code>${esc(p.number)}</code></td><td>${stBadge(p.status)}</td><td class="muted">${esc([p.reference, p.note].filter(Boolean).join(" · ")) || "—"}</td>
+      <td class="acts">${p.status === "requested" && can("referrals.payouts") ? iconBtn("paid", "Mark paid", IC.check, "ok") + iconBtn("reject", "Reject", IC.x, "bad") : ""}</td></tr>`).join("")
+      || `<tr><td colspan="8" class="empty">${S.pf === "requested" ? "No withdrawals waiting — all caught up" : "Nothing here"}</td></tr>`);
+  $$("#payoutTable [data-act]").forEach((b) => (b.onclick = () => {
+    const p = S.ref.payouts.find((x) => x.id === b.closest("tr").dataset.id);
+    if (b.dataset.act === "paid") modal("Mark withdrawal as paid", [
+      { html: `<div class="callout">Send <b>${money(p.amount_usd)}</b> by <b>${esc(p.method)}</b> to <b>${esc(p.number)}</b> (${esc(p.business_name)}), then enter the transaction ID.</div>` },
       { name: "reference", label: "Transaction ID (Tix)", required: true },
       { name: "note", label: "Note (optional)" },
-    ], async (d) => { await post(`/api/admin/referrals/payouts/${p.id}/paid`, d); closeModal(); notify("Marked paid", ""); loadReferrals(); }, "Mark paid");
+    ], async (d) => { await post(`/api/admin/referrals/payouts/${p.id}/paid`, d); closeModal(); toastOk("Marked paid"); loadReferrals(); }, "Mark paid");
+    else modal("Reject withdrawal", [{ html: `<div class="callout">${money(p.amount_usd)} goes back to ${esc(p.business_name)}'s referral wallet.</div>` }, { name: "note", label: "Reason", required: true }],
+      async (d) => { await post(`/api/admin/referrals/payouts/${p.id}/reject`, d); closeModal(); loadReferrals(); }, "Reject");
   }));
-  $$("[data-reject]").forEach((b) => (b.onclick = () => {
-    modal("Reject withdrawal", [{ html: `<p>The money goes back to the business's referral wallet.</p>` }, { name: "note", label: "Reason", required: true }],
-      async (d) => { await post(`/api/admin/referrals/payouts/${b.dataset.reject}/reject`, d); closeModal(); loadReferrals(); }, "Reject");
-  }));
-  const q = ($("#refSearch").value || "").toLowerCase();
-  const list = rows.filter((x) => !q || (x.name + " " + x.code).toLowerCase().includes(q));
-  $("#refTable").innerHTML = `<tr><th>Business</th><th>Code</th><th>Referred by</th><th>Brought</th><th>Paid</th><th>Earned</th><th>Wallet</th><th>Paid out</th><th></th></tr>` +
-    (list.map((x) => `<tr><td><b>${esc(x.name)}</b></td><td><code>${esc(x.code)}</code></td><td>${esc(x.referred_by) || '<span class="muted">—</span>'}</td>
-      <td>${num(x.referred)}</td><td>${num(x.converted)}</td><td>${money(x.earned_usd)}</td><td>${money(x.wallet_usd)}</td><td>${money(x.paid_usd)}</td>
-      <td><button class="btn ghost" data-setref="${x.business_id}">Set referrer</button></td></tr>`).join("") || `<tr><td colspan="9" class="empty">No businesses</td></tr>`);
-  $$("[data-setref]").forEach((b) => (b.onclick = () => {
-    const x = rows.find((y) => y.business_id === b.dataset.setref);
+}
+
+function drawCodes() {
+  const rows = S.ref?.referrers || [];
+  $("#refTable").innerHTML = `<tr><th>Business</th><th>Code</th><th>Referred by</th><th>Brought</th><th>Paid</th><th>Earned</th><th>Wallet</th><th>Paid out</th><th class="ta-r">Actions</th></tr>` +
+    (rows.map((x) => `<tr data-id="${x.business_id}"><td><div class="ucell"><div class="avatar">${esc(initials(x.name))}</div><b>${esc(x.name)}</b></div></td>
+      <td><span class="code-chip">${esc(x.code)}</span></td><td>${esc(x.referred_by) || '<span class="muted">—</span>'}</td>
+      <td>${num(x.referred)}</td><td>${num(x.converted)}</td><td>${money(x.earned_usd)}</td><td><b>${money(x.wallet_usd)}</b></td><td>${money(x.paid_usd)}</td>
+      <td class="acts">${iconBtn("copy", "Copy code", IC.copy)}${can("businesses.referrer") ? iconBtn("setref", "Set who referred them", IC.link) : ""}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No businesses</td></tr>`);
+  $$("#refTable [data-act]").forEach((b) => (b.onclick = () => {
+    const x = rows.find((y) => y.business_id === b.closest("tr").dataset.id);
+    if (b.dataset.act === "copy") { navigator.clipboard?.writeText(x.code); return toastOk("Copied " + x.code); }
     modal("Who referred " + x.name + "?", [
       { html: `<p class="muted">Enter the code of the business that brought them (blank = none). Not possible after the reward was given.</p>` },
       { name: "code", label: "Referral code", placeholder: "e.g. TTAB3CD" },
-    ], async (d) => { await post(`/api/admin/businesses/${x.business_id}/referrer`, { code: d.code }); closeModal(); loadReferrals(); }, "Save");
+    ], async (d) => { await post(`/api/admin/businesses/${x.business_id}/referrer`, { code: d.code }); closeModal(); toastOk("Saved"); loadReferrals(); }, "Save");
   }));
 }
-$("#refSearch").addEventListener("input", () => loadReferrals());
-$("#refSettings").onclick = async () => {
-  const st = (await api("/api/admin/referrals")).settings;
-  modal("Referral settings", [
-    { name: "enabled", label: "Referral rewards", value: st.enabled ? "1" : "0", options: [{ value: "1", label: "On" }, { value: "0", label: "Off" }] },
-    { name: "bonus_type", label: "Reward type", value: st.bonus_type, options: [{ value: "fixed", label: "Fixed amount per business" }, { value: "percent", label: "% of the new business's first payment" }] },
-    { name: "bonus_usd", label: "Fixed reward (USD)", type: "number", step: "0.01", value: st.bonus_usd },
-    { name: "bonus_percent", label: "Reward % of first payment", type: "number", step: "0.1", value: st.bonus_percent },
-    { name: "min_friend_payment_usd", label: "New business must pay at least (USD, 0 = any)", type: "number", step: "0.01", value: st.min_friend_payment_usd },
-    { name: "friend_bonus_days", label: "Extra days for the new business (0 = none)", type: "number", value: st.friend_bonus_days },
-    { name: "min_payout_usd", label: "Smallest withdrawal (USD)", type: "number", step: "0.01", value: st.min_payout_usd },
-    { name: "max_per_month", label: "Max rewards per business per month (0 = no limit)", type: "number", value: st.max_per_month },
-  ], async (d) => {
-    await post("/api/admin/referrals/settings", { enabled: d.enabled === "1", bonus_type: d.bonus_type, bonus_usd: Number(d.bonus_usd || 0),
-      bonus_percent: Number(d.bonus_percent || 0), min_friend_payment_usd: Number(d.min_friend_payment_usd || 0), friend_bonus_days: Number(d.friend_bonus_days || 0),
-      min_payout_usd: Number(d.min_payout_usd || 0), max_per_month: Number(d.max_per_month || 0) });
-    closeModal(); notify("Saved", "Phones see the new offer next time they open Refer & earn"); loadReferrals();
-  }, "Save");
+
+// Program settings form
+const RF = $("#refForm");
+function fillRefForm(st) {
+  RF.enabled.checked = !!st.enabled;
+  [...RF.querySelectorAll("[name=bonus_type]")].forEach((r) => (r.checked = r.value === (st.bonus_type || "fixed")));
+  ["bonus_usd", "bonus_percent", "min_friend_payment_usd", "friend_bonus_days", "min_payout_usd", "max_per_month"].forEach((k) => (RF.elements[k].value = st[k] ?? 0));
+  S.refDirty = false; refPreview();
+  const ro = !can("referrals.settings"); [...RF.elements].forEach((e) => (e.disabled = ro));
+}
+function refForm() {
+  const n = (k) => Number(RF.elements[k].value || 0);
+  return { enabled: RF.enabled.checked, bonus_type: RF.querySelector("[name=bonus_type]:checked")?.value || "fixed", bonus_usd: n("bonus_usd"), bonus_percent: n("bonus_percent"),
+    min_friend_payment_usd: n("min_friend_payment_usd"), friend_bonus_days: n("friend_bonus_days"), min_payout_usd: n("min_payout_usd"), max_per_month: n("max_per_month") };
+}
+function refPreview() {
+  const v = refForm();
+  $$("[data-for-type]").forEach((x) => x.classList.toggle("dim", x.dataset.forType !== v.bonus_type));
+  const reward = v.bonus_type === "percent" ? `${v.bonus_percent}% of that first payment (e.g. ${money(120 * v.bonus_percent / 100)} on a $120 plan)` : money(v.bonus_usd);
+  $("#refPreview").innerHTML = (v.enabled ? [
+    `<b>Share</b> — a business shares its code (like <span class="code-chip">TT9WB5B</span>) from <i>Refer &amp; earn</i> in the app.`,
+    `<b>Sign up</b> — the new business enters the code when it creates its account${v.friend_bonus_days ? ` and gets <b>${v.friend_bonus_days} extra days</b>` : ""}.`,
+    `<b>First payment</b> — when it pays${v.min_friend_payment_usd ? ` at least <b>${money(v.min_friend_payment_usd)}</b>` : ""}, the code owner earns <b>${reward}</b>${v.max_per_month ? ` (max ${v.max_per_month} rewards a month)` : ""}.`,
+    `<b>Withdraw</b> — from <b>${money(v.min_payout_usd)}</b> they ask to send it to ZAAD / eDahab; you pay and mark it Paid here.`,
+  ] : [`<b>Paused</b> — codes are still saved at sign-up, but no rewards are given until you turn the program on.`]).map((x) => `<li>${x}</li>`).join("");
+}
+RF.addEventListener("input", () => { S.refDirty = true; $("#refDirty").textContent = "Unsaved changes"; refPreview(); });
+$("#refReset").onclick = () => { fillRefForm(S.ref.settings); $("#refDirty").textContent = ""; };
+RF.onsubmit = async (e) => {
+  e.preventDefault();
+  try { await post("/api/admin/referrals/settings", refForm()); S.refDirty = false; $("#refDirty").textContent = ""; toastOk("Saved — phones see the new offer in Refer & earn"); loadReferrals(); }
+  catch (err) { alert(err.message); }
 };
+$("#refSettings").onclick = () => { S.rtab = "settings"; refTabs(); };
+
+// ================= Dashboard & Reports: period filters, KPIs vs previous period, charts =================
+const PERIODS = [["today", "Today"], ["7d", "7 days"], ["30d", "30 days"], ["month", "This month"], ["lastmonth", "Last month"], ["quarter", "90 days"], ["year", "This year"], ["custom", "Custom"]];
+const F = { dash: { p: "month", from: "", to: "", biz: "" }, rep: { p: "month", from: "", to: "", biz: "" } };
+try { const saved = JSON.parse(localStorage.getItem("hage_filters") || "{}"); ["dash", "rep"].forEach((k) => saved[k] && Object.assign(F[k], saved[k])); } catch (e) {}
+const saveFilters = () => { try { localStorage.setItem("hage_filters", JSON.stringify(F)); } catch (e) {} };
+
+function rangeOf(f) {
+  const t = new Date(); const d0 = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  const back = (n) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - n);
+  switch (f.p) {
+    case "today": return [d0, d0];
+    case "7d": return [back(6), d0];
+    case "30d": return [back(29), d0];
+    case "quarter": return [back(89), d0];
+    case "lastmonth": return [new Date(d0.getFullYear(), d0.getMonth() - 1, 1), new Date(d0.getFullYear(), d0.getMonth(), 0)];
+    case "year": return [new Date(d0.getFullYear(), 0, 1), d0];
+    case "custom": return [f.from ? new Date(f.from) : back(29), f.to ? new Date(f.to) : d0];
+    default: return [new Date(d0.getFullYear(), d0.getMonth(), 1), d0];
+  }
+}
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const nice = (d) => d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+
+async function ensureBizList() { if (!S.businesses?.length) S.businesses = await api("/api/admin/businesses").catch(() => []); return S.businesses; }
+
+async function renderFilterBar(key, onChange) {
+  const el = document.querySelector(`[data-filter="${key}"]`); if (!el) return;
+  const f = F[key]; const biz = await ensureBizList();
+  const [a, b] = rangeOf(f);
+  el.innerHTML = `<div class="chips">${PERIODS.map(([v, l]) => `<button class="pchip ${f.p === v ? "on" : ""}" data-p="${v}">${l}</button>`).join("")}</div>
+    <div class="fb-right">
+      <span class="fb-dates ${f.p === "custom" ? "" : "hidden"}"><input type="date" data-k="from" value="${iso(a)}"/><span>→</span><input type="date" data-k="to" value="${iso(b)}"/></span>
+      <select data-k="biz"><option value="">All businesses</option>${biz.map((x) => `<option value="${esc(x.id)}" ${x.id === f.biz ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+      <button class="icon-btn fb-refresh" title="Refresh"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+    </div>`;
+  el.querySelectorAll("[data-p]").forEach((x) => (x.onclick = () => { f.p = x.dataset.p; if (f.p === "custom" && !f.from) { f.from = iso(a); f.to = iso(b); } saveFilters(); renderFilterBar(key, onChange); onChange(); }));
+  el.querySelectorAll("input[data-k]").forEach((x) => (x.onchange = () => { f[x.dataset.k] = x.value; saveFilters(); onChange(); }));
+  el.querySelector("select").onchange = (e) => { f.biz = e.target.value; saveFilters(); onChange(); };
+  el.querySelector(".fb-refresh").onclick = onChange;
+}
+
+async function fetchReport(key) {
+  const f = F[key]; const [a, b] = rangeOf(f);
+  return api(`/api/admin/report?from=${iso(a)}&to=${iso(b)}${f.biz ? "&business=" + encodeURIComponent(f.biz) : ""}`);
+}
+
+function delta(k, invert = false) {
+  if (!k) return "";
+  const { value: v, previous: p } = k;
+  if (!p && !v) return `<span class="delta flat">—</span>`;
+  if (!p) return `<span class="delta up">new</span>`;
+  const pct = ((v - p) / Math.abs(p)) * 100; const good = invert ? pct < 0 : pct > 0;
+  if (Math.abs(pct) < 0.5) return `<span class="delta flat">0%</span>`;
+  return `<span class="delta ${good ? "up" : "down"}">${pct > 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 1 : 0)}%</span>`;
+}
+function spark(values, color) {
+  if (!values.length || values.every((v) => !v)) return `<svg class="spark" viewBox="0 0 100 28"></svg>`;
+  const max = Math.max(...values), min = Math.min(...values), r = max - min || 1, n = values.length;
+  const pts = values.map((v, i) => `${n === 1 ? 50 : (i / (n - 1)) * 100},${26 - ((v - min) / r) * 22}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><polyline points="0,28 ${pts} 100,28" style="fill:${color}22;stroke:none"/><polyline points="${pts}" style="stroke:${color};stroke-width:1.6;fill:none" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function kpiTile(label, value, k, color, icon, series, sub, invert) {
+  return `<div class="kpi kpi2" style="--c:${color}"><div class="top"><div class="ico" style="background:${color}1a;color:${color}"><svg viewBox="0 0 24 24">${ICONS[icon] || ICONS.box}</svg></div>
+    <div class="label">${label}</div>${delta(k, invert)}</div><div class="value">${value}</div>${spark(series, color)}<div class="sub">${sub || "&nbsp;"}</div></div>`;
+}
+function kpiRow(r) {
+  const s = (key) => r.series.map((x) => x[key]);
+  const prev = `vs ${nice(new Date(r.prev_from))} – ${nice(new Date(r.prev_to))}`;
+  return kpiTile("Subscription income", money(r.income.value), r.income, "#1D4ED8", "money", s("income_usd"), `${num(r.payments.value)} payments · was ${money(r.income.previous)}`) +
+    kpiTile("Exchange volume", money(r.sales_usd.value), r.sales_usd, "#7C3AED", "box", s("sales_usd"), `$ value of transferred orders · was ${money(r.sales_usd.previous)}`) +
+    kpiTile("Transfers", num(r.transfers.value), r.transfers, "#0E9F94", "send", s("transfers"), `was ${num(r.transfers.previous)}`) +
+    kpiTile("Success rate", r.success_rate.value.toFixed(1) + "%", r.success_rate, "#059669", "ok", r.series.map((x) => (x.transfers ? (x.successful * 100) / x.transfers : 0)), `was ${r.success_rate.previous.toFixed(1)}%`) +
+    kpiTile("Customers served", num(r.customers.value), r.customers, "#EA580C", "users", [], `unique senders · was ${num(r.customers.previous)}`) +
+    kpiTile("New businesses", num(r.new_businesses.value), r.new_businesses, "#2563EB", "biz", s("new_businesses"), `was ${num(r.new_businesses.previous)}`) +
+    kpiTile("Active businesses", `${num(r.active_businesses)}<small>/${num(r.total_businesses)}</small>`, null, "#0B1F4B", "biz", [], `${num(r.phones_online)} ${r.phones_online === 1 ? "phone" : "phones"} online now`) +
+    kpiTile("Referral rewards", money(r.referral_rewards.value), r.referral_rewards, "#DB2777", "money", [], prev, true);
+}
+
+function areaChart(el, series, key, fmt) {
+  const vals = series.map((x) => x[key] || 0); const n = vals.length;
+  if (!n) { el.innerHTML = `<div class="empty">No data</div>`; return; }
+  const W = 640, H = 220, P = { l: 48, r: 12, t: 12, b: 28 };
+  const max = Math.max(...vals, 0) || 1, step = (W - P.l - P.r) / Math.max(n - 1, 1);
+  const x = (i) => P.l + (n === 1 ? (W - P.l - P.r) / 2 : i * step), y = (v) => P.t + (H - P.t - P.b) * (1 - v / max);
+  const line = vals.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((g) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(max * g)}" y2="${y(max * g)}" class="gl"/><text x="${P.l - 8}" y="${y(max * g) + 4}" class="ax" text-anchor="end">${fmt(max * g, true)}</text>`).join("");
+  const every = Math.ceil(n / 8);
+  const labels = series.map((s, i) => (i % every === 0 || i === n - 1) ? `<text x="${x(i)}" y="${H - 8}" class="ax" text-anchor="${n > 1 && i === n - 1 ? "end" : i === 0 && n > 1 ? "start" : "middle"}">${esc(shortLabel(s.label))}</text>` : "").join("");
+  const dots = vals.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${n > 40 ? 0 : 3}" class="dot"><title>${esc(s0(series[i].label))}: ${fmt(v)}</title></circle>`).join("");
+  const hits = vals.map((v, i) => `<rect x="${x(i) - step / 2}" y="${P.t}" width="${Math.max(step, 6)}" height="${H - P.t - P.b}" class="hit"><title>${esc(s0(series[i].label))}: ${fmt(v)}</title></rect>`).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="area"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1D4ED8" stop-opacity=".28"/><stop offset="1" stop-color="#1D4ED8" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<polygon points="${x(0)},${y(0)} ${line} ${x(n - 1)},${y(0)}" fill="url(#ag)" stroke="none"/><polyline points="${line}" class="ln"/>${dots}${labels}${hits}</svg>`;
+}
+const s0 = (l) => (l.length === 7 ? new Date(l + "-01").toLocaleDateString(undefined, { month: "long", year: "numeric" }) : new Date(l).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }));
+const shortLabel = (l) => (l.length === 7 ? new Date(l + "-01").toLocaleDateString(undefined, { month: "short" }) : new Date(l).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+const fmtUsd = (v, short) => (short && v >= 1000 ? "$" + (v / 1000).toFixed(1) + "k" : money(v));
+const fmtNum = (v, short) => (short && v >= 1000 ? (v / 1000).toFixed(1) + "k" : num(Math.round(v)));
+
+const PALETTE = ["#1D4ED8", "#0E9F94", "#7C3AED", "#EA580C", "#DB2777", "#059669", "#D97706", "#64748B"];
+const STATUS_COLORS = { Successful: "#059669", Unsuccessful: "#DC2626", TimedOut: "#B91C1C", Pending: "#D97706", Processing: "#2563EB", Scheduled: "#7C3AED", Cancelled: "#64748B", Combined: "#94A3B8", Invalid: "#F59E0B", Blocked: "#111827", PreOrder: "#0EA5E9",
+  active: "#059669", expiring: "#D97706", grace: "#F59E0B", expired: "#DC2626", suspended: "#6B7280", pending: "#2F6FEB" };
+function donutOf(el, items, center) {
+  const tot = items.reduce((t, x) => t + x.value, 0); let acc = 0;
+  const grad = tot ? items.map((x, i) => { const a0 = acc; acc += (x.value / tot) * 360; return `${STATUS_COLORS[x.name] || PALETTE[i % 8]} ${a0}deg ${acc}deg`; }).join(",") : "#EEF0F5 0deg 360deg";
+  el.innerHTML = `<div class="donut-wrap"><div class="donut" data-label="${esc(center ?? num(tot))}" style="background:conic-gradient(${grad})"></div>
+    <div class="legend">${items.map((x, i) => `<div><i style="background:${STATUS_COLORS[x.name] || PALETTE[i % 8]}"></i>${esc(x.name)}<b>${num(x.value)}</b><small class="muted">${tot ? Math.round((x.value * 100) / tot) : 0}%</small></div>`).join("") || '<div class="muted">No data</div>'}</div></div>`;
+}
+function hbars(el, items, fmt) {
+  const max = Math.max(...items.map((x) => x.value), 0) || 1;
+  el.innerHTML = items.map((x, i) => `<div class="hb"><div class="hb-top"><span>${esc(x.name)}</span><b>${fmt(x)}</b></div><div class="hb-track"><div class="hb-fill" style="width:${(x.value / max) * 100}%;background:${PALETTE[i % 8]}"></div></div></div>`).join("") || `<div class="empty">No data in this period</div>`;
+}
+function bizTable(rows, compact) {
+  const maxSales = Math.max(...rows.map((r) => r.sales_usd), 0) || 1;
+  return `<tr><th>#</th><th>Business</th><th>Status</th><th class="num">Volume</th><th class="num">Transfers</th><th class="num">Success</th><th class="num">Customers</th><th class="num">Paid to you</th>${compact ? "" : '<th class="num">Failed</th><th>Last sync</th>'}</tr>` +
+    (rows.map((r, i) => `<tr class="click" data-biz="${r.id}"><td class="rank">${i + 1}</td><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><div><b>${esc(r.name)}</b><div class="mini-bar"><span style="width:${(r.sales_usd / maxSales) * 100}%"></span></div></div></div></td>
+      <td>${stateBadge(r.state)}</td><td class="num"><b>${money(r.sales_usd)}</b></td><td class="num">${num(r.transfers)}</td>
+      <td class="num"><span class="pill ${r.success_rate >= 90 ? "ok" : r.success_rate >= 70 ? "warn" : r.transfers ? "bad" : ""}">${r.transfers ? r.success_rate + "%" : "—"}</span></td>
+      <td class="num">${num(r.customers)}</td><td class="num">${money(r.paid_usd)}</td>${compact ? "" : `<td class="num">${num(r.failed)}</td><td>${r.last_sync ? when(r.last_sync) : "never"}</td>`}</tr>`).join("") ||
+      `<tr><td colspan="10" class="empty">No businesses</td></tr>`);
+}
+function rangeTitle(r) { const a = new Date(r.from), b = new Date(r.to); return r.from === r.to ? nice(a) : `${nice(a)} – ${nice(b)}`; }
+
+// ---- Dashboard
+async function loadDash() {
+  await renderFilterBar("dash", () => loadDash());
+  const r = await fetchReport("dash"); S.dashReport = r;
+  const bizName = F.dash.biz ? (S.businesses.find((b) => b.id === F.dash.biz)?.name || "") : "";
+  $("#heroRange").textContent = (PERIODS.find((p) => p[0] === F.dash.p)?.[1] || "") + " · " + rangeTitle(r);
+  $("#heroTitle").textContent = bizName ? bizName : "Business performance";
+  $("#heroSub").textContent = bizName ? "Sales, transfers and payments for this business" : `${num(r.total_businesses)} ${r.total_businesses === 1 ? "business" : "businesses"} · ${num(r.phones_online)} ${r.phones_online === 1 ? "phone" : "phones"} online now`;
+  $("#heroStats").innerHTML = [["Income", money(r.income.value), delta(r.income)], ["Exchange volume", money(r.sales_usd.value), delta(r.sales_usd)], ["Transfers", num(r.transfers.value), delta(r.transfers)]]
+    .map(([l, v, d]) => `<div class="hs"><small>${l}</small><b>${v}</b>${d}</div>`).join("");
+  $("#ovKpis").innerHTML = kpiRow(r);
+  drawTrend();
+  donutOf($("#statusDonut"), r.transfers_by_status, num(r.transfers.value));
+  donutOf($("#stateDonut"), r.business_states.map((x) => ({ ...x, name: x.name })), num(r.total_businesses));
+  hbars($("#topBundles"), r.top_bundles, (x) => `${num(x.count)} · ${money(x.value)}`);
+  hbars($("#byMethod"), r.income_by_method, (x) => `${money(x.value)} · ${num(x.count)}`);
+  $("#salesTable").innerHTML = bizTable(r.businesses.slice(0, 10), true);
+  bindBizClicks();
+}
+function drawTrend() {
+  const r = S.dashReport; if (!r) return;
+  const m = $("#trendMetric .active")?.dataset.m || "income_usd";
+  const money_ = m === "income_usd" || m === "sales_usd";
+  const total = r.series.reduce((t, x) => t + (x[m] || 0), 0);
+  $("#trendTitle").textContent = { income_usd: "Subscription income", sales_usd: "Exchange volume", transfers: "Transfers", new_businesses: "New businesses" }[m];
+  $("#trendSub").textContent = `${r.granularity === "month" ? "Per month" : "Per day"} · total ${money_ ? money(total) : num(total)}`;
+  areaChart($("#trendChart"), r.series, m, money_ ? fmtUsd : fmtNum);
+}
+$$("#trendMetric button").forEach((b) => (b.onclick = () => { $$("#trendMetric button").forEach((x) => x.classList.toggle("active", x === b)); drawTrend(); }));
+
+// ---- Reports
+async function loadReports() {
+  await renderFilterBar("rep", () => loadReports());
+  const r = await fetchReport("rep"); S.repReport = r;
+  $("#repKpis").innerHTML = kpiRow(r);
+  $("#repRangeNote").textContent = `${rangeTitle(r)} · compared with ${nice(new Date(r.prev_from))} – ${nice(new Date(r.prev_to))} · SLSH ${num(r.slsh_per_usd)} = $1`;
+  $("#repBizTable").innerHTML = bizTable(r.businesses, false);
+  $("#repSeriesTitle").textContent = r.granularity === "month" ? "By month" : "By day";
+  $("#repSeriesTable").innerHTML = `<tr><th>${r.granularity === "month" ? "Month" : "Day"}</th><th class="num">Income</th><th class="num">Volume</th><th class="num">Orders</th><th class="num">Successful</th><th class="num">New businesses</th></tr>` +
+    r.series.slice().reverse().map((x) => `<tr><td>${esc(s0(x.label))}</td><td class="num">${money(x.income_usd)}</td><td class="num">${money(x.sales_usd)}</td><td class="num">${num(x.transfers)}</td><td class="num">${num(x.successful)}</td><td class="num">${num(x.new_businesses)}</td></tr>`).join("") +
+    `<tr class="total"><td>Total</td><td class="num">${money(r.income.value)}</td><td class="num">${money(r.sales_usd.value)}</td><td class="num">${num(r.transfers.value)}</td><td class="num">${num(r.series.reduce((t, x) => t + x.successful, 0))}</td><td class="num">${num(r.new_businesses.value)}</td></tr>`;
+  $("#repBundleTable").innerHTML = `<tr><th>Order size</th><th class="num">Orders</th><th class="num">Volume</th></tr>` +
+    (r.top_bundles.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${num(x.count)}</td><td class="num">${money(x.value)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">No bundles sent</td></tr>`);
+  bindBizClicks();
+}
+function downloadCsv(name, rows) {
+  const csv = rows.map((r) => r.map((c) => { const s = String(c ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+const repName = (k) => { const r = S.repReport; return `wareejiye-${k}-${r.from}_to_${r.to}.csv`; };
+$("#repCsvBiz").onclick = () => { const r = S.repReport; if (!r) return;
+  downloadCsv(repName("businesses"), [["Business", "Status", "Exchange volume USD", "Transfers", "Successful", "Failed", "Success %", "Customers", "Paid to you USD", "Last sync"],
+    ...r.businesses.map((b) => [b.name, b.state, b.sales_usd.toFixed(2), b.transfers, b.successful, b.failed, b.success_rate, b.customers, b.paid_usd.toFixed(2), b.last_sync || ""])]); };
+$("#repCsvSeries").onclick = () => { const r = S.repReport; if (!r) return;
+  downloadCsv(repName(r.granularity === "month" ? "by-month" : "by-day"), [["Period", "Income USD", "Exchange volume USD", "Transfers", "Successful", "New businesses"],
+    ...r.series.map((x) => [x.label, x.income_usd.toFixed(2), x.sales_usd.toFixed(2), x.transfers, x.successful, x.new_businesses])]); };
+$("#repCsvBundles").onclick = () => { const r = S.repReport; if (!r) return;
+  downloadCsv(repName("order-sizes"), [["Order size", "Orders", "Volume USD"], ...r.top_bundles.map((x) => [x.name, x.count, x.value.toFixed(2)])]); };
+$("#repPrint").onclick = () => window.print();
+
+// ---------------- Configuration page: dollar rate, payment collector, renewal numbers, periods & reminders ----------------
+async function loadConfig() {
+  const v = await api("/api/admin/renew-settings"); S.cfg = v;
+  ["#cfgRate", "#cfgMerchant", "#cfgPrices"].forEach((f) => $$(`${f} [name]`).forEach((i) => (i.value = v[i.name] ?? "")));
+  cfgPreview();
+  const o = await api("/api/admin/overview").catch(() => null);
+  if (o) { S.collectorKey = o.collector_key; $("#ovMini").innerHTML = `<div>Phones online<b>${o.phones_online}</b></div><div>Unassigned payments<b>${o.unassigned_payments}</b></div>`; }
+}
+function cfgPreview() {
+  const rate = Number($('#cfgRate [name="slsh_per_usd"]').value) || 0;
+  $("#cfgRateEx").textContent = rate ? `Example: a $25 renewal = SLSH ${num(Math.round((25 * rate) / 100) * 100)} · SLSH 100,000 = ${money(100000 / rate)}` : "";
+  const yearly = (S.plans || [])[0]?.yearly_price || 0;
+  const m = Number($('#cfgPrices [name="renew_pct_month"]').value) || 0, h = Number($('#cfgPrices [name="renew_pct_6month"]').value) || 0;
+  $("#cfgPreview").innerHTML = yearly ? `<b>${esc(S.plans[0].name)}</b> (${money(yearly)}/year):
+    ${m ? `1 month <b>${money((yearly * m) / 100)}</b>` : "1 month hidden"} · ${h ? `6 months <b>${money((yearly * h) / 100)}</b>` : "6 months hidden"} · 1 year <b>${money(yearly)}</b>` : "";
+}
+$$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input", cfgPreview));
+["#cfgRate", "#cfgMerchant", "#cfgPrices"].forEach((sel) => {
+  $(sel).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const ok = $(`${sel} .cfg-ok`); ok.className = "cfg-ok"; ok.textContent = "Saving…";
+    try {
+      const data = Object.fromEntries(new FormData(e.target));
+      if (data.slsh_per_usd !== undefined && !(Number(data.slsh_per_usd) > 0)) throw new Error("Enter the SLSH for $1");
+      S.cfg = await post("/api/admin/renew-settings", { ...S.cfg, ...data });
+      ok.classList.add("good"); ok.textContent = "✓ Saved — used for subscription prices";
+    } catch (err) { ok.classList.add("bad"); ok.textContent = err.message; }
+  });
+});
+
+// ================= Smart tables: search, column filters, date range, sorting, row count and CSV on every list =================
+// Works on the rendered rows, so every table keeps its own loading code; re-applied whenever a table is redrawn.
+const SMART = {};
+const SMART_SKIP = new Set(["sTop", "repSeriesTable", "rolesTable"]);                 // tiny / already-aggregated tables: sorting only
+const DATE_COL = /^(when|date|asked|paid|paid at|expires|last sync|created|joined|day|time)$/i;
+const SMART_NAMES = { bizTable: "businesses", txTable: "orders", custTable: "customers", bPayTable: "business-payments", devTable: "phones",
+  bAuditTable: "business-activity", payTable: "payments", payoutTable: "withdrawals", refTable: "referral-codes", repBizTable: "business-report",
+  repBundleTable: "bundles", planTable: "plans", auditTable: "activity-log", salesTable: "leaderboard", ovExpiring: "expiring", ovPayments: "recent-payments", sCust: "top-customers" };
+
+const cellText = (c) => (c?.innerText ?? c?.textContent ?? "").replace(/\s+/g, " ").trim();
+function smartHeaders(t) { const h = t.rows[0]; return h && h.querySelector("th") ? [...h.cells].map(cellText) : null; }
+function smartRows(t) { return [...t.rows].slice(1).filter((r) => !r.classList.contains("no-match") && !r.classList.contains("total") && !r.querySelector("td.empty") && r.cells.length > 1); }
+function asNumber(s) { const m = String(s).replace(/[,\s]/g, "").match(/^[$]?(-?\d+(?:\.\d+)?)%?$|^SLSH(-?\d+(?:\.\d+)?)$/i); return m ? Number(m[1] ?? m[2]) : null; }
+function asDate(s) { if (!s || s === "—") return null; const d = Date.parse(s); return isNaN(d) ? null : d; }
+
+function smartInit(t) {
+  if (t.dataset.smart) return; t.dataset.smart = "1";
+  const id = t.id, st = (SMART[id] = { q: "", cols: {}, from: "", to: "", sort: null, dir: 1 });
+  const wrap = t.closest(".table-wrap"); const card = t.closest(".card");
+  const small = SMART_SKIP.has(id) || !!t.closest(".grid3");
+  if (!small && wrap) {
+    const hasOwnSearch = !!card?.querySelector(".card-h input:not([type=date])");
+    const bar = document.createElement("div"); bar.className = "smartbar"; bar.dataset.sb = id;
+    bar.innerHTML = `${hasOwnSearch ? "" : `<div class="sb-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input type="search" placeholder="Search… (tip: status:failed, who:khalid)"/></div>`}
+      <div class="sb-cols"></div>
+      <span class="sb-dates hidden"><input type="date" data-k="from" title="From"/><span>→</span><input type="date" data-k="to" title="To"/></span>
+      <span class="sb-count"></span>
+      <button type="button" class="btn ghost sm sb-clear hidden">Clear</button>
+      <button type="button" class="btn ghost sm sb-csv" title="Export the rows shown">⬇ CSV</button>`;
+    wrap.parentNode.insertBefore(bar, wrap);
+    bar.querySelector(".sb-search input")?.addEventListener("input", (e) => { st.q = e.target.value; smartApply(t); });
+    bar.querySelectorAll(".sb-dates input").forEach((i) => i.addEventListener("change", () => { st[i.dataset.k] = i.value; smartApply(t); }));
+    bar.querySelector(".sb-clear").onclick = () => {
+      st.q = ""; st.cols = {}; st.from = st.to = ""; bar.querySelectorAll("input").forEach((i) => (i.value = "")); smartBuildCols(t); smartApply(t);
+    };
+    bar.querySelector(".sb-csv").onclick = () => smartCsv(t);
+  }
+  new MutationObserver(() => { if (t._smartBusy) return; smartRefresh(t); }).observe(t, { childList: true, subtree: true });
+  smartRefresh(t);
+}
+
+// Columns with a handful of distinct values get a dropdown (Status, Method, Action, Who …).
+function smartBuildCols(t) {
+  const bar = document.querySelector(`.smartbar[data-sb="${t.id}"]`); if (!bar) return;
+  const st = SMART[t.id], heads = smartHeaders(t) || [], rows = smartRows(t);
+  const box = bar.querySelector(".sb-cols"); let html = ""; let hasDate = false;
+  heads.forEach((h, i) => {
+    if (!h || h === "#") return;
+    const vals = rows.map((r) => cellText(r.cells[i])).filter(Boolean);
+    if (DATE_COL.test(h) && vals.some(asDate)) { hasDate = true; return; }
+    const uniq = [...new Set(vals)];
+    const numeric = vals.length && vals.every((v) => asNumber(v) !== null);
+    if (uniq.length < 2 || uniq.length > 12 || numeric || uniq.some((v) => v.length > 40)) { if (!st.cols[i]) return; }
+    const cur = st.cols[i] || "";
+    const opts = [...new Set([...uniq, ...(cur ? [cur] : [])])].sort();
+    html += `<label class="sb-col ${cur ? "on" : ""}"><span>${esc(h)}</span><select data-col="${i}"><option value="">All</option>${opts.map((v) => `<option ${v === cur ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
+  });
+  box.innerHTML = html;
+  box.querySelectorAll("select").forEach((s) => (s.onchange = () => { if (s.value) st.cols[s.dataset.col] = s.value; else delete st.cols[s.dataset.col]; s.parentNode.classList.toggle("on", !!s.value); smartApply(t); }));
+  bar.querySelector(".sb-dates").classList.toggle("hidden", !hasDate);
+}
+
+function smartRefresh(t) {
+  const heads = smartHeaders(t); if (!heads) return;
+  // Sortable headers
+  [...t.rows[0].cells].forEach((th, i) => {
+    if (th.dataset.sortable) return; th.dataset.sortable = "1"; th.classList.add("sortable");
+    th.onclick = () => { const st = SMART[t.id]; st.dir = st.sort === i ? -st.dir : 1; st.sort = i; smartApply(t); };
+  });
+  smartBuildCols(t); smartApply(t);
+}
+
+function smartMatch(r, heads, st) {
+  const cells = [...r.cells].map(cellText);
+  for (const [i, v] of Object.entries(st.cols)) if (cells[i] !== v) return false;
+  if (st.from || st.to) {
+    const di = heads.findIndex((h) => DATE_COL.test(h));
+    const d = di >= 0 ? asDate(cells[di]) : null;
+    if (d == null) return false;
+    if (st.from && d < new Date(st.from + "T00:00").getTime()) return false;
+    if (st.to && d > new Date(st.to + "T23:59:59").getTime()) return false;
+  }
+  const terms = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = cells.join(" ").toLowerCase();
+  return terms.every((term) => {
+    const m = term.match(/^([a-z ]+):(.+)$/);
+    if (m) { const ci = heads.findIndex((h) => h.toLowerCase().startsWith(m[1])); if (ci >= 0) return (cells[ci] || "").toLowerCase().includes(m[2]); }
+    return all.includes(term);
+  });
+}
+
+function smartApply(t) {
+  const st = SMART[t.id]; const heads = smartHeaders(t); if (!st || !heads) return;
+  t._smartBusy = true;
+  try {
+    const rows = smartRows(t);
+    if (st.sort != null && rows.length > 1) {
+      const i = st.sort, key = (r) => { const s = cellText(r.cells[i]); const n = asNumber(s); if (n !== null) return n; const d = DATE_COL.test(heads[i]) ? asDate(s) : null; return d ?? s.toLowerCase(); };
+      const sorted = rows.slice().sort((a, b) => { const x = key(a), y = key(b); return (typeof x === typeof y ? (x > y ? 1 : x < y ? -1 : 0) : typeof x === "number" ? -1 : 1) * st.dir; });
+      const body = rows[0].parentNode; const tail = [...t.rows].slice(1).filter((r) => !rows.includes(r));
+      sorted.forEach((r) => body.appendChild(r)); tail.forEach((r) => body.appendChild(r));
+      [...t.rows[0].cells].forEach((th, k) => th.setAttribute("data-dir", k === i ? (st.dir > 0 ? "asc" : "desc") : ""));
+    }
+    let shown = 0;
+    rows.forEach((r) => { const ok = smartMatch(r, heads, st); r.classList.toggle("sb-hide", !ok); if (ok) shown++; });
+    const filtering = !!(st.q || st.from || st.to || Object.keys(st.cols).length);
+    let none = t.querySelector("tr.sb-none");
+    if (filtering && rows.length && !shown) {
+      if (!none) { none = t.insertRow(); none.className = "sb-none"; }
+      none.innerHTML = `<td colspan="${heads.length}" class="empty">No rows match these filters</td>`;
+    } else if (none) none.remove();
+    const bar = document.querySelector(`.smartbar[data-sb="${t.id}"]`);
+    if (bar) {
+      bar.querySelector(".sb-count").innerHTML = rows.length ? (filtering ? `<b>${num(shown)}</b> of ${num(rows.length)}` : `${num(rows.length)} rows`) : "";
+      bar.querySelector(".sb-clear").classList.toggle("hidden", !filtering);
+    }
+  } finally { setTimeout(() => (t._smartBusy = false), 0); }
+}
+
+function smartCsv(t) {
+  const heads = smartHeaders(t) || []; const keep = heads.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+  const rows = smartRows(t).filter((r) => !r.classList.contains("sb-hide") && r.style.display !== "none");
+  downloadCsv(`wareejiye-${SMART_NAMES[t.id] || t.id}-${new Date().toISOString().slice(0, 10)}.csv`,
+    [keep.map((i) => heads[i]), ...rows.map((r) => keep.map((i) => cellText(r.cells[i])))]);
+}
+
+// Turn every table in the portal into a smart table (also ones added later).
+function smartAll() { $$("table[id]").forEach(smartInit); }
+smartAll();
+
+// ======================= Theme: accent colour + light / dark =======================
+const ACCENTS = [
+  { k: "indigo", name: "Indigo", sub: "Focused and familiar", c: "#4F46E5" },
+  { k: "ocean", name: "Ocean", sub: "Calm and clear", c: "#0E9AA7" },
+  { k: "forest", name: "Forest", sub: "Grounded and warm", c: "#3E8A5E" },
+  { k: "sunset", name: "Sunset", sub: "Energetic and bright", c: "#E5703A" },
+  { k: "slate", name: "Slate", sub: "Quiet and precise", c: "#556479" },
+  { k: "navy", name: "Navy", sub: "The Wareejiye classic", c: "#1D4ED8" },
+];
+const TH = Object.assign({ accent: "indigo", mode: "light" }, JSON.parse(localStorage.getItem("hage_theme") || "{}"));
+const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const dark = TH.mode === "dark" || (TH.mode === "system" && darkMq.matches);
+  document.documentElement.dataset.accent = TH.accent;
+  document.documentElement.dataset.mode = dark ? "dark" : "light";
+  localStorage.setItem("hage_theme", JSON.stringify(TH));
+  const mb = $("#modeBtn"); if (mb) mb.querySelector("span").textContent = dark ? "Light mode" : "Dark mode";
+  $$("#tpAccents .tp-acc").forEach((b) => b.classList.toggle("on", b.dataset.k === TH.accent));
+  $$(".tp-mode button").forEach((b) => b.classList.toggle("active", b.dataset.mode === TH.mode));
+  if (typeof S !== "undefined" && S.page === "overview" && typeof drawTrend === "function") { try { drawTrend(); } catch (e) {} }
+}
+darkMq.addEventListener?.("change", applyTheme);
+$("#tpAccents").innerHTML = ACCENTS.map((a) => `<button class="tp-acc" data-k="${a.k}"><i style="background:${a.c}"></i><span><b>${a.name}</b><small>${a.sub}</small></span><em>✓</em></button>`).join("");
+$$("#tpAccents .tp-acc").forEach((b) => (b.onclick = () => { TH.accent = b.dataset.k; applyTheme(); }));
+$$(".tp-mode button").forEach((b) => (b.onclick = () => { TH.mode = b.dataset.mode; applyTheme(); }));
+$("#themeBtn").onclick = (e) => { e.stopPropagation(); $("#themePop").classList.toggle("hidden"); };
+document.addEventListener("click", (e) => { if (!e.target.closest("#themePop, #themeBtn")) $("#themePop").classList.add("hidden"); });
+$("#modeBtn").onclick = () => {
+  const dark = document.documentElement.dataset.mode === "dark"; TH.mode = dark ? "light" : "dark"; applyTheme();
+};
+applyTheme();
+
+// ======================= Signed-in user: menu, permissions =======================
+S.perms = new Set();
+let can = (p) => S.perms.has(p);
+const PAGE_PERM = { overview: "dashboard.view", reports: "reports.view", businesses: "businesses.view", business: "businesses.view",
+  payments: "payments.view", referrals: "referrals.view", config: "config.rate", activity: "activity.view", users: "users.view" };
+const ACTION_PERM = { addBiz: "businesses.add", addPayment: "payments.add", addPlan: "plans.add", refSettings: "referrals.settings", addUser: "users.add" };
+
+async function loadMe() {
+  const me = await api("/api/admin/me");
+  S.me = me; S.perms = new Set(me.perms || []);
+  S.user = `${me.name} · ${me.roleLabel || me.role}`; localStorage.setItem("hage_admin_user", S.user);
+  $("#helloName").textContent = `Hello, ${me.name.split(" ")[0]} 👋`; $("#helloRole").textContent = me.roleLabel || me.role;
+  $("#whoName").textContent = me.name; $("#who").textContent = me.roleLabel || me.role;
+  $$(".avatar.sm, .side-foot .avatar").forEach((a) => (a.textContent = initials(me.name)));
+  $$(".sidebar nav button[data-page]").forEach((b) => b.classList.toggle("hidden", !!PAGE_PERM[b.dataset.page] && !can(PAGE_PERM[b.dataset.page])));
+  $$("[data-perm]").forEach((x) => { if (!x.dataset.page) x.classList.toggle("hidden", !can(x.dataset.perm)); });
+  // Hide a section label when every item under it is hidden.
+  $$(".sidebar .nav-label").forEach((l) => { const n = l.nextElementSibling; if (n?.tagName === "NAV") l.classList.toggle("hidden", ![...n.children].some((c) => !c.classList.contains("hidden"))); });
+  Object.entries(ACTION_PERM).forEach(([id, p]) => $("#" + id)?.classList.toggle("perm-off", !can(p)));
+  document.body.classList.toggle("ro-businesses", !can("businesses.edit"));
+  document.body.classList.toggle("ro-payments", !can("payments.add"));
+  return me;
+}
+const firstAllowedPage = () => ["overview", "businesses", "payments", "reports", "referrals", "activity", "config", "users"].find((p) => can(PAGE_PERM[p])) || "overview";
+
+// Wrap show(): never open a page this user may not see.
+const _show = show;
+show = function (page) { if (S.perms.size && PAGE_PERM[page] && !can(PAGE_PERM[page])) page = firstAllowedPage(); _show(page); };
+$$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)));
+
+// Start: read permissions first, then open the first page this user may see.
+const _start = start;
+start = async function () {
+  await loadMe().catch(() => {});
+  $("#login").classList.add("hidden"); $("#signin").classList.add("hidden"); $("#app").classList.remove("hidden");
+  await ensurePlans().catch(() => {});
+  show(can("dashboard.view") ? "overview" : firstAllowedPage());
+  clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden") && S.page !== "users") load(); }, 20_000);
+};
+
+$("#umLogout").onclick = () => $("#logout").click();
+$("#umSecurity").onclick = () => $("#security").click();
+$("#umPassword").onclick = () => modal("Change my password", [
+  { name: "current", label: "Current password", type: "password", required: true },
+  { name: "new", label: "New password (8+ characters, letters and numbers)", type: "password", required: true },
+  { name: "again", label: "New password again", type: "password", required: true },
+], async (d) => {
+  if (d.new !== d.again) throw new Error("The two new passwords are not the same");
+  await post("/api/admin/password", { current: d.current, new: d.new }); closeModal(); toastOk("Password changed");
+}, "Change password");
+function toastOk(msg) {
+  let t = $("#toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.className = "show"; clearTimeout(t._h); t._h = setTimeout(() => (t.className = ""), 2600);
+}
+
+// ======================= Users & Roles page =======================
+TITLES.users = "Users & Roles";
+const _load = load;
+load = async function () { if (S.page === "users") { try { await loadUsers(); } catch (e) { console.error(e); } return; } return _load(); };
+S.utab = "users";
+$$("[data-utab]").forEach((b) => (b.onclick = () => { S.utab = b.dataset.utab; S.permUser = null; loadUsers(); }));
+
+const ago = (iso) => {
+  if (!iso) return "Never";
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 1 ? "Just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 43200 ? `${Math.round(m / 1440)} days ago` : day(iso);
+};
+const ROLE_TONE = { owner: "#7C3AED", admin: "#2563EB", finance: "#0E9F94", staff: "#D97706", viewer: "#64748B" };
+const roleChip = (name, label) => `<span class="role-chip" style="--rc:${ROLE_TONE[name] || "#475569"}">${esc(label || name)}</span>`;
+
+async function loadUsers() {
+  $$("[data-utab]").forEach((b) => b.classList.toggle("active", b.dataset.utab === S.utab));
+  const [users, rd] = await Promise.all([api("/api/admin/users"), api("/api/admin/roles")]);
+  S.users = users; S.roles = rd.roles; S.permDefs = rd.perms;
+  const showPerm = !!S.permUser;
+  $("#usersPane").classList.toggle("hidden", S.utab !== "users" || showPerm);
+  $("#rolesPane").classList.toggle("hidden", S.utab !== "roles" || showPerm);
+  $("#permPane").classList.toggle("hidden", !showPerm);
+  $(".users-tabs").classList.toggle("hidden", showPerm);
+  if (showPerm) return renderUserPerms(users.find((u) => u.id === S.permUser));
+  if (S.utab === "roles") return renderRoles();
+  const roleLabel = (n) => S.roles.find((r) => r.name === n)?.label || n;
+  const act = users.filter((u) => u.active).length;
+  $("#uKpis").innerHTML = [
+    ["Users", users.length, "users"], ["Active", act, "ok"], ["Switched off", users.length - act, "x"],
+    ["Two-step on", users.filter((u) => u.twoStep).length, "clock"], ["Roles", S.roles.length, "box"],
+  ].map(([l, v, i]) => `<div class="ukpi"><svg viewBox="0 0 24 24">${ICONS[i]}</svg><div><b>${v}</b><small>${l}</small></div></div>`).join("");
+  $("#usersTable").innerHTML = `<tr><th>User</th><th>Role</th><th>Status</th><th>Permissions</th><th>Two-step</th><th>Last sign-in</th><th>Created</th><th class="ta-r">Actions</th></tr>` +
+    users.map((u) => {
+      const ov = Object.keys(u.overrides || {}).length;
+      const me = u.username === S.me?.username;
+      return `<tr data-id="${u.id}"><td><div class="ucell"><div class="avatar">${esc(initials(u.fullName || u.username))}</div><div><b>${esc(u.fullName || u.username)}</b>${me ? ' <span class="you">You</span>' : ""}<small>@${esc(u.username)}</small></div></div></td>
+        <td>${roleChip(u.role, roleLabel(u.role))}</td>
+        <td>${u.active ? '<span class="state st-active">active</span>' : '<span class="state st-suspended">off</span>'}</td>
+        <td><span class="pcount">${u.effective.length}/${S.permDefs.length}</span>${ov ? ` <span class="muted small">· ${ov} individual</span>` : ""}</td>
+        <td>${u.twoStep ? "On" : '<span class="muted">Off</span>'}</td><td>${ago(u.lastLogin)}</td><td>${day(u.createdAt)}</td>
+        <td class="acts">${can("users.edit") ? iconBtn("edit", "Edit user", IC.edit) + iconBtn("perms", "Permissions", IC.shield) : ""}${can("users.password") ? iconBtn("pw", "Set password", IC.key) : ""}
+          ${me ? "" : (can("users.edit") ? iconBtn("toggle", u.active ? "Switch off" : "Switch on", IC.power, u.active ? "warn" : "ok") : "") + (can("users.delete") ? iconBtn("del", "Delete user", IC.trash, "bad") : "")}</td></tr>`;
+    }).join("");
+  $$("#usersTable [data-act]").forEach((b) => (b.onclick = () => userAction(b.dataset.act, users.find((u) => u.id === b.closest("tr").dataset.id))));
+}
+
+const roleOptions = () => S.roles.filter((r) => r.name !== "owner" || S.me?.role === "owner").map((r) => ({ value: r.name, label: r.label }));
+const saveUser = (u, patch) => api(`/api/admin/users/${u.id}`, { method: "PUT", body: JSON.stringify({ username: u.username, fullName: u.fullName, role: u.role, active: u.active, overrides: u.overrides, ...patch }) });
+
+$("#addUser").onclick = () => modal("Add portal user", [
+  { name: "fullName", label: "Full name", required: true, placeholder: "e.g. Abdi Hassan" },
+  { name: "username", label: "Username (to sign in)", required: true, placeholder: "e.g. abdi" },
+  { name: "role", label: "Role", options: roleOptions(), value: "staff" },
+  { name: "password", label: "Password (8+ characters, letters and numbers)", type: "password", required: true },
+  { html: `<p class="muted small">You can fine-tune this user's permissions after saving (Grant / Deny).</p>` },
+], async (d) => { await post("/api/admin/users", { ...d, active: true }); closeModal(); toastOk("User added"); loadUsers(); }, "Add user");
+
+async function userAction(a, u) {
+  if (a === "edit") return modal(`Edit ${u.fullName || u.username}`, [
+    { name: "fullName", label: "Full name", value: u.fullName },
+    { name: "role", label: "Role", options: roleOptions().concat(roleOptions().some((o) => o.value === u.role) ? [] : [{ value: u.role, label: u.role }]), value: u.role },
+  ], async (d) => { await saveUser(u, d); closeModal(); toastOk("Saved"); loadUsers(); });
+  if (a === "pw") return modal(`New password for @${u.username}`, [
+    { name: "password", label: "New password (8+ characters, letters and numbers)", type: "password", required: true },
+  ], async (d) => { await post(`/api/admin/users/${u.id}/password`, d); closeModal(); toastOk("Password set — give it to the user privately"); });
+  if (a === "perms") { S.permUser = u.id; return loadUsers(); }
+  if (a === "toggle") {
+    if (!(await ask({ title: u.active ? "Switch off this user?" : "Switch on this user?", message: u.active ? `@${u.username} will be signed out and cannot sign in until switched on again.` : `@${u.username} can sign in again.`, ok: u.active ? "Switch off" : "Switch on", danger: u.active }))) return;
+    await saveUser(u, { active: !u.active }).catch((e) => alert(e.message)); return loadUsers();
+  }
+  if (a === "del") {
+    if (!(await ask({ title: "Delete user?", message: `@${u.username} will lose access for good. Their past actions stay in the activity log.`, ok: "Delete", danger: true, typeToConfirm: u.username }))) return;
+    await api(`/api/admin/users/${u.id}`, { method: "DELETE" }).catch((e) => alert(e.message)); return loadUsers();
+  }
+}
+
+// Per-user permissions: Role (follow the role) / Grant / Deny — like the screenshot the owner asked for.
+function renderUserPerms(u) {
+  if (!u) { S.permUser = null; return loadUsers(); }
+  const role = S.roles.find((r) => r.name === u.role) || { perms: [], label: u.role };
+  const draft = { ...(u.overrides || {}) };
+  const isOwner = u.role === "owner";
+  const groups = [...new Set(S.permDefs.map((p) => p.group))];
+  const draw = () => {
+    const eff = (k) => (isOwner ? true : draft[k] === "grant" ? true : draft[k] === "deny" ? false : role.perms.includes(k));
+    const n = S.permDefs.filter((p) => eff(p.key)).length;
+    $("#permPane").innerHTML = `<div class="perm-head"><div><button class="link" id="permBack">← Users</button>
+        <h2>Permissions — ${esc(u.fullName || u.username)}</h2>
+        <p class="muted">“Role” uses what the user's role allows. “Grant” adds a permission for this user only; “Deny” removes it even if the role allows it.</p>
+        <div class="perm-meta">Role: ${roleChip(u.role, role.label)} <span class="muted">${n} effective permissions · ${Object.keys(draft).length} individual overrides</span></div></div>
+        <div class="row-actions"><button class="btn ghost" id="permReset">Reset</button><button class="btn" id="permSave" ${isOwner ? "disabled" : ""}>Save</button></div></div>
+      ${isOwner ? '<div class="note">Owners always have every permission.</div>' : ""}
+      ${groups.map((g) => `<div class="card perm-card"><div class="perm-g">${esc(g)}</div><div class="perm-grid">${S.permDefs.filter((p) => p.group === g).map((p) => {
+        const v = draft[p.key] || "role";
+        return `<div class="perm-row"><i class="dot ${eff(p.key) ? "on" : ""}"></i><div><b>${esc(p.label)}</b><small>Role: ${role.perms.includes(p.key) || isOwner ? "allowed" : "not allowed"}</small></div>
+          <div class="rgd ${isOwner ? "dis" : ""}" data-k="${p.key}">${["role", "grant", "deny"].map((o) => `<button data-v="${o}" class="${v === o ? "on " + o : ""}">${o[0].toUpperCase() + o.slice(1)}</button>`).join("")}</div></div>`;
+      }).join("")}</div></div>`).join("")}`;
+    $("#permBack").onclick = () => { S.permUser = null; loadUsers(); };
+    $("#permReset").onclick = () => { Object.keys(draft).forEach((k) => delete draft[k]); draw(); };
+    $("#permSave").onclick = async () => { try { await saveUser(u, { overrides: draft }); toastOk("Permissions saved — they apply right away"); S.permUser = null; loadUsers(); } catch (e) { alert(e.message); } };
+    if (!isOwner) $$("#permPane .rgd button").forEach((b) => (b.onclick = () => { const k = b.parentNode.dataset.k; if (b.dataset.v === "role") delete draft[k]; else draft[k] = b.dataset.v; draw(); }));
+  };
+  draw();
+}
+
+// Roles: role cards on the left, the chosen role's permissions as switch groups on the right.
+const GROUP_ICON = { "Dashboard & reports": "box", Businesses: "biz", Payments: "money", Referrals: "users", Settings: "clock", Administration: "ok" };
+function renderRoles() {
+  const roles = S.roles.map((r) => ({ ...r, perms: [...r.perms] }));
+  const total = S.permDefs.length; const ro = !can("roles.manage");
+  $("#addRole").classList.toggle("hidden", ro);
+  let sel = roles.find((r) => r.name === S.roleSel) ? S.roleSel : (roles.find((r) => r.name !== "owner") || roles[0]).name;
+  let dirty = false;
+  const groups = [...new Set(S.permDefs.map((p) => p.group))];
+  const drawList = () => {
+    $("#roleCards").innerHTML = roles.map((r) => {
+      const pct = Math.round((r.name === "owner" ? total : r.perms.length) / total * 100);
+      return `<button class="role-card ${r.name === sel ? "on" : ""}" data-r="${esc(r.name)}" style="--rc:${ROLE_TONE[r.name] || "#475569"}">
+        <span class="rc-dot">${esc(initials(r.label.replace(/[^\p{L}\s]/gu, "")))}</span>
+        <span class="rc-body"><b>${esc(r.label)}${r.name === "owner" ? ' <em class="lock">locked</em>' : r.builtIn ? "" : ' <em class="custom">custom</em>'}</b>
+          <small>${r.users} user${r.users === 1 ? "" : "s"} · ${r.name === "owner" ? total : r.perms.length}/${total} permissions</small>
+          <span class="rc-bar"><i style="width:${pct}%"></i></span></span></button>`;
+    }).join("");
+    $$("#roleCards [data-r]").forEach((b) => (b.onclick = () => { sel = b.dataset.r; S.roleSel = sel; drawList(); drawEdit(); }));
+  };
+  const drawEdit = () => {
+    const r = roles.find((x) => x.name === sel); const locked = r.name === "owner";
+    const has = (k) => locked || r.perms.includes(k); const fixed = locked || ro;
+    const n = locked ? total : r.perms.length;
+    $("#roleEdit").innerHTML = `<div class="re-head" style="--rc:${ROLE_TONE[r.name] || "#475569"}">
+        <span class="rc-dot lg">${esc(initials(r.label.replace(/[^\p{L}\s]/gu, "")))}</span>
+        <div class="re-title">${r.builtIn ? `<h2>${esc(r.label)}</h2>` : `<input class="re-name" value="${esc(r.label)}" aria-label="Role name"/>`}
+          <small class="muted">${locked ? "Owners can do everything. This role cannot be changed." : `${r.users} user${r.users === 1 ? "" : "s"} have this role · changes apply to them right away after saving`}</small></div>
+        <div class="re-ring" style="--p:${n / total * 100}"><b>${n}</b><small>of ${total}</small></div></div>
+      <div class="re-groups">${groups.map((g) => {
+        const ps = S.permDefs.filter((p) => p.group === g); const on = ps.filter((p) => has(p.key)).length;
+        return `<div class="re-group"><div class="rg-h"><span class="rg-ico"><svg viewBox="0 0 24 24">${ICONS[GROUP_ICON[g]] || ICONS.box}</svg></span><b>${esc(g)}</b><span class="rg-n">${on}/${ps.length}</span>
+            ${fixed ? "" : `<button type="button" class="link" data-all="${esc(g)}">${on === ps.length ? "None" : "All"}</button>`}</div>
+          ${ps.map((p) => `<label class="rg-row ${fixed ? "dis" : ""}"><span>${esc(p.label)}</span><span class="switch"><input type="checkbox" data-k="${p.key}" ${has(p.key) ? "checked" : ""} ${fixed ? "disabled" : ""}/><i></i></span></label>`).join("")}</div>`;
+      }).join("")}</div>
+      <div class="set-foot"><span class="muted small">${dirty ? "Unsaved changes" : ""}</span>
+        ${!r.builtIn ? `<button type="button" class="btn danger" id="delRole">Delete role</button>` : ""}
+        <button type="button" class="btn ghost ${ro ? "hidden" : ""}" id="resetRoles">Reset</button><button type="button" class="btn ${ro ? "hidden" : ""}" id="saveRoles" ${dirty ? "" : "disabled"}>Save roles</button></div>`;
+    const touch = () => { dirty = true; drawList(); drawEdit(); };
+    $$("#roleEdit input[data-k]").forEach((c) => (c.onchange = () => { r.perms = c.checked ? [...r.perms, c.dataset.k] : r.perms.filter((x) => x !== c.dataset.k); touch(); }));
+    $$("#roleEdit [data-all]").forEach((b) => (b.onclick = () => {
+      const ks = S.permDefs.filter((p) => p.group === b.dataset.all).map((p) => p.key); const all = ks.every((k) => r.perms.includes(k));
+      r.perms = all ? r.perms.filter((k) => !ks.includes(k)) : [...new Set([...r.perms, ...ks])]; touch();
+    }));
+    const nm = $("#roleEdit .re-name"); if (nm) nm.oninput = () => { r.label = nm.value; dirty = true; drawList(); $("#saveRoles").disabled = false; };
+    $("#resetRoles").onclick = () => { S.roleSel = sel; renderRoles(); };
+    $("#delRole")?.addEventListener("click", () => {
+      if (r.users) return alert("Move this role's users to another role first.");
+      roles.splice(roles.indexOf(r), 1); sel = roles.find((x) => x.name !== "owner").name; dirty = true; drawList(); drawEdit();
+    });
+    $("#saveRoles").onclick = async () => {
+      try { const res = await post("/api/admin/roles", { roles: roles.filter((x) => x.name !== "owner") }); S.roles = res.roles; S.roleSel = sel; toastOk("Roles saved — they apply right away"); loadMe(); loadUsers(); }
+      catch (e) { alert(e.message); }
+    };
+  };
+  $("#addRole").onclick = () => modal("New role", [{ name: "label", label: "Role name", required: true, placeholder: "e.g. Support" },
+    { name: "copy", label: "Start from", options: roles.filter((x) => x.name !== "owner").map((x) => ({ value: x.name, label: x.label })).concat([{ value: "", label: "Nothing (empty)" }]), value: "viewer" }], async (d) => {
+    const name = d.label.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 16);
+    if (!name) throw new Error("Enter a name");
+    if (roles.some((x) => x.name === name)) throw new Error("There is already a role with that name");
+    roles.push({ name, label: d.label.trim(), perms: [...(roles.find((x) => x.name === d.copy)?.perms || [])], builtIn: false, users: 0 });
+    sel = name; dirty = true; closeModal(); drawList(); drawEdit();
+  }, "Add role");
+  drawList(); drawEdit();
+}
+
+// ======================= Landing page (shown when signed out) =======================
+const openSignin = () => { $("#signin").classList.remove("hidden"); setTimeout(() => $("#username").focus(), 50); };
+const closeSignin = () => $("#signin").classList.add("hidden");
+$$("[data-signin]").forEach((b) => (b.onclick = openSignin));
+$("#signinClose").onclick = closeSignin;
+$("#signin").addEventListener("click", (e) => { if (e.target.id === "signin") closeSignin(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#signin").classList.contains("hidden")) closeSignin(); });
+if (location.hash === "#signin") openSignin();
+$("#ldMode").onclick = () => { TH.mode = document.documentElement.dataset.mode === "dark" ? "light" : "dark"; applyTheme(); };
+(function carousel() {
+  const track = $(".ld-track"), slides = [...$$(".ld-slide")]; let i = 0, timer;
+  $(".ld-dots").innerHTML = slides.map((_, k) => `<button type="button" aria-label="Slide ${k + 1}" data-k="${k}"></button>`).join("");
+  const go = (k) => { i = (k + slides.length) % slides.length; track.style.transform = `translateX(-${i * 100}%)`; $$(".ld-dots button").forEach((d, n) => d.classList.toggle("on", n === i)); };
+  const auto = () => { clearInterval(timer); timer = setInterval(() => { if (!$("#login").classList.contains("hidden")) go(i + 1); }, 6000); };
+  $$(".ld-dots button").forEach((d) => (d.onclick = () => { go(+d.dataset.k); auto(); }));
+  $$(".ld-ctrl [data-dir]").forEach((b) => (b.onclick = () => { go(i + +b.dataset.dir); auto(); }));
+  go(0); auto();
+})();
+
+// ======================= Configuration tabs: General / Plans =======================
+S.ctab = "general";
+function cfgTabs() {
+  if (!can(CFG_ANY)) S.ctab = "plans"; else if (!can(PLAN_ANY) && S.ctab === "plans") S.ctab = "general";
+  $$("[data-ctab]").forEach((b) => { b.classList.toggle("active", b.dataset.ctab === S.ctab); b.classList.toggle("hidden", !can(b.dataset.ctab === "plans" ? PLAN_ANY : CFG_ANY)); });
+  $$("[data-cpane]").forEach((p) => p.classList.toggle("hidden", p.dataset.cpane !== S.ctab));
+}
+$$("[data-ctab]").forEach((b) => (b.onclick = () => { S.ctab = b.dataset.ctab; cfgTabs(); load(); }));
+// The Configuration page is open to anyone who may change settings or plans.
+PAGE_PERM.config = "config.rate|config.merchant|config.prices|plans.add|plans.edit";
+const _can = can;
+can = (p) => String(p).split("|").some((x) => _can(x));
+const _loadCfg = loadConfig;
+loadConfig = async function () {
+  cfgTabs();
+  if (S.ctab === "plans") { await loadPlans(); $("#ctPlans").textContent = (S.plans || []).length || ""; return; }
+  return _loadCfg();
+};
+
+const CFG_ANY = "config.rate|config.merchant|config.prices", PLAN_ANY = "plans.add|plans.edit";
+PAGE_PERM.config = CFG_ANY + "|" + PLAN_ANY;
+// Hide any single action the user is not allowed to do (each action has its own Allow/Deny).
+function gateActions() {
+  const g = (sel, p) => $$(sel).forEach((e) => e.classList.toggle("perm-off", !can(p)));
+  g("#bEdit", "businesses.edit"); g("#bReset", "businesses.reset_password"); g("#bDelete", "businesses.delete");
+  g("[data-revoke]", "businesses.devices"); g("[data-assign]", "payments.assign"); g("[data-delpay]", "payments.delete");
+  g("[data-plan]", "plans.edit"); g("#bToggle, #bApprove", "businesses.suspend"); g("#bPay", "payments.add"); g("#bPortal", "businesses.edit");
+  g("#repCsvBiz, #repCsvSeries, #repCsvBundles, #repPrint, .sb-csv", "reports.export");
+  [["#cfgRate", "config.rate"], ["#cfgMerchant", "config.merchant"], ["#cfgPrices", "config.prices"]].forEach(([f, p]) => {
+    const form = $(f); if (!form) return; const off = !can(p);
+    [...form.elements].forEach((e) => (e.disabled = off)); form.classList.toggle("ro-form", off);
+  });
+}
+new MutationObserver(() => gateActions()).observe(document.querySelector("main"), { childList: true, subtree: true });
+
+// Safety net: the Owner always sees everything, even if the server is an older version with other permission names.
+{ const _c = can; can = (p) => S.me?.role === "owner" || _c(p); }

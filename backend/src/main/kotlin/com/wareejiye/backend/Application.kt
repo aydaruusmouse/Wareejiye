@@ -22,6 +22,7 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -33,6 +34,7 @@ import java.time.LocalDate
 import java.util.Date
 
 const val ADMIN_COOKIE = "hage_admin"
+const val BIZ_COOKIE = "tt_business"
 
 fun main(args: Array<String>) {
     val cfg = Config.load()
@@ -41,7 +43,7 @@ fun main(args: Array<String>) {
     Backups.lockDownDataDir()
     Backups.schedule(cfg)
     Portal.bootstrap(cfg)
-    println("==> Hage admin portal on http://localhost:${cfg.port}  (owner login: ${cfg.ownerUser})")
+    println("==> Wareejiye admin portal on http://localhost:${cfg.port}  (owner login: ${cfg.ownerUser})")
     embeddedServer(Netty, port = cfg.port, host = "0.0.0.0") { module(cfg) }.start(wait = true)
 }
 
@@ -63,11 +65,13 @@ fun Application.module(cfg: Config) {
     install(StatusPages) {
         exception<PortalError> { call, e -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message)) }
         exception<IllegalArgumentException> { call, e -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to e.message)) }
+        exception<StepUpNeeded> { call, e -> call.respond(HttpStatusCode.Forbidden, mapOf("error" to e.message, "need_password" to "true")) }
         exception<Throwable> { call, e ->
             call.application.environment.log.error("Request failed", e)
             call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "Server error"))
         }
     }
+    securityHeaders()
     install(Authentication) {
         jwt("admin") {
             verifier(JWT.require(algorithm).withIssuer("hage-admin").build())
@@ -76,7 +80,14 @@ fun Application.module(cfg: Config) {
                 call.request.cookies[ADMIN_COOKIE]?.let { io.ktor.http.auth.HttpAuthHeader.Single("Bearer", it) }
                     ?: call.request.headers["Authorization"]?.let { h -> runCatching { io.ktor.http.auth.parseAuthorizationHeader(h) }.getOrNull() }
             }
-            validate { cred -> if (cred.payload.subject != null) JWTPrincipal(cred.payload) else null }
+            validate { cred -> JWTPrincipal(cred.payload).takeIf { cred.payload.subject != null && Sessions.valid("admin", it) } }
+        }
+        // Business portal (/business): its own cookie and issuer, so admin and business sessions never mix.
+        jwt("biz") {
+            verifier(JWT.require(algorithm).withIssuer("tt-business").build())
+            authHeader { call -> call.request.cookies[BIZ_COOKIE]?.let { io.ktor.http.auth.HttpAuthHeader.Single("Bearer", it) } }
+            validate { cred -> JWTPrincipal(cred.payload).takeIf { cred.payload.subject != null && cred.payload.getClaim("biz").asString() != null && Sessions.valid("biz", it) } }
+            challenge { _, _ -> call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out")) }
         }
     }
 
@@ -133,6 +144,75 @@ fun Application.module(cfg: Config) {
             call.respond(Portal.paymentClaim(businessId, call.receive()))
         }
 
+        // The business phone picks up work from the business portal and reports the result.
+        get("/api/app/commands") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            BizPortal.requeueStale(); call.respond(BizPortal.pull(businessId))
+        }
+        post("/api/app/commands/{id}") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            call.respond(BizPortal.report(businessId, call.parameters["id"]!!, call.receive()))
+        }
+
+        // ======================= Business portal (/business) =======================
+        post("/api/biz/login") {
+            val r = call.receive<LoginRequest>()
+            val ip = NetRules.clientIp(call)
+            try { LoginGuard.check("biz", r.username, ip) }
+            catch (e: PortalError) { return@post call.respond(HttpStatusCode.TooManyRequests, mapOf("error" to e.message)) }
+            val res = try { BizPortal.login(r.username, r.password) }
+                catch (e: PortalError) { return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to e.message)) }
+            val (biz, user, _) = res ?: run { LoginGuard.failed("biz", r.username, ip)
+                return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Wrong username or password")) }
+            LoginGuard.succeeded("biz", r.username)
+            val token = Sessions.token(algorithm, "tt-business", user, mapOf("biz" to biz))
+            Portal.audit("biz:$user", "biz.login", biz, "ip $ip"); Alerts.checkIp("biz", user, ip, biz)
+            call.response.cookies.append(io.ktor.http.Cookie(BIZ_COOKIE, token, maxAge = (Sessions.IDLE_MS / 1000).toInt(), path = "/", httpOnly = true,
+                secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict")))
+            call.respond(BizPortal.me(biz, user))
+        }
+        post("/api/biz/logout") {
+            call.response.cookies.append(io.ktor.http.Cookie(BIZ_COOKIE, "", maxAge = 0, path = "/", httpOnly = true, secure = NetRules.isHttps(call)))
+            call.respond(mapOf("ok" to true))
+        }
+        authenticate("biz") {
+            route("/api/biz") {
+                intercept(io.ktor.server.application.ApplicationCallPipeline.Call) {
+                    val pr = call.principal<JWTPrincipal>()!!; val biz = pr.getClaim("biz", String::class)!!; val user = pr.subject!!
+                    Sessions.slide(algorithm, pr, listOf("biz"))?.let { t -> call.response.cookies.append(io.ktor.http.Cookie(BIZ_COOKIE, t,
+                        maxAge = Sessions.cookieAge(pr), path = "/", httpOnly = true, secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict"))) }
+                    val have = BizPortal.permsOf(biz, user)
+                    if (have.isEmpty()) { call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out")); finish(); return@intercept }
+                    val need = BizPortal.permFor(call.request.local.method.value, call.request.local.uri.substringBefore('?'))
+                    if (need != null && need.none { it in have }) { call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission for this")); finish() }
+                }
+                fun ApplicationCall.biz() = principal<JWTPrincipal>()!!.getClaim("biz", String::class)!!
+                fun ApplicationCall.user() = principal<JWTPrincipal>()!!.subject!!
+                get("/me") { call.respond(BizPortal.me(call.biz(), call.user())) }
+                post("/password") { val b = call.receive<Map<String, String>>()
+                    call.respond(BizPortal.changeOwnPassword(call.biz(), call.user(), b["current"].orEmpty(), b["new"].orEmpty())) }
+                get("/summary") { call.respond(BizPortal.summary(call.biz())) }
+                get("/customers") { call.respond(BizPortal.customers(call.biz())) }
+                post("/customers") { call.respond(BizPortal.saveCustomer(call.biz(), call.receive(), call.user(), true)) }
+                put("/customers/{phone}") { call.respond(BizPortal.saveCustomer(call.biz(), call.receive<BizCustomerSave>().copy(phone = call.parameters["phone"]!!), call.user(), false)) }
+                get("/orders") { call.respond(BizPortal.orders(call.biz())) }
+                get("/packages") { call.respond(BizPortal.packages(call.biz())) }
+                post("/bundles/send") { call.respond(BizPortal.sendBundle(call.biz(), call.receive(), call.user())) }
+                get("/requests") { call.respond(BizPortal.requests(call.biz())) }
+                post("/requests/{id}/cancel") { call.respond(BizPortal.cancel(call.biz(), call.parameters["id"]!!, call.user())) }
+                get("/users") { call.respond(BizPortal.users(call.biz())) }
+                post("/users") { call.respond(BizPortal.createUser(call.biz(), call.receive(), call.user())) }
+                put("/users/{id}") { call.respond(BizPortal.updateUser(call.biz(), call.parameters["id"]!!, call.receive(), call.user())) }
+                post("/users/{id}/password") { call.respond(BizPortal.setPassword(call.biz(), call.parameters["id"]!!, call.receive<Map<String, String>>()["password"].orEmpty(), call.user())) }
+                get("/roles") { call.respond(BizRolesDto(BizPortal.roles(call.biz()), BizPortal.PERMS)) }
+                post("/roles") { BizPortal.saveRoles(call.biz(), call.receive(), call.user()); call.respond(BizRolesDto(BizPortal.roles(call.biz()), BizPortal.PERMS)) }
+            }
+        }
+
         // ======================= Your payment-collector phone =======================
         post("/api/collector/sms") {
             if (call.request.header("X-Collector-Key") != cfg.collectorKey) {
@@ -160,11 +240,10 @@ fun Application.module(cfg: Config) {
                 }
             }
             LoginGuard.succeeded("admin", r.username)
-            val token = JWT.create().withIssuer("hage-admin").withSubject(user).withClaim("role", role)
-                .withExpiresAt(Date(System.currentTimeMillis() + 12 * 3600_000L)).sign(algorithm)
-            Portal.audit(user, "admin.login", null, "")
+            val token = Sessions.token(algorithm, "hage-admin", user, mapOf("role" to role))
+            Portal.audit(user, "admin.login", null, "ip $ip"); Staff.touchLogin(user); Alerts.checkIp("admin", user, ip)
             call.response.cookies.append(io.ktor.http.Cookie(
-                ADMIN_COOKIE, token, maxAge = 12 * 3600, path = "/", httpOnly = true,
+                ADMIN_COOKIE, token, maxAge = (Sessions.IDLE_MS / 1000).toInt(), path = "/", httpOnly = true,
                 secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict")))
             call.respond(LoginResponse("", user.replaceFirstChar { it.uppercase() }, role))
         }
@@ -180,20 +259,60 @@ fun Application.module(cfg: Config) {
                 intercept(io.ktor.server.application.ApplicationCallPipeline.Plugins) {
                     if (!NetRules.adminAllowed(call)) { call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Not allowed from this network")); finish() }
                 }
-                get("/me") { call.respond(mapOf("name" to call.actor().replaceFirstChar { it.uppercase() }, "role" to call.role(),
-                    "two_step" to (Portal.adminTotp(call.actor()) != null).toString())) }
+                // Permissions are read live, so a role change or switching a user off applies at once.
+                intercept(io.ktor.server.application.ApplicationCallPipeline.Call) {
+                    val need = Staff.permFor(call.request.local.method.value, call.request.local.uri.substringBefore('?'))
+                    val have = Staff.permsOf(call.actor())
+                    call.principal<JWTPrincipal>()?.let { pr -> Sessions.slide(algorithm, pr, listOf("role"))?.let { t -> call.response.cookies.append(io.ktor.http.Cookie(ADMIN_COOKIE, t,
+                        maxAge = Sessions.cookieAge(pr), path = "/", httpOnly = true, secure = NetRules.isHttps(call), extensions = mapOf("SameSite" to "Strict"))) } }
+                    if (have.isEmpty()) { call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out")); finish(); return@intercept }
+                    if (need != null && need.none { it in have }) {
+                        call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission for this")); finish()
+                    }
+                }
+                get("/me") { call.respond(Staff.me(call.actor())) }
+                post("/password") {
+                    val b = call.receive<Map<String, String>>()
+                    call.respond(Staff.changeOwnPassword(call.actor(), b["current"].orEmpty(), b["new"].orEmpty()))
+                }
+                get("/users") { call.respond(Staff.list()) }
+                post("/users") { call.respond(Staff.create(call.receive(), call.actor())) }
+                put("/users/{id}") { call.respond(Staff.update(call.parameters["id"]!!, call.receive(), call.actor())) }
+                post("/users/{id}/password") {
+                    call.respond(Staff.setPassword(call.parameters["id"]!!, call.receive<Map<String, String>>()["password"].orEmpty(), call.actor()))
+                }
+                delete("/users/{id}") { call.respond(Staff.delete(call.parameters["id"]!!, call.actor())) }
+                get("/roles") { call.respond(RolesDto(Staff.roles(), Staff.PERMS)) }
+                post("/roles") { Staff.saveRoles(call.receive(), call.actor()); Alerts.raise(call.actor(), "roles_changed", "Admin roles were changed"); call.respond(RolesDto(Staff.roles(), Staff.PERMS)) }
                 post("/2fa/setup") { call.respond(Portal.totpSetup(call.actor())) }
                 post("/2fa/enable") { call.respond(Portal.totpEnable(call.actor(), call.receive<Map<String, String>>()["code"].orEmpty())) }
                 post("/2fa/disable") { call.respond(Portal.totpDisable(call.actor(), call.receive<Map<String, String>>()["code"].orEmpty())) }
                 get("/overview") { call.respond(Portal.overview()) }
                 get("/sales") { val (f, t) = call.period(); call.respond(Portal.salesByBusiness(f, t)) }
+                get("/report") {
+                    val (f, t) = call.period()
+                    call.respond(Reports.build(f, t, call.parameters["business"]?.takeIf { it.isNotBlank() }))
+                }
 
                 get("/plans") { call.respond(Portal.plans()) }
-                get("/rates") { call.respond(Portal.rates()) }
-                put("/rates") { call.respond(Portal.saveRates(call.receive<List<RateDto>>(), call.actor())) }
                 get("/renew-settings") { call.respond(Portal.renewSettings()) }
-                post("/renew-settings") { call.respond(Portal.saveRenewSettings(call.receive(), call.actor())) }
-                post("/plans") { call.respond(Portal.savePlan(call.receive(), call.actor())) }
+                post("/renew-settings") {
+                    // Only the settings that really change need their own permission (rate / merchant / prices).
+                    val v = call.receive<Map<String, String>>(); val cur = Portal.renewSettings(); val have = Staff.permsOf(call.actor())
+                    val missing = v.filter { (k, x) -> k in cur && cur[k] != x.trim() }.keys.map(Staff::settingPerm).distinct().filter { it !in have }
+                    if (missing.isNotEmpty()) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission to change this (${missing.joinToString()})"))
+                    val changed = v.filterKeys { k -> k in cur && cur[k] != v[k]?.trim() }
+                    val money = changed.keys.filter { it == "slsh_per_usd" || it.endsWith("_merchant") || it.endsWith("_ussd") }
+                    if (money.isNotEmpty()) { StepUp.verify(call, call.actor())
+                        Alerts.raise(call.actor(), "money_settings", money.joinToString { "$it: ${cur[it]} → ${v[it]?.trim()}" }) }
+                    call.respond(Portal.saveRenewSettings(changed, call.actor()))
+                }
+                post("/plans") {
+                    val p = call.receive<PlanDto>()
+                    if (!Staff.can(call.actor(), if (p.id.isBlank()) "plans.add" else "plans.edit"))
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission for this"))
+                    call.respond(Portal.savePlan(p, call.actor()))
+                }
 
                 get("/businesses") { call.respond(Portal.businesses()) }
                 post("/businesses") { call.respond(Portal.createBusiness(call.receive(), call.actor())) }
@@ -201,9 +320,12 @@ fun Application.module(cfg: Config) {
                     get { call.respond(Portal.business(call.parameters["id"]!!)) }
                     put { call.respond(Portal.updateBusiness(call.parameters["id"]!!, call.receive(), call.actor())) }
                     delete {
-                        if (call.role() != "owner") return@delete call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Owner only"))
+                        StepUp.verify(call, call.actor()); Alerts.raise(call.actor(), "business_deleted", "Deleted business ${Portal.business(call.parameters["id"]!!).name}")
                         Portal.deleteBusiness(call.parameters["id"]!!, call.actor()); call.respond(mapOf("ok" to true))
                     }
+                    post("/portal-on") { call.respond(Portal.setPortalAccess(call.parameters["id"]!!, true, call.actor())) }
+                    post("/portal-off") { call.respond(Portal.setPortalAccess(call.parameters["id"]!!, false, call.actor())) }
+                    post("/charge") { call.respond(Portal.charge(call.parameters["id"]!!, call.receive(), call.actor())) }
                     post("/suspend") { call.respond(Portal.setStatus(call.parameters["id"]!!, "suspended", call.actor())) }
                     post("/activate") { call.respond(Portal.setStatus(call.parameters["id"]!!, "active", call.actor())) }
                     post("/reset-password") { call.respond(Portal.resetPassword(call.parameters["id"]!!, call.actor())) }
@@ -229,15 +351,55 @@ fun Application.module(cfg: Config) {
                     call.respond(Portal.assignPayment(call.parameters["id"]!!, r.businessId, call.actor()))
                 }
                 delete("/payments/{id}") {
-                    if (call.role() != "owner") return@delete call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Owner only"))
+                    StepUp.verify(call, call.actor()); Alerts.raise(call.actor(), "payment_deleted", "Deleted payment ${call.parameters["id"]}")
                     Portal.deletePayment(call.parameters["id"]!!, call.actor()); call.respond(mapOf("ok" to true))
                 }
 
                 get("/audit") { call.respond(Portal.auditLog(null)) }
 
+                // ---- Accounting (books build themselves from payments, billing and referrals) ----
+                fun ApplicationCall.q(k: String) = request.queryParameters[k]
+                get("/acct/overview") { call.respond(Books.overview()) }
+                get("/acct/accounts") { call.respond(Books.accounts()) }
+                post("/acct/accounts") { call.respond(Books.saveAccount(call.receive(), call.actor())) }
+                get("/acct/journal") { call.respond(Books.journal(call.q("from"), call.q("to"), call.q("q"))) }
+                post("/acct/journal") { call.respond(Books.addEntry(call.receive(), call.actor())) }
+                post("/acct/journal/{id}/reverse") { call.respond(Books.reverse(call.parameters["id"]!!, call.actor())) }
+                get("/acct/ledger") { call.respond(Books.ledger(call.q("account") ?: Books.CASH, call.q("from"), call.q("to"))) }
+                get("/acct/trial") { call.respond(Books.trial(call.q("to"))) }
+                get("/acct/pl") { call.respond(Books.profitLoss(call.q("from"), call.q("to"))) }
+                get("/acct/bs") { call.respond(Books.balanceSheet(call.q("to"))) }
+                get("/acct/transfers") { call.respond(Books.transfers()) }
+                post("/acct/transfer") { call.respond(Books.transfer(call.receive(), call.actor())) }
+                get("/acct/petty") { call.respond(Books.petty()) }
+                post("/acct/petty/float") { call.respond(Books.setFloat(call.receive<Map<String, Double>>()["float"] ?: 0.0, call.actor())) }
+                get("/acct/recons") { call.respond(Books.recons()) }
+                post("/acct/recons") { call.respond(Books.reconcile(call.receive(), call.actor())) }
+                post("/acct/close") { StepUp.verify(call, call.actor()); call.respond(Books.close(call.receive<Map<String, String>>()["through"].orEmpty(), call.actor())) }
+
+                // ---- Company expenses (entered by one person, approved by another) ----
+                get("/expenses") { call.respond(Books.expenses(call.q("status"))) }
+                get("/expenses/summary") { call.respond(Books.expenseSummary()) }
+                post("/expenses") { call.respond(Books.addExpense(call.receive(), call.actor())) }
+                post("/expenses/{id}/approve") { call.respond(Books.decide(call.parameters["id"]!!, true, "", call.actor())) }
+                post("/expenses/{id}/reject") { call.respond(Books.decide(call.parameters["id"]!!, false, call.receive<Map<String, String>>()["reason"].orEmpty(), call.actor())) }
+                get("/expenses/{id}/receipt") {
+                    val (f, ext) = Books.receipt(call.parameters["id"]!!) ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("error" to "No receipt"))
+                    val type = if (ext == "pdf") io.ktor.http.ContentType.Application.Pdf else io.ktor.http.ContentType("image", if (ext == "jpg") "jpeg" else ext)
+                    call.response.headers.append("Content-Disposition", "inline")
+                    call.respondBytes(f.readBytes(), type)
+                }
+                get("/expenses/recurring") { call.respond(Books.recurring()) }
+                post("/expenses/recurring") { call.respond(Books.saveRecurring(null, call.receive(), call.actor())) }
+                put("/expenses/recurring/{id}") { call.respond(Books.saveRecurring(call.parameters["id"]!!, call.receive(), call.actor())) }
+                post("/expenses/recurring/{id}/toggle") { call.respond(Books.toggleRecurring(call.parameters["id"]!!, call.actor())) }
+                get("/alerts") { call.respond(if (Staff.permsOf(call.actor()).contains("users.view")) Alerts.list() else emptyList()) }
+                post("/signout-everywhere") { Sessions.revoke("admin", call.actor()); Portal.audit(call.actor(), "admin.signout_all", null, "")
+                    call.response.cookies.append(io.ktor.http.Cookie(ADMIN_COOKIE, "", maxAge = 0, path = "/", httpOnly = true, secure = NetRules.isHttps(call)))
+                    call.respond(mapOf("ok" to true)) }
+
                 get("/referrals") { call.respond(Referral.overview()) }
                 post("/referrals/settings") {
-                    if (call.role() != "owner") return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "Owner only"))
                     Referral.saveSettings(call.receive(), call.actor()); call.respond(Referral.overview())
                 }
                 post("/referrals/payouts/{id}/paid") { call.respond(Referral.decide(call.parameters["id"]!!, true, call.receive(), call.actor())) }

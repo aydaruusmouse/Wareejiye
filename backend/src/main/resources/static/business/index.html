@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>T-Transfer Business</title>
+  <link rel="icon" href="/favicon.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/business/biz.css" />
+</head>
+<body>
+  <!-- Sign in -->
+  <section id="bLogin" class="biz-login hidden">
+    <div class="ld-bg"></div>
+    <form id="bLoginForm" class="login-card ld-login">
+      <span class="ld-logo sm"><svg viewBox="0 0 108 108"><path fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" d="M30,26 h20 a28,28 0 0 1 0,56 h-20 z"/><path fill="none" stroke="#BFDBFE" stroke-width="8" stroke-linecap="round" d="M40,44 h24 M57,37 l7,7 l-7,7"/><path fill="none" stroke="#99F6E4" stroke-width="8" stroke-linecap="round" d="M64,64 h-24 M47,57 l-7,7 l7,7"/></svg></span>
+      <h1>Business portal</h1>
+      <p class="muted">Sign in to manage your customers, bundles and team. Owners use the same username and password as the phone app.</p>
+      <label class="field">Username<input id="bUser" autocomplete="username" required /></label>
+      <label class="field">Password<input id="bPass" type="password" autocomplete="current-password" required /></label>
+      <p id="bLoginError" class="error"></p>
+      <button class="btn block">Sign in</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="bApp" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand-row"><span class="ld-logo xs"><svg viewBox="0 0 108 108"><path fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" d="M30,26 h20 a28,28 0 0 1 0,56 h-20 z"/><path fill="none" stroke="#BFDBFE" stroke-width="8" stroke-linecap="round" d="M40,44 h24 M57,37 l7,7 l-7,7"/><path fill="none" stroke="#99F6E4" stroke-width="8" stroke-linecap="round" d="M64,64 h-24 M47,57 l-7,7 l7,7"/></svg></span><span><b id="bizName">Business</b><small class="biz-sub">T-Transfer business</small></span></div>
+      <div class="nav-label">Menu</div>
+      <nav>
+        <button data-page="dash" data-perm="dashboard.view"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
+        <button data-page="customers" data-perm="customers.view"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.5 4 2.5 4 6"/></svg>Customers</button>
+        <button data-page="orders" data-perm="orders.view"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg>Orders</button>
+        <button data-page="requests" data-perm="orders.view|customers.view"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Phone requests<span id="reqBadge" class="count hidden"></span></button>
+        <button data-page="packages" data-perm="packages.view"><svg viewBox="0 0 24 24"><path d="M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/></svg>Packages</button>
+      </nav>
+      <div class="nav-label" data-perm="users.view">Team</div>
+      <nav>
+        <button data-page="team" data-perm="users.view"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Users &amp; Roles</button>
+      </nav>
+      <div class="side-foot">
+        <div class="avatar" id="bAvatar">?</div>
+        <div class="who"><b id="bWho"></b><small id="bRole"></small></div>
+        <button id="bLogout" class="icon-btn" title="Sign out"><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h11"/></svg></button>
+      </div>
+    </aside>
+    <div class="shell">
+      <header class="topbar">
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="bSearch" placeholder="Find a customer by phone or name…" /></div>
+        <div class="top-right">
+          <span class="phone-pill" id="phonePill"></span>
+          <button class="mode-btn" id="bMode"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span>Dark mode</span></button>
+          <details class="menu usermenu"><summary><div class="avatar sm" id="bAvatar2">?</div><div class="hello"><b id="bHello">Hello</b><small id="bHelloRole"></small></div></summary>
+            <div class="menu-list"><button id="bPw">Change my password</button><button id="bOut" class="danger">Sign out</button></div></details>
+        </div>
+      </header>
+      <main>
+        <div class="page-head"><div><h1 id="bTitle">Dashboard</h1><div class="crumb"><span id="bCrumbBiz">Business</span> <span>/</span> <b id="bCrumb">Dashboard</b></div></div>
+          <div class="head-actions" id="bHead"></div></div>
+        <div id="bPage"></div>
+      </main>
+    </div>
+  </section>
+
+  <div id="modal" class="modal hidden"><form id="modalForm" class="modal-card">
+    <div class="modal-h"><h3 id="modalTitle"></h3></div><div id="modalBody" class="modal-b"></div><p id="modalError" class="error"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost" id="modalCancel">Cancel</button><button class="btn" id="modalOk">Save</button></div>
+  </form></div>
+  <script src="/i18n.js"></script>
+  <script src="/business/biz.js"></script>
+</body>
+</html>

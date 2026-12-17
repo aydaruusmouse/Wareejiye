@@ -1,27 +1,109 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Wareejiye Admin</title>
+  <title>Wareejiye</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="apple-touch-icon" href="favicon.svg" />
-  <meta name="theme-color" content="#0F172A" />
+  <meta name="theme-color" content="#0B1F4B" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <!-- ============ Sign in ============ -->
-  <section id="login" class="login hidden">
-    <div class="login-art">
-      <div class="brand-row"><span class="wordmark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="mark"><defs><linearGradient id="wg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F766E"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#wg1)" stroke="none"/><path d="M24 38 L37 70 L50 46 L63 70 L77 32 M66 33 L77 31 L80 42" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="38" r="6" fill="#fff" stroke="none"/><circle cx="50" cy="40" r="6.5" fill="#FBBF24" stroke="none"/></svg>Wareejiye</span></div>
-      <div>
-        <h2>Run every Wareejiye business from one place.</h2>
-        <p>Subscriptions, app credentials, payments and live sales for all your businesses.</p>
+  <section id="login" class="landing hidden">
+    <div class="ld-bg"></div>
+    <header class="ld-nav">
+      <a class="ld-brand" href="#top"><span class="ld-logo"><svg viewBox="0 0 108 108"><path fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" d="M30,26 h20 a28,28 0 0 1 0,56 h-20 z"/><path fill="none" stroke="#BFDBFE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M40,44 h24 M57,37 l7,7 l-7,7"/><path fill="none" stroke="#99F6E4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M64,64 h-24 M47,57 l-7,7 l7,7"/></svg></span>Wareejiye</a>
+      <nav class="ld-links"><a href="#ld-features">Features</a><a href="#ld-how">How it works</a><a href="#ld-services">Services</a></nav>
+      <div class="ld-actions">
+        <button type="button" class="ld-round" id="ldMode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
+        <button type="button" class="ld-btn" data-signin><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>Sign in</button>
       </div>
-      <small>&copy; Wareejiye</small>
-    </div>
-    <div class="login-side">
-      <form id="loginForm" class="login-card">
+    </header>
+
+    <main class="ld-main" id="top">
+      <section class="ld-hero">
+        <span class="ld-pill"><svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>Mobile-money exchange platform</span>
+        <h1>Exchange dollars and shillings <span class="ld-grad">on autopilot.</span></h1>
+        <p>Wareejiye reads every ZAAD payment SMS. A customer sends $ and gets shillings back, or sends shillings and gets $, at the business's own rate, by USSD in seconds, while you watch volume, customers and subscriptions from one portal.</p>
+        <div class="ld-cta"><button type="button" class="ld-btn lg" data-signin>Sign in to the portal <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><a class="ld-btn ghost lg" href="#ld-features">See the features</a></div>
+        <div class="ld-trust"><span><b>222</b> ZAAD</span><span><b>898</b> EVC</span><span><b>USSD</b> auto-send</span><span><b>24/7</b> on the phone</span></div>
+      </section>
+
+      <!-- Feature carousel: each slide has a drawn "screenshot" -->
+      <section class="ld-carousel" id="ld-features">
+        <div class="ld-track">
+          <article class="ld-slide s-indigo">
+            <div class="ld-text"><span class="ld-tag">01 · Payments</span><h2>Reads every payment SMS</h2><p>ZAAD (222) and EVC (898) messages, in Somali and English and from other networks, become orders automatically. Missed messages are picked up from the inbox every minute.</p>
+              <ul><li>Amount, sender and transaction ID read for you</li><li>Duplicate SMS are ignored</li><li>Works offline, syncs when online</li></ul></div>
+            <div class="ld-pic"><div class="mock-phone"><div class="mp-bar">Messages</div>
+              <div class="sms in"><b>222</b>Waxaad $0.25 ka heshay 63xxxxx21 …</div>
+              <div class="sms in"><b>898</b>[-EVCPlus-] You have received $0.12 …</div>
+              <div class="sms out"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>2 new orders created</div></div></div>
+          </article>
+          <article class="ld-slide s-teal">
+            <div class="ld-text"><span class="ld-tag">02 · Auto-send</span><h2>Pays back at the right rate</h2><p>$ received is paid back in shillings and shillings in $, using the business's own rate for that amount, with special rates for big amounts. Below the minimum, the money waits in the customer's wallet or is refunded.</p>
+              <ul><li>USSD dialled automatically, phone locked while sending</li><li>Dual SIM, per-SIM PIN kept on the phone</li><li>Refunds and balances per customer</li></ul></div>
+            <div class="ld-pic"><div class="mock-card"><div class="mc-h">Order #1042 <span class="ok">Delivered</span></div>
+              <div class="mc-row"><span>Customer</span><b>63•••4421</b></div><div class="mc-row"><span>Paid</span><b>$0.25 · ZAAD</b></div>
+              <div class="mc-row"><span>$20 received</span><b>SLSH 230,000</b></div><div class="mc-prog"><i style="width:100%"></i></div><small>USSD *xxx# · 4.2 s</small></div></div>
+          </article>
+          <article class="ld-slide s-violet">
+            <div class="ld-text"><span class="ld-tag">03 · Customers</span><h2>Customers and wallets</h2><p>Every number gets a profile: receive number, wallet balance, rates given and history. Leftover money waits in the wallet for the next order.</p>
+              <ul><li>Search and filter any customer</li><li>Send-now from balance</li><li>Refund button when needed</li></ul></div>
+            <div class="ld-pic"><div class="mock-list">
+              <div class="ml-row"><i>AH</i><span><b>Abdi Hassan</b><small>Dhamays · 3 orders</small></span><em>$0.15</em></div>
+              <div class="ml-row"><i>SM</i><span><b>Sahra Mohamed</b><small>$ → SLSH · 9 orders</small></span><em>$0.00</em></div>
+              <div class="ml-row"><i>KY</i><span><b>Khalid Yusuf</b><small>Dhamays · 1 order</small></span><em>$1.40</em></div></div></div>
+          </article>
+          <article class="ld-slide s-green">
+            <div class="ld-text"><span class="ld-tag">04 · Reports</span><h2>Live sales and reports</h2><p>See income, exchange volume and orders for any period, compare with the period before, and export to CSV or print.</p>
+              <ul><li>Dashboard KPIs and trends</li><li>Per-business leaderboard</li><li>Dollar and SLSH at your rate</li></ul></div>
+            <div class="ld-pic"><div class="mock-chart"><small>This week</small><div class="bars"><i style="--h:40%"></i><i style="--h:62%"></i><i style="--h:50%"></i><i style="--h:85%"></i><i style="--h:58%"></i><i style="--h:95%"></i><i style="--h:70%"></i></div><div class="days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div></div></div>
+          </article>
+          <article class="ld-slide s-orange">
+            <div class="ld-text"><span class="ld-tag">05 · Growth</span><h2>Referrals that pay</h2><p>Every business has its own code. When a business it brings pays for the first time, the reward lands in its wallet, ready to withdraw to ZAAD or eDahab.</p>
+              <ul><li>Fixed or % rewards, set by you</li><li>Withdrawal requests to approve</li><li>Welcome days for new businesses</li></ul></div>
+            <div class="ld-pic"><div class="mock-card"><div class="mc-h">Refer &amp; earn</div><div class="mc-code">TT9WB5B</div>
+              <div class="mc-row"><span>Businesses brought</span><b>4</b></div><div class="mc-row"><span>Wallet</span><b>$20.00</b></div><div class="mc-btn">Withdraw to ZAAD</div></div></div>
+          </article>
+        </div>
+        <div class="ld-ctrl"><div class="ld-dots"></div><div><button type="button" class="ld-round" data-dir="-1" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="ld-round" data-dir="1" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
+      </section>
+
+      <section class="ld-sec" id="ld-services">
+        <span class="ld-eyebrow">Services</span><h2>Everything an exchange business needs</h2>
+        <div class="ld-grid">
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></i><h3>SMS payment reader</h3><p>ZAAD and EVC messages turn into orders with amount, sender and transaction ID.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg></i><h3>Automatic USSD sending</h3><p>The payout is dialled for the customer, with a lock screen while it sends.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/></svg></i><h3>Customers &amp; wallets</h3><p>Preferred categories, balances, top-ups and refunds for every number.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><h3>Reports &amp; dashboard</h3><p>Income, sales, success rate and order sizes for any period, with CSV export.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg></i><h3>Subscriptions</h3><p>Plans, renewals by ZAAD or eDahab, grace days and automatic payment matching.</p></div>
+          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></i><h3>Roles &amp; secure access</h3><p>Give each team member only what they need, with two-step login and an activity log.</p></div>
+        </div>
+      </section>
+
+      <section class="ld-sec" id="ld-how">
+        <span class="ld-eyebrow">How it works</span><h2>Three simple steps</h2>
+        <div class="ld-steps">
+          <div class="ld-step"><em>1</em><h3>Install the app</h3><p>Put Wareejiye on the business phone, sign in, allow SMS and accessibility, and set the SIM.</p></div>
+          <div class="ld-step"><em>2</em><h3>Customers pay</h3><p>Customers send money by ZAAD or EVC as usual. Each SMS becomes an order straight away.</p></div>
+          <div class="ld-step"><em>3</em><h3>Money goes out</h3><p>The payout is sent by USSD, confirmed by the ZAAD SMS, and shows up here, in the admin portal, within seconds.</p></div>
+        </div>
+      </section>
+
+      <section class="ld-final"><h2>Ready to manage your businesses?</h2><p>Sign in to the Wareejiye admin portal.</p><button type="button" class="ld-btn white lg" data-signin><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>Sign in</button></section>
+      <footer class="ld-foot">&copy; Wareejiye · Mobile-money exchange platform</footer>
+    </main>
+
+    <!-- Sign-in dialog -->
+    <div class="ld-modal hidden" id="signin">
+      <form id="loginForm" class="login-card ld-login">
+        <button type="button" class="ld-x" id="signinClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <span class="ld-logo sm"><svg viewBox="0 0 108 108"><path fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round" d="M30,26 h20 a28,28 0 0 1 0,56 h-20 z"/><path fill="none" stroke="#BFDBFE" stroke-width="8" stroke-linecap="round" d="M40,44 h24 M57,37 l7,7 l-7,7"/><path fill="none" stroke="#99F6E4" stroke-width="8" stroke-linecap="round" d="M64,64 h-24 M47,57 l-7,7 l7,7"/></svg></span>
         <h1>Welcome back</h1>
         <p class="muted">Sign in to the admin portal</p>
         <label class="field">Username<input id="username" autocomplete="username" required /></label>
@@ -32,23 +114,26 @@
       </form>
     </div>
   </section>
-
   <!-- ============ App ============ -->
   <section id="app" class="layout hidden">
     <aside class="sidebar">
-      <div class="brand-row"><span class="wordmark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="mark"><defs><linearGradient id="wg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F766E"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#wg2)" stroke="none"/><path d="M24 38 L37 70 L50 46 L63 70 L77 32 M66 33 L77 31 L80 42" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="38" r="6" fill="#fff" stroke="none"/><circle cx="50" cy="40" r="6.5" fill="#FBBF24" stroke="none"/></svg>Wareejiye Admin</span></div>
+      <div class="brand-row"><span class="wordmark"><svg class="mark" viewBox="0 0 108 108"><path fill="none" stroke="currentColor" stroke-width="9" stroke-linejoin="round" d="M30,26 h20 a28,28 0 0 1 0,56 h-20 z"/><path fill="none" stroke="#60A5FA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M40,44 h24 M57,37 l7,7 l-7,7"/><path fill="none" stroke="#2DD4BF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M64,64 h-24 M47,57 l-7,7 l7,7"/></svg>Wareejiye</span></div>
       <div class="nav-label">Menu</div>
       <nav>
         <button data-page="overview" class="active"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Dashboard</button>
         <button data-page="businesses"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>Businesses</button>
         <button data-page="payments"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Payments<span id="unassignedBadge" class="count hidden"></span></button>
+        <button data-page="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</button>
         <button data-page="referrals"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3.5"/><circle cx="17" cy="15" r="3.5"/><path d="M11 9.5l3 3.5M2 20c0-3 2.5-5 6-5"/></svg>Referrals<span id="payoutBadge" class="count hidden"></span></button>
       </nav>
       <div class="nav-label">Settings</div>
       <nav>
-        <button data-page="rates"><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>Exchange rates</button>
-        <button data-page="plans"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>Plans</button>
+        <button data-page="config"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configuration</button>
         <button data-page="activity"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>Activity log</button>
+      </nav>
+      <div class="nav-label" data-perm="users.manage">Administration</div>
+      <nav>
+        <button data-page="users" data-perm="users.manage"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.5 4 2.5 4 6"/></svg>Users &amp; Roles</button>
       </nav>
       <div class="side-foot">
         <div class="avatar">K</div>
@@ -63,44 +148,118 @@
         <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="globalSearch" placeholder="Search businesses, owners, phone numbers…" /></div>
         <div class="top-right">
           <button class="icon-btn bell" id="bell" title="Unassigned payments"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21a2 2 0 0 0 4 0"/></svg><span id="bellDot" class="hidden"></span></button>
-          <div class="avatar sm">K</div>
+          <div class="alert-pop hidden" id="alertPop"></div>
+          <button class="icon-btn" id="themeBtn" title="Theme"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="7.5" r="1"/></svg></button>
+          <button class="mode-btn" id="modeBtn"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span>Dark mode</span></button>
+          <details class="menu usermenu">
+            <summary><div class="avatar sm">K</div><div class="hello"><b id="helloName">Hello</b><small id="helloRole"></small></div></summary>
+            <div class="menu-list">
+              <button id="umPassword">Change my password</button>
+              <button id="umSecurity">Two-step login</button>
+              <button id="umEverywhere">Sign out everywhere</button>
+              <button id="umLogout" class="danger">Sign out</button>
+            </div>
+          </details>
+          <div class="theme-pop hidden" id="themePop">
+            <div class="tp-title">Workspace theme</div>
+            <div id="tpAccents"></div>
+            <div class="seg tp-mode"><button data-mode="light">Light</button><button data-mode="system">System</button><button data-mode="dark">Dark</button></div>
+          </div>
         </div>
       </header>
 
       <main>
         <div class="page-head">
-          <div><h1 id="pageTitle">Dashboard</h1><div class="crumb">Wareejiye Admin <span>/</span> <b id="crumb">Dashboard</b></div></div>
+          <div><h1 id="pageTitle">Dashboard</h1><div class="crumb">Wareejiye <span>/</span> <b id="crumb">Dashboard</b></div></div>
           <div class="head-actions" id="headActions"></div>
         </div>
 
         <!-- Dashboard -->
         <div id="page-overview" class="page">
-          <div class="kpis" id="ovKpis"></div>
+          <section class="hero">
+            <div class="hero-text">
+              <div class="hero-eyebrow" id="heroRange">This month</div>
+              <h2 id="heroTitle">Business performance</h2>
+              <p id="heroSub" class="hero-sub">Income, exchange volume and orders across every business</p>
+            </div>
+            <div class="hero-stats" id="heroStats"></div>
+          </section>
+          <div class="filterbar" data-filter="dash"></div>
+          <div class="kpis kpis-8" id="ovKpis"></div>
           <div class="grid-ov">
-            <div class="card rateboard"><div class="card-h"><div><h3>Today's exchange rates</h3><small class="muted" id="rbWhen">Applied to every business</small></div><button class="link" data-goto="rates">Change rates</button></div><div class="card-b" id="rateBoard"></div></div>
-            <div class="card"><div class="card-h"><div><h3>Money flow today</h3><small class="muted">Transferred orders, all businesses</small></div></div><div class="card-b" id="ovFlow"></div></div>
+            <div class="card">
+              <div class="card-h"><div><h3 id="trendTitle">Trend</h3><small class="muted" id="trendSub"></small></div>
+                <div class="seg" id="trendMetric"><button class="active" data-m="income_usd">Income</button><button data-m="sales_usd">Sales</button><button data-m="transfers">Transfers</button><button data-m="new_businesses">New businesses</button></div></div>
+              <div class="card-b"><div id="trendChart" class="area-chart"></div></div>
+            </div>
+            <div class="card"><div class="card-h"><div><h3>Transfers by status</h3><small class="muted">In the chosen period</small></div></div><div class="card-b"><div id="statusDonut"></div></div></div>
           </div>
-          <div class="grid-ov">
-            <div class="card"><div class="card-h"><div><h3>Income</h3><small class="muted">Subscription payments, last 12 months</small></div><b id="incTotals"></b></div><div class="card-b"><div id="incChart" class="vchart"></div></div></div>
+          <div class="grid3">
+            <div class="card"><div class="card-h"><div><h3>Order sizes</h3><small class="muted">Transferred orders, value in $</small></div></div><div class="card-b"><div id="topBundles" class="hbars"></div></div></div>
+            <div class="card"><div class="card-h"><div><h3>Income by method</h3><small class="muted">Subscription payments</small></div></div><div class="card-b"><div id="byMethod" class="hbars"></div></div></div>
             <div class="card"><div class="card-h"><div><h3>Businesses by status</h3><small class="muted">Right now</small></div></div><div class="card-b"><div id="stateDonut"></div></div></div>
           </div>
           <div class="card">
-            <div class="card-h"><div><h3>Exchange volume by business</h3><small class="muted">Transferred orders reported by each business's phone (volume in $)</small></div>
-              <div class="seg" id="salesRange"><button data-sr="today">Today</button><button data-sr="7">7 days</button><button class="active" data-sr="month">Month</button><button data-sr="year">Year</button></div></div>
+            <div class="card-h"><div><h3>Business leaderboard</h3><small class="muted">Ranked by exchange volume in the chosen period</small></div>
+              <button class="btn ghost sm" data-goto="reports">Open full report →</button></div>
             <div class="table-wrap"><table id="salesTable"></table></div>
           </div>
           <div class="grid3">
             <div class="card"><div class="card-h"><h3>Pending, expiring &amp; expired</h3><button class="link" data-goto="businesses">View all</button></div><div class="table-wrap"><table id="ovExpiring"></table></div></div>
             <div class="card"><div class="card-h"><h3>Recent payments</h3><button class="link" data-goto="payments">View all</button></div><div class="table-wrap"><table id="ovPayments"></table></div></div>
-            <div class="card">
-              <div class="card-h"><h3>Payment collector</h3></div>
+            </div>
+          </div>
+
+        <!-- Configuration -->
+        <div id="page-config" class="page hidden">
+          <div class="tabbar" id="cfgTabs"><button data-ctab="general" class="active">General</button><button data-ctab="plans">Plans <span class="tb-count" id="ctPlans"></span></button></div>
+          <div data-cpane="plans" class="hidden">
+            <div class="card"><div class="card-h"><div><h3>Subscription plans</h3><small class="muted">Yearly price and how many phones each business on the plan may use</small></div>
+              <button class="btn" id="addPlan">+ Add plan</button></div>
+              <div class="table-wrap"><table id="planTable"></table></div></div>
+          </div>
+          <div class="cfg-grid" data-cpane="general">
+            <form class="card cfg" id="cfgRate">
+              <div class="card-h"><div><h3>Dollar rate</h3><small class="muted">SLSH for $1 — only for subscriptions paid in shillings: renewal prices, days bought and your income. Each business sets its own exchange rates in its app.</small></div></div>
               <div class="card-b">
-                <p class="muted small">On the phone that receives your ZAAD/EVC money: open Wareejiye &rarr; sign-in screen &rarr; <b>Admin: set up this phone as payment collector</b>, then enter this server and the key below.</p>
-                <div class="keybox"><code id="collectorKey">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code><button class="btn ghost sm" id="showKey">Show</button></div>
+                <div class="rate-box"><span>$1 =</span><input name="slsh_per_usd" type="number" step="1" min="1" required/><span>SLSH</span></div>
+                <p class="muted small" id="cfgRateEx"></p>
+                <div class="cfg-actions"><button class="btn">Save rate</button><span class="cfg-ok"></span></div>
+              </div>
+            </form>
+
+            <div class="card cfg">
+              <div class="card-h"><div><h3>Payment collector</h3><small class="muted">The phone that receives your ZAAD/EVC money</small></div></div>
+              <div class="card-b">
+                <p class="muted small">On that phone: open Wareejiye &rarr; sign-in screen &rarr; <b>Admin: set up this phone as payment collector</b>, then enter this server and the key below.</p>
+                <div class="keybox"><code id="collectorKey">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code><button type="button" class="btn ghost sm" id="showKey">Show</button></div>
                 <div class="mini" id="ovMini"></div>
-                <button class="btn ghost sm" id="renewSettings" style="margin-top:10px">Renewal: merchant numbers &amp; prices</button>
               </div>
             </div>
+
+            <form class="card cfg" id="cfgMerchant">
+              <div class="card-h"><div><h3>Renewal payment numbers</h3><small class="muted">Where businesses pay their subscription — shown on the app's Renew page</small></div></div>
+              <div class="card-b cfg-fields">
+                <label>ZAAD merchant number<input name="renew_zaad_merchant" placeholder="e.g. 123456"/></label>
+                <label>eDahab merchant number<input name="renew_edahab_merchant" placeholder="e.g. 654321"/></label>
+                <label>ZAAD pay code <small class="muted">optional · {MERCHANT} {AMOUNT}</small><input name="renew_zaad_ussd" placeholder="blank = app shows the number only"/></label>
+                <label>eDahab pay code <small class="muted">optional · {MERCHANT} {AMOUNT}</small><input name="renew_edahab_ussd" placeholder="blank = app shows the number only"/></label>
+                <div class="cfg-actions full"><button class="btn">Save payment numbers</button><span class="cfg-ok"></span></div>
+              </div>
+            </form>
+
+            <form class="card cfg" id="cfgPrices">
+              <div class="card-h"><div><h3>Renewal periods &amp; reminders</h3><small class="muted">Prices are a % of the plan's yearly price</small></div></div>
+              <div class="card-b cfg-fields">
+                <label>1 month price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_month" type="number" step="0.1"/></label>
+                <label>6 months price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_6month" type="number" step="0.1"/></label>
+                <label>Grace days after expiry <small class="muted">still sending</small><input name="renew_grace_days" type="number"/></label>
+                <label>Reminder starts <small class="muted">days before expiry</small><input name="renew_remind_days" type="number"/></label>
+                <label>Reminder time <small class="muted">phone's local time</small><input name="renew_remind_time" type="time"/></label>
+                <div class="cfg-preview" id="cfgPreview"></div>
+                <div class="cfg-actions full"><button class="btn">Save periods &amp; reminders</button><span class="cfg-ok"></span></div>
+              </div>
+            </form>
           </div>
         </div>
 
@@ -128,6 +287,7 @@
                 <button class="btn ghost" id="bEdit">Edit</button>
                 <details class="menu"><summary class="btn ghost">More &#9662;</summary>
                   <div class="menu-list">
+                    <button id="bPortal"></button>
                     <button id="bReset">Reset app password</button>
                     <button id="bToggle"></button>
                     <button id="bDelete" class="danger-text">Delete business</button>
@@ -193,30 +353,99 @@
         <!-- Plans -->
         <div id="page-referrals" class="page hidden">
           <div class="kpis" id="refKpis"></div>
-          <div class="card"><div class="card-h"><div><h3>Withdrawals</h3><small class="muted">Send the money by ZAAD / eDahab yourself, then mark it Paid with the Tix</small></div></div>
-            <div class="table-wrap"><table id="payoutTable"></table></div></div>
-          <div class="card" style="margin-top:16px"><div class="card-h"><div><h3>Businesses and their codes</h3><small class="muted">Codes are made automatically; a new business enters one when it signs up</small></div>
-            <input id="refSearch" placeholder="Search name or code..." style="max-width:240px"/></div>
-            <div class="table-wrap"><table id="refTable"></table></div></div>
+          <div class="tabbar" id="refTabs">
+            <button data-rtab="payouts" class="active">Withdrawals <span class="tb-count" id="rtPayouts"></span></button>
+            <button data-rtab="codes">Referral codes <span class="tb-count" id="rtCodes"></span></button>
+            <button data-rtab="settings">Program settings</button>
+          </div>
+          <div data-rpane="payouts">
+            <div class="card"><div class="card-h"><div><h3>Withdrawal requests</h3><small class="muted">Send the money by ZAAD / eDahab yourself, then mark it Paid with the transaction ID</small></div>
+              <div class="seg" id="payoutFilter"><button data-pf="requested" class="active">Waiting</button><button data-pf="paid">Paid</button><button data-pf="rejected">Rejected</button><button data-pf="all">All</button></div></div>
+              <div class="table-wrap"><table id="payoutTable"></table></div></div>
+          </div>
+          <div data-rpane="codes" class="hidden">
+            <div class="card"><div class="card-h"><div><h3>Businesses and their codes</h3><small class="muted">Every business gets a code automatically; a new business enters it when it signs up</small></div></div>
+              <div class="table-wrap"><table id="refTable"></table></div></div>
+          </div>
+          <div data-rpane="settings" class="hidden">
+            <form id="refForm" class="settings-layout">
+              <div class="card">
+                <div class="set-sec"><div class="set-h"><h3>Program</h3><p>Turn referral rewards on or off for every business.</p></div>
+                  <div class="set-b"><label class="switch-row"><span><b>Referral rewards</b><small>When off, codes still work but no reward is given</small></span><span class="switch"><input type="checkbox" name="enabled"/><i></i></span></label></div></div>
+                <div class="set-sec"><div class="set-h"><h3>Reward</h3><p>What the business that shared its code earns when the new business makes its first payment.</p></div>
+                  <div class="set-b">
+                    <div class="radio-cards">
+                      <label><input type="radio" name="bonus_type" value="fixed"/><span><b>Fixed amount</b><small>Same reward for every new business</small></span></label>
+                      <label><input type="radio" name="bonus_type" value="percent"/><span><b>% of first payment</b><small>Reward grows with the plan they buy</small></span></label>
+                    </div>
+                    <div class="f2"><label class="field" data-for-type="fixed">Reward per business<span class="affix"><em>$</em><input name="bonus_usd" type="number" step="0.01" min="0"/></span></label>
+                      <label class="field" data-for-type="percent">Reward percentage<span class="affix"><input name="bonus_percent" type="number" step="0.1" min="0" max="100"/><em>%</em></span></label></div>
+                  </div></div>
+                <div class="set-sec"><div class="set-h"><h3>Rules</h3><p>Who qualifies and limits that stop abuse.</p></div>
+                  <div class="set-b f2">
+                    <label class="field">New business must pay at least<span class="affix"><em>$</em><input name="min_friend_payment_usd" type="number" step="0.01" min="0"/></span><small class="hint">0 = any payment counts</small></label>
+                    <label class="field">Max rewards per business per month<input name="max_per_month" type="number" min="0"/><small class="hint">0 = no limit</small></label>
+                    <label class="field">Welcome days for the new business<span class="affix"><input name="friend_bonus_days" type="number" min="0"/><em>days</em></span><small class="hint">Added to their subscription; 0 = none</small></label>
+                  </div></div>
+                <div class="set-sec"><div class="set-h"><h3>Withdrawals</h3><p>Businesses move their wallet to ZAAD or eDahab.</p></div>
+                  <div class="set-b f2"><label class="field">Smallest withdrawal<span class="affix"><em>$</em><input name="min_payout_usd" type="number" step="0.01" min="0"/></span></label></div></div>
+                <div class="set-foot"><span class="muted small" id="refDirty"></span><button type="button" class="btn ghost" id="refReset">Reset</button><button class="btn" id="refSave">Save settings</button></div>
+              </div>
+              <aside class="card preview-card"><div class="card-h"><div><h3>How it works</h3><small class="muted">Live preview of your settings</small></div></div>
+                <div class="card-b"><ol class="flow" id="refPreview"></ol></div></aside>
+            </form>
+          </div>
         </div>
 
-        <div id="page-rates" class="page hidden"><div class="card">
-          <div class="card-h"><div><b>Exchange rates (all businesses)</b><p class="muted small">Customer sends dollars, gets Shilling. Each dollar range has two rates: when the customer sends $ (we pay SLSH) and when the customer sends SLSH (we pay $). Leave one at 0 if you don't offer it. Each row covers a range of the dollar amount received (max 0 = no maximum). Every business's phone uses these from its next sync.</p></div></div>
-          <div class="table-wrap"><table id="ratesTable"></table></div>
-          <div class="card-h"><button class="btn ghost" id="rateAdd">+ Add rate</button><span class="muted small" id="ratesInfo"></span><button class="btn" id="rateSave">Save rates</button></div>
-        </div></div>
-
-        <div id="page-plans" class="page hidden"><div class="card"><div class="table-wrap"><table id="planTable"></table></div></div></div>
+        <div id="page-reports" class="page hidden">
+          <div class="filterbar" data-filter="rep"></div>
+          <div class="kpis kpis-8" id="repKpis"></div>
+          <div class="card">
+            <div class="card-h"><div><h3>Business report</h3><small class="muted" id="repRangeNote"></small></div>
+              <div class="row-actions"><button class="btn ghost sm" id="repCsvBiz">Export CSV</button><button class="btn ghost sm" id="repPrint">Print / PDF</button></div></div>
+            <div class="table-wrap"><table id="repBizTable"></table></div>
+          </div>
+          <div class="grid-ov" style="margin-top:20px">
+            <div class="card">
+              <div class="card-h"><div><h3 id="repSeriesTitle">By day</h3><small class="muted">Income, sales and transfers per period</small></div>
+                <button class="btn ghost sm" id="repCsvSeries">Export CSV</button></div>
+              <div class="table-wrap"><table id="repSeriesTable"></table></div>
+            </div>
+            <div class="card">
+              <div class="card-h"><div><h3>Order sizes</h3><small class="muted">Transferred orders</small></div>
+                <button class="btn ghost sm" id="repCsvBundles">Export CSV</button></div>
+              <div class="table-wrap"><table id="repBundleTable"></table></div>
+            </div>
+          </div>
+        </div>
 
         <!-- Activity -->
         <div id="page-activity" class="page hidden"><div class="card"><div class="table-wrap"><table id="auditTable"></table></div></div></div>
+
+        <!-- Users & Roles -->
+        <div id="page-users" class="page hidden">
+          <div class="seg users-tabs"><button data-utab="users" class="active">Users</button><button data-utab="roles">Roles &amp; permissions</button></div>
+          <div id="usersPane">
+            <div class="ukpis" id="uKpis"></div>
+            <div class="card"><div class="card-h"><div><h3>Portal users</h3><small class="muted">Who can sign in to this admin portal and what each one may do</small></div></div>
+              <div class="table-wrap"><table id="usersTable"></table></div></div>
+          </div>
+          <div id="rolesPane" class="hidden">
+            <div class="roles-layout">
+              <aside class="card role-list"><div class="card-h"><div><h3>Roles</h3><small class="muted">Pick a role to edit what it may do</small></div><button class="btn ghost small" id="addRole">+ New role</button></div>
+                <div id="roleCards"></div></aside>
+              <div class="card role-edit" id="roleEdit"></div>
+            </div>
+          </div>
+          <div id="permPane" class="hidden"></div>
+        </div>
 
         <!-- Page-header buttons (moved into the header by app.js) -->
         <div class="hidden" id="actionPool">
           <button class="btn" id="addBiz" data-for="businesses">+ Add business</button>
           <button class="btn" id="addPayment" data-for="payments">+ Record payment</button>
-          <button class="btn" id="addPlan" data-for="plans">+ Add plan</button>
-          <button class="btn" id="refSettings" data-for="referrals">Referral settings</button>
+          <button class="btn ghost" id="refSettings" data-for="referrals">Program settings</button>
+          <button class="btn" id="addUser" data-for="users">+ Add user</button>
         </div>
       </main>
     </div>
@@ -235,6 +464,8 @@
     </form>
   </div>
 
+  <script src="/i18n.js"></script>
   <script src="app.js"></script>
+  <script src="fin.js"></script>
 </body>
 </html>

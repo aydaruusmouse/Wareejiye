@@ -32,6 +32,8 @@ object LoginGuard {
         val u = user.trim().lowercase()
         listOf("$kind:u:$u", "$kind:ip:$ip").forEach { k -> recent(k).let { l -> synchronized(l) { l.add(System.currentTimeMillis()) } } }
         Portal.audit(u.ifBlank { "?" }, "$kind.login_failed", null, "ip $ip")
+        if (recent("$kind:u:$u").size == MAX_FAILS) Alerts.raise(u.ifBlank { "?" }, "locked", "$kind login locked for 15 minutes after $MAX_FAILS wrong passwords (ip $ip)")
+        if (recent("$kind:ip:$ip").size == MAX_IP_FAILS) Alerts.raise("?", "locked", "$kind logins from ip $ip locked for 15 minutes")
     }
 
     fun succeeded(kind: String, user: String) { fails.remove("$kind:u:${user.trim().lowercase()}") }

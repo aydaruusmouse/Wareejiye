@@ -38,18 +38,10 @@ data class AccountDto(
     @SerialName("yearly_price") val yearlyPrice: Double = 0.0,
     @SerialName("max_devices") val maxDevices: Int = 1,
     @SerialName("grace_days") val graceDays: Int = 3,
-    val renew: RenewInfo? = null,
-    val rates: List<RateDto> = emptyList(),
-    @SerialName("rates_updated_at") val ratesUpdatedAt: String = ""
+    @SerialName("slsh_per_usd") val slshPerUsd: Double = 8500.0,
+    @SerialName("bundle_mode") val bundleMode: String = "category",
+    val renew: RenewInfo? = null
 )
-
-/** One exchange rate: received [from] currency, amount range [min]..[max] (0 = no max), SLSH per $1. */
-@Serializable
-/** [rate] = SLSH per $1 when the customer sends $; [sell] = SLSH per $1 when the customer sends SLSH (0 = not offered). */
-data class RateDto(val from: String = "USD", val min: Double = 0.0, val max: Double = 0.0, val rate: Double = 0.0, val sell: Double = 0.0)
-
-@Serializable
-data class RatesResponse(val rates: List<RateDto>, @SerialName("updated_at") val updatedAt: String)
 
 @Serializable
 data class RenewOption(val label: String, val days: Int, val usd: Double, val slsh: Double)
@@ -148,7 +140,8 @@ data class SyncRequest(
     val customers: List<CustomerDto> = emptyList(),
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),
-    val sims: List<SimDto> = emptyList()
+    val sims: List<SimDto> = emptyList(),
+    @SerialName("slsh_per_usd") val slshPerUsd: Double = 0.0
 )
 
 @Serializable
@@ -198,8 +191,17 @@ data class BusinessRow(
     @SerialName("last_sync") val lastSync: String?,
     val online: Boolean,
     val notes: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("billed_usd") val billedUsd: Double = 0.0,
+    @SerialName("paid_usd") val paidUsd: Double = 0.0,
+    /** billed − paid: above 0 = outstanding (owes), below 0 = paid in advance (credit). */
+    @SerialName("balance_usd") val balanceUsd: Double = 0.0,
+    @SerialName("portal_access") val portalAccess: Boolean = false,
+    @SerialName("bundle_mode") val bundleMode: String = "category"
 )
+
+@Serializable
+data class ChargeRequest(@SerialName("amount_usd") val amountUsd: Double? = null, val note: String = "")
 
 @Serializable
 data class BusinessRequest(
@@ -213,7 +215,9 @@ data class BusinessRequest(
     val notes: String = "",
     val email: String = "",
     /** Optional new expiry date (yyyy-MM-dd, end of that day); blank = unchanged. */
-    @SerialName("expires_on") val expiresOn: String = ""
+    @SerialName("expires_on") val expiresOn: String = "",
+    /** category | amount | both; blank = unchanged (category for a new business). */
+    @SerialName("bundle_mode") val bundleMode: String = ""
 )
 
 /** Shown once after create / reset. */
@@ -289,9 +293,7 @@ data class Overview(
     @SerialName("slsh_in_today") val slshInToday: Double = 0.0,
     @SerialName("usd_out_today") val usdOutToday: Double = 0.0,
     @SerialName("slsh_out_today") val slshOutToday: Double = 0.0,
-    @SerialName("waiting_now") val waitingNow: Int = 0,
-    val rates: List<RateDto> = emptyList(),
-    @SerialName("rates_updated_at") val ratesUpdatedAt: String = ""
+    @SerialName("waiting_now") val waitingNow: Int = 0
 )
 
 @Serializable

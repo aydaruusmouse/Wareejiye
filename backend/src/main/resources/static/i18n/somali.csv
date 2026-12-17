@@ -1,0 +1,772 @@
+﻿English,Somali
+Menu,Liiska
+Settings,Habaynta
+Finance,Maaliyadda
+Administration,Maamulka
+Dashboard,Guudmar
+Businesses,Ganacsiyada
+Business,Ganacsi
+Business details,Faahfaahinta ganacsiga
+Payments,Lacag-bixinnada
+Reports,Warbixinnada
+Referrals,Martiqaadyada
+Configuration,Habaynta
+Plans,Qorshayaasha
+Activity log,Diiwaanka dhaqdhaqaaqa
+Users & Roles,Isticmaalayaasha & Doorarka
+Company Expenses,Kharashaadka Shirkadda
+Accounting,Xisaabaadka
+Customers,Macaamiisha
+Orders,Dalabaadka
+Packages,Xirmooyinka
+Phone requests,Codsiyada taleefanka
+Team,Kooxda
+Notifications,Ogeysiisyada
+Dark mode,Habka mugdiga
+Light mode,Habka iftiinka
+Dark,Mugdi
+Light,Iftiin
+System,Nidaamka
+Theme,Muuqaalka
+Workspace theme,Muuqaalka goobta
+Change my password,Beddel furahayga
+Two-step login,Galitaan laba-tallaabo
+Sign out,Ka bax
+Sign out everywhere,Ka bax meel walba
+Sign out everywhere?,Ka bax meel walba?
+Sign in,Gal
+Signed in,Waa la galay
+Signed out,Waa laga baxay
+Hello,Haye
+Welcome back,Ku soo dhawoow
+Loading…,Waa la soo rarayaa…
+Saving…,Waa la kaydinayaa…
+Search…,Raadi…
+Refresh,Cusboonaysii
+Features,Adeegyada
+Services,Adeegyada
+How it works,Sida ay u shaqeyso
+See the features,Eeg adeegyada
+Save,Kaydi
+Cancel,Jooji
+Close,Xir
+Confirm,Xaqiiji
+Delete,Tirtir
+Edit,Wax ka beddel
+Approve,Ansixi
+Reject,Diid
+Reset,Dib u celi
+Send,Dir
+Show,Muuji
+Clear,Nadiifi
+Done,Dhammaad
+Assign,U qoondee
+Suspend,Hakad geli
+Reverse,Dib u rogo
+Withdraw,La bax
+Install,Ku shub
+Share,La wadaag
+Export CSV,Soo saar CSV
+⬇ CSV,⬇ CSV
+⬇ Excel,⬇ Excel
+🖨 Print,🖨 Daabac
+Print / PDF,Daabac / PDF
++ Add business,+ Ku dar ganacsi
++ Record payment,+ Diiwaangeli lacag
++ Add plan,+ Ku dar qorshe
++ Add user,+ Ku dar isticmaale
++ New role,+ Door cusub
++ New expense,+ Kharash cusub
++ New monthly cost,+ Kharash bille ah oo cusub
++ Journal entry,+ Qoraal xisaabeed
++ New account,+ Akoon cusub
++ Add line,+ Ku dar sadar
++ Top up,+ Ku shub
++ Register customer,+ Diiwaangeli macmiil
+Save rate,Kaydi sicirka
+Save roles,Kaydi doorarka
+Save settings,Kaydi habaynta
+Save payment numbers,Kaydi lambarrada lacag-bixinta
+Save periods & reminders,Kaydi mudooyinka & xasuusinta
+Send for approval,U dir ansixin
+Record transfer,Diiwaangeli wareejin
+Post entry,Dhig qoraalka
+Bill renewal,Biil cusboonaysiin
+Bill,Biil
+Allow portal,Oggolow bogga
+Allow business portal,Oggolow bogga ganacsiga
+Turn off business portal,Dami bogga ganacsiga
+Reset app password,Dib u deji furaha app-ka
+Reset password,Dib u deji furaha
+Delete business,Tirtir ganacsiga
+Delete payment,Tirtir lacag-bixinta
+Delete role,Tirtir doorka
+Activate business,Hawlgeli ganacsiga
+Suspend business,Hakad geli ganacsiga
+Set float,Deji lacagta sanduuqa
+Top up,Ku shub
+Transfer,Wareeji
+View all,Eeg dhammaan
+Open full report →,Fur warbixinta oo dhan →
+More ▾,Wax badan ▾
+Send a bundle,Dir xirmo
+Register a customer,Diiwaangeli macmiil
+Register,Diiwaangeli
+Add user,Ku dar isticmaale
+Add role,Ku dar door
+Change password,Beddel furaha
+Block user,Xannib isticmaalaha
+Unblock user,Ka qaad xannibaadda
+Name,Magaca
+Full name,Magaca oo buuxa
+Phone,Taleefanka
+Contact phone,Taleefanka xiriirka
+Email (can sign in with it),Iimayl (waa lagu geli karaa)
+Plan,Qorshaha
+Status,Xaaladda
+State,Xaaladda
+Expires,Wuxuu dhacayaa
+App user,Isticmaalaha app-ka
+Phone app,App-ka taleefanka
+Balance,Haraaga
+Amount,Lacagta
+Amount *,Lacagta *
+Currency,Lacag-nooca
+Method,Habka
+Date,Taariikhda
+Date *,Taariikhda *
+Time,Waqtiga
+When,Goorma
+Who,Yaa
+Action,Ficil
+Actions,Ficillo
+Detail,Faahfaahin
+Note,Qoraal
+Notes,Qoraallo
+Reference,Tixraac
+Ref,Tixraac
+Reference / receipt no.,Tixraac / lambarka rasiidka
+Receipt / reference no.,Rasiidka / lambarka tixraaca
+Description,Sharraxaad
+Description *,Sharraxaad *
+Category,Qaybta
+Category *,Qaybta *
+Paid from,Laga bixiyay
+Paid from *,Laga bixiyay *
+Paid to,Loo bixiyay
+Sender,Diraha
+Recharge,Ku-shubid
+Recharge number,Lambarka ku-shubidda
+Service,Adeegga
+Bundle,Xirmo
+Bundles,Xirmooyin
+Package,Xirmo
+Package category,Qaybta xirmada
+Preferred category,Qaybta la doorbiday
+Price,Qiimaha
+Total,Wadarta
+Type,Nooca
+Code,Koodh
+Account,Akoon
+Debit,Deyn (Dr)
+Credit,Amaah (Cr)
+Line note,Qoraal sadar
+User,Isticmaale
+Users,Isticmaalayaal
+Role,Doorka
+Roles,Doorarka
+Permissions,Oggolaanshaha
+Username,Magaca isticmaalaha
+Password,Furaha
+Current password,Furaha hadda
+New password,Furaha cusub
+New password again,Furaha cusub mar kale
+Last sign-in,Galitaankii ugu dambeeyay
+Last sync,Isku-dhafkii ugu dambeeyay
+Customer,Macmiil
+Customer phone,Taleefanka macmiilka
+Customer name,Magaca macmiilka
+Phones,Taleefannada
+Phone number,Lambarka taleefanka
+Transactions,Dhaqdhaqaaqyada
+Summary,Kooban
+Subscriptions,Rukummada
+Wallet,Boorsada
+Receipt,Rasiid
+Reason,Sababta
+Yearly price,Qiimaha sanadka
+Yearly price (USD),Qiimaha sanadka (USD)
+Phones allowed,Taleefannada la oggol yahay
+Plan name,Magaca qorshaha
+Free trial days,Maalmaha tijaabada bilaashka ah
+App username (blank = from name),Magaca app-ka (bannaan = magaca)
+Days to add (blank = from yearly price),Maalmo lagu daro (bannaan = qiimaha sanadka)
+Expiry date and time (sending stops then),Taariikhda iyo saacadda dhicitaanka (diristu way joogsanaysaa)
+Referral code,Koodhka martiqaadka
+Referred by,Waxaa keenay
+Active,Firfircoon
+Inactive,Aan firfircoonayn
+Pending,Sugaya
+Paid,La bixiyay
+Paid up,Wax lagu leeyahay ma jiro
+Failed,Fashilmay
+Success,Guul
+Successful,Guulaystay
+Unsuccessful,Aan guulaysan
+Delivered,La gaarsiiyay
+Processing,Socda
+Scheduled,La qorsheeyay
+Waiting,Sugaya
+Cancelled,La joojiyay
+Invalid,Khaldan
+Expired,Dhacay
+Expiring,Dhacaya dhawaan
+Suspended,Hakad
+Blocked,Xannibay
+Approved,La ansixiyay
+Rejected,La diiday
+Awaiting approval,Sugaya ansixin
+Requested,La codsaday
+Marked paid,Lagu calaamadeeyay la bixiyay
+Unassigned,Aan la qoondayn
+Sent,La diray
+Paused,Hakad
+Switched off,Dami
+Reversed,Dib loo rogay
+Off,Dami
+On,Shid
+All,Dhammaan
+All statuses,Xaalad walba
+All states,Xaalad walba
+All businesses,Ganacsi walba
+All payments,Lacag-bixin walba
+None yet,Weli ma jiro
+Today,Maanta
+7 days,7 maalmood
+30 days,30 maalmood
+90 days,90 maalmood
+This week,Toddobaadkan
+This month,Bishan
+Last month,Bishii hore
+This year,Sannadkan
+Custom,Gaar ah
+Day,Maalin
+Month,Bil
+Year,Sannad
+From,Laga bilaabo
+To,Ilaa
+Business performance,Waxqabadka ganacsiga
+Subscription income,Dakhliga rukummada
+Bundle sales,Iibka xirmooyinka
+Transfers,Wareejinno
+Success rate,Heerka guusha
+Customers served,Macaamiisha loo adeegay
+New businesses,Ganacsiyo cusub
+Active businesses,Ganacsiyada firfircoon
+Referral rewards,Abaalmarinta martiqaadka
+Income,Dakhli
+Sales,Iib
+Total sales,Iibka guud
+Sales by day,Iibka maalinlaha ah
+Transfers by status,Wareejinnada xaaladdooda
+Top bundles,Xirmooyinka ugu sarreeya
+Top packages,Xirmooyinka ugu iibka badan
+Recent payments,Lacag-bixinnadii ugu dambeeyay
+Nothing expiring soon,Wax dhacaya dhawaan ma jiro
+"Pending, expiring & expired","Sugaya, dhacaya & dhacay"
+Business leaderboard,Kala horreynta ganacsiyada
+Reseller balance,Haraaga iibiyaha
+Income by method,Dakhliga habka
+Trend,Isbeddel
+Unassigned payments,Lacag-bixinno aan la qoondayn
+Phones online,Taleefannada khadka ku jira
+Phone online,Taleefanku waa khadka
+Phone offline,Taleefanku khadka kama jiro
+Dollar rate,Sicirka doollarka
+Payment collector,Qabtaha lacagta
+Renewal payment numbers,Lambarrada lacag-bixinta cusboonaysiinta
+Renewal periods & reminders,Mudooyinka cusboonaysiinta & xasuusinta
+ZAAD merchant number,Lambarka ganacsadaha ZAAD
+eDahab merchant number,Lambarka ganacsadaha eDahab
+ZAAD pay code,Koodhka lacag-bixinta ZAAD
+eDahab pay code,Koodhka lacag-bixinta eDahab
+1 month price,Qiimaha 1 bil
+6 months price,Qiimaha 6 bilood
+Grace days after expiry,Maalmaha fursadda kadib dhicitaanka
+Reminder starts,Xasuusintu way bilaabataa
+Reminder time,Waqtiga xasuusinta
+General,Guud
+Subscription plans,Qorshayaasha rukunka
+still sending,wali way diraysaa
+days before expiry,maalmood ka hor dhicitaanka
+Withdrawals,La-baxyada
+Referral codes,Koodhadhka martiqaadka
+Program settings,Habaynta barnaamijka
+Program,Barnaamijka
+Reward,Abaalmarin
+Rules,Xeerarka
+Fixed amount,Lacag go'an
+% of first payment,% lacag-bixinta koowaad
+Reward per business,Abaalmarinta ganacsi kasta
+Reward percentage,Boqolleyda abaalmarinta
+New business must pay at least,Ganacsiga cusub waa inuu bixiyaa ugu yaraan
+Max rewards per business per month,Abaalmarinta ugu badan ee ganacsi bishii
+Welcome days for the new business,Maalmaha soo dhawaynta ganacsiga cusub
+Smallest withdrawal,La-baxa ugu yar
+0 = any payment counts,0 = lacag kasta waa la xisaabiyaa
+0 = no limit,0 = xad ma leh
+"Referral rewards (when off, codes still work but no reward is given)",Abaalmarinta martiqaadka
+"When off, codes still work but no reward is given","Marka la damiyo, koodhadhku way shaqeeyaan laakiin abaalmarin lama bixiyo"
+Unsaved changes,Isbeddello aan la kaydin
+Portal users,Isticmaalayaasha bogga
+Roles & permissions,Doorarka & oggolaanshaha
+Pick a role to edit what it may do,Dooro door si aad u beddesho waxa uu samayn karo
+Pick a role to see or change what it may do,Dooro door si aad u aragto ama u beddesho waxa uu samayn karo
+Role name,Magaca doorka
+Roles saved,Doorarka waa la kaydiyay
+Roles saved — they apply right away,Doorarka waa la kaydiyay — isla markiiba way dhaqan galaan
+Permissions saved,Oggolaanshaha waa la kaydiyay
+Password changed,Furaha waa la beddelay
+Password set,Furaha waa la dejiyay
+User added,Isticmaale waa lagu daray
+Confirm it's you,Xaqiiji inaad adigu tahay
+Your password,Furahaaga
+No alerts,Digniino ma jiraan
+Every browser where you are signed in — including this one — is signed out.,Biraawsar kasta oo aad ku jirto — kan ku jira — waa laga saarayaa.
+Spent this month,Lagu kharash gareeyay bishan
+Approved expenses,Kharashaadka la ansixiyay
+Top categories this month,Qaybaha ugu sarreeya bishan
+Including this month's monthly costs,Oo ay ku jiraan kharashaadka bisha
+No approved expenses yet this month.,Bishan weli kharash la ansixiyay ma jiro.
+Expenses,Kharashaadka
+Monthly costs,Kharashaadka bilaha
+Petty cash & transfers,Lacagta yar & wareejinnada
+No expenses here,Halkan kharash ma jiro
+Enter one with “New expense”.,Ku dar mid adigoo isticmaalaya “Kharash cusub”.
+Entered / decided,Gelisay / go'aamisay
+New company expense,Kharash cusub oo shirkadda
+Move money between accounts,U wareeji lacag akoonnada dhexdooda
+New monthly cost,Kharash bille ah oo cusub
+Edit monthly cost,Wax ka beddel kharashka bisha
+Receipt photo or PDF (recommended),Sawirka rasiidka ama PDF (waa lagu talinayaa)
+"Shop, person or company","Dukaan, qof ama shirkad"
+e.g. Fuel for site visits,tus. Shidaal booqashooyinka
+Choose category…,Dooro qaybta…
+Choose account…,Dooro akoonka…
+Choose…,Dooro…
+Day of month (1–28),Maalinta bisha (1–28)
+Starting,Laga bilaabo
+Last created,Mid ugu dambeeyay
+Transfers between accounts,Wareejinnada akoonnada
+Moving money is not income or an expense,Wareejinta lacagtu ma aha dakhli ama kharash
+How petty cash works,Sida lacagta yari u shaqeyso
+Petty cash · USD,Lacagta yar · USD
+No transfers yet,Weli wareejin ma jirto
+Overview,Guudmar
+Journal,Buugga maalinlaha
+Account ledger,Buugga akoonka
+Trial balance,Isu-dheellitirka tijaabada
+Profit & loss,Faa'iido & khasaare
+Balance sheet,Xaashida haraaga
+Chart of accounts,Liiska akoonnada
+Reconciliation,Isu-waafajin
+Cash-up,Tirinta lacagta
+Month-end close,Xiritaanka dhammaadka bisha
+Ledger checks,Hubinta buugga
+Agrees,Waa is le'eg yihiin
+Differs,Way kala duwan yihiin
+Balanced,Isu dheellitiran
+Out of balance,Isu dheellitirnayn
+Opening balance,Haraaga furitaanka
+Closing balance,Haraaga xiritaanka
+Journal entry,Qoraal xisaabeed
+Search entries,Raadi qoraallada
+No entries in this period,Mudadan qoraal ma jiro
+not balanced,isu dheellitirnayn
+✓ balanced,✓ isu dheellitiran
+Entry posted,Qoraalka waa la dhigay
+Count the cash,Tiri lacagta
+Past cash-ups,Tirintii hore
+Past reconciliations,Isu-waafajintii hore
+Counted,La tiriyay
+Books,Buugaagta
+Difference,Farqiga
+Checks,Hubinno
+Close the books,Xir buugaagta
+Close through,Xir ilaa
+Books closed through:,Buugaagta waa la xiray ilaa:
+Transfer recorded,Wareejinta waa la diiwaangeliyay
+Sent for approval,Waxaa loo diray ansixin
+Approved and posted to the books,Waa la ansixiyay oo buugaagta lagu dhigay
+Why is it rejected?,Maxaa loo diiday?
+Reject expense,Diid kharashka
+Petty cash float,Lacagta sanduuqa yar
+Saved,Waa la kaydiyay
+New account,Akoon cusub
+Edit account,Wax ka beddel akoonka
+Code (4 digits),Koodh (4 god)
+Ledger,Buugga
+Owner,Milkiile
+Administrator,Maamule
+Staff,Shaqaale
+Viewer (read only),Daawade (akhris kaliya)
+Manager,Maareeye
+Cashier,Khasnaji
+Viewer,Daawade
+rows,safaf
+never,weligeed
+never synced,weligeed lama isku dhafin
+"Search businesses, owners, phone numbers…","Raadi ganacsiyo, milkiilayaal, lambarro…"
+"Search business, owner or phone","Raadi ganacsi, milkiile ama taleefan"
+"Expense no., description, payee or receipt no.","Lambarka kharashka, sharraxaad, loo bixiyay ama rasiid"
+Find a customer by phone or name…,Ka raadi macmiil taleefan ama magac…
+"Search amount, method, payer or reference","Raadi lacag, hab, bixiye ama tixraac"
+"Search who, action or detail","Raadi qofka, ficilka ama faahfaahinta"
+"Search sender, recharge or bundle","Raadi diraha, ku-shubidda ama xirmada"
+"Search… (tip: status:failed, who:khalid)","Raadi… (tusaale: status:failed, who:khalid)"
+"The company's own running costs: salaries, office rent, utilities, fuel and petty cash. Each expense is approved by a second person, then posted to the books.","Kharashaadka joogtada ah ee shirkadda: mushaharka, kirada xafiiska, korontada, shidaalka iyo lacagta yar. Kharash kasta waxaa ansixiya qof labaad, kadibna buugaagta ayaa lagu dhigaa."
+"A running cost of the company: salaries, rent, fuel, internet… It is posted to the books once someone else approves it.","Kharash joogto ah oo shirkadda: mushahar, kiro, shidaal, internet… Buugaagta waxaa lagu dhigaa marka qof kale ansixiyo."
+"Double-entry books built automatically from business payments, subscription billing, referral rewards and approved expenses. Add other company costs as journal entries.","Buugaag laba-geli ah oo si toos ah looga dhisay lacag-bixinnada ganacsiyada, biilasha rukunka, abaalmarinta martiqaadka iyo kharashaadka la ansixiyay. Kharashaadka kale ku dar qoraal xisaabeed."
+"For example: top up petty cash from the bank, or bank the cash collected. It is not income or an expense.","Tusaale: ka buuxi lacagta yar bangiga, ama bangiga dhig lacagta la ururiyay. Ma aha dakhli ama kharash."
+USD,USD
+SLSH,SLSH
+Cash,Lacag caddaan ah
+Bank,Bangi
+Asked,La weydiiyay
+Request,Codsi
+By,Qofka
+Result,Natiijo
+Updated,La cusboonaysiiyay
+Registered,La diiwaangeliyay
+Last order,Dalabkii ugu dambeeyay
+Orders today,Dalabaadka maanta
+Sales today,Iibka maanta
+Waiting for the phone,Sugaya taleefanka
+Team users,Isticmaalayaasha kooxda
+Add a team user,Ku dar isticmaale kooxda
+Request sent to the phone,Codsiga waxaa loo diray taleefanka
+User blocked,Isticmaalaha waa la xannibay
+User unblocked,Xannibaadda waa laga qaaday
+Nothing here yet,Weli halkan waxba ma jiraan
+No customers yet,Weli macaamiil ma jiraan
+No requests yet,Weli codsi ma jiro
+No packages yet,Weli xirmo ma jirto
+Active bundles on your phone,Xirmooyinka firfircoon ee taleefankaaga
+Latest 500 orders from your phone,500-ka dalab ee ugu dambeeyay taleefankaaga
+People who can sign in to this business portal,Dadka geli kara bogga ganacsigan
+Recharge number (where bundles go),Lambarka ku-shubidda (halka xirmadu aaddo)
+Same as phone if blank,Taleefanka oo kale haddii uu bannaan yahay
+Note (optional),Qoraal (ikhtiyaari)
+phone app login,galitaanka app-ka taleefanka
+You,Adiga
+% of yearly · 0 = hide,
+&#10003; Approve,
+&#11015; Export CSV,
+&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;,
+&copy; T-Transfer · Mobile-money bundle platform,
+&larr; Back to businesses,
+&ndash;,
+"' : r.builtIn ? """" : '",
+"',
+    list: '",
+"',
+    lock: '",
+"',
+    repeat: '",
+"',
+    tree: '",
+"',
+    trend: '",
+"',
+    warn: '",
+"',
+  copy: '",
+"',
+  link: '",
+"',
+  ok: '",
+"',
+  send: '",
+"',
+  shield: '",
+"',
+  trash: '",
+"',
+  users: '",
+"', alert: '",
+"', bank: '",
+"', book: '",
+"', box: '",
+"', check: '",
+"', clock: '",
+"', coins: '",
+"', key: '",
+"', money: '",
+"', power: '",
+"', receipt: '",
+"', scale: '",
+"', send: '",
+"', swap: '",
+"', target: '",
+"', trash: '",
+'s balance. Their payments (or advance credit) pay it off.,
+(or Microsoft Authenticator) on your phone.,
+) from,
+); if (!t) { t = document.createElement(,
++Days,
+", key:",
+", then enter this server and the key below.",
+. Account:,
+0 && p.account.balance,
+01 · Payments,
+02 · Auto-send,
+03 · Customers,
+04 · Reports,
+05 · Growth,
+"0;
+  if (Math.abs(pct)",
+"1 month price (% of yearly, 0 = hide)",
+2 new orders created,
+"6 months price (% of yearly, 0 = hide)",
+6-digit code,
+6-digit code from your authenticator app,
+: waiting → picked up → done (or the reason it failed).,
+"; document.body.appendChild(t); }
+  t.textContent = msg; t.className =",
+"= 0 ? asDate(cells[di]) : null;
+    if (d == null) return false;
+    if (st.from && d",
+A new password is created. The business's phone is signed out and must sign in with the new one.,
+Abdi Hassan,
+Activity,
+Added to their subscription; 0 = none,
+Adds a charge to,
+Admin: set up this phone as payment collector,
+Allow pop-ups to print,
+Amount (USD),
+Amount kept in petty cash (USD),
+"Amount, sender and transaction ID read for you",
+Any subscription days it added are removed from the business.,
+App,
+Approve or reject every expense of the month.,
+Automatic USSD sending,
+Books closed through,
+Brought,
+Bundles go out,
+Business portal,
+Business report,
+Businesses /,
+Businesses and their codes,
+Businesses brought,
+Businesses by status,
+Businesses move their wallet to ZAAD or eDahab.,
+By day,
+Cash / bank / mobile account? (assets only),
+Casri 0.25,
+Casri · 9 orders,
+Check the,
+Close the month.,
+Codes: 1xxx assets · 2xxx liabilities · 3xxx equity · 4xxx income · 5xxx expenses,
+Copied,
+Could not delete,
+Created,
+Current 6-digit code,
+Customers & wallets,
+Customers and wallets,
+Customers in this period,
+Customers pay,
+Customers send money by ZAAD or EVC as usual. Each SMS becomes an order straight away.,
+Daily reminder starts N days before expiry,
+Dashboard KPIs and trends,
+Delete this payment?,
+Delete user?,
+Dhamays · 1 order,
+Dhamays · 3 orders,
+Do the,
+Dollar and SLSH at your rate,
+Dollar rate: SLSH for $1 (e.g. 11500),
+"Dual SIM, per-SIM PIN kept on the phone",
+Duplicate SMS are ignored,
+EVC,
+"Each month, on the chosen day, a draft expense is created for approval",
+Each sign-in asks for the 6-digit code from your authenticator app.,
+Earned,
+Enter a setup key,
+Every business gets a code automatically; a new business enters it when it signs up,
+Everything a bundle business needs,
+Export the rows shown,
+First payment,
+"Fixed or % rewards, set by you",
+Follow it,
+"Give each team member only what they need, with two-step login and an activity log.",
+Give these to the business. The password is shown only now.,
+Google Authenticator,
+Grace days after expiry (still sending),
+In the chosen period,
+"Income, bundle sales and transfers across every business",
+"Income, sales and transfers per period",
+"Income, sales, success rate and top bundles for any period, with CSV export.",
+Install the app,
+Keep this key private. Then type the 6-digit code the app shows:,
+Khalid,
+Khalid Yusuf,
+Last,
+Liabilities + equity,
+Light / dark,
+Live preview of your settings,
+Live sales and reports,
+Match them to a business,
+Messages,
+Mobile-money bundle platform,
+More &#9662;,
+Move this role's users to another role first.,
+Name *,
+"New password (8+ characters, letters and numbers)",
+No SIMs synced yet,
+No accounts yet — click “+ Add business”.,
+No activity,
+No bundles sent,
+No businesses,
+No businesses yet,
+No customers in this period,
+No customers synced yet,
+No data,
+No data in this period,
+No matches,
+"No monthly costs yet — add office rent, internet, salaries…",
+No payments,
+No payments yet,
+No phone has signed in yet,
+No records,
+No rows match these filters,
+No sales in this period,
+Note (needed if the amounts differ),
+Nothing (empty),
+On that phone: open T-Transfer &rarr; sign-in screen &rarr;,
+Order #1042,
+Owners always have every permission.,
+Paid out,
+Paid to you,
+"Password (8+ characters, letters and numbers)",
+Password set — give it to the user privately,
+Password:,
+Pending approval,
+Per-business leaderboard,
+Permissions saved — they apply right away,
+"Plans, renewals by ZAAD or eDahab, grace days and automatic payment matching.",
+Post any difference to the books,
+"Preferred categories, balances, top-ups and refunds for every number.",
+Prices are a % of the plan's yearly price,
+Ranked by bundle sales in the chosen period,
+Reads every payment SMS,
+Ready to manage your businesses?,
+Refer & earn,
+Referrals that pay,
+Refund button when needed,
+Refunds and balances per customer,
+Register or edit,
+Reminder time (phone's local time),
+Reports & dashboard,
+Reset app password?,
+Reward grows with the plan they buy,
+Right now,
+Roles & secure access,
+SIM,
+SMS payment reader,
+Sahra Mohamed,
+Same reward for every new business,
+Saved on your business phone on its next sync (about 20 seconds while it is online).,
+Saved — phones see the new offer in Refer & earn,
+Search and filter any customer,
+"Search name, sender, recharge or package",
+"Search phone, app version or status",
+"Search sender, recharge or service",
+Sell data bundles,
+"Send the money by ZAAD / eDahab yourself, then mark it Paid with the transaction ID",
+Send to,
+Send-now from balance,
+"Sender, recharge numbers, bundles and results",
+Sends the right bundle,
+Set a,
+Sign in to the T-Transfer admin portal.,
+Sign in to the admin portal,
+Sign in to the portal,
+Sign this phone out?,
+Sign up,
+Small costs are entered as expenses,
+Start from,
+"String(s ?? """").replace(/[&",
+Subscription payments,
+Successful transfers,
+T-Transfer Business,
+Tap,
+The phone,
+The phone dials the USSD for this bundle itself. Follow it in,
+The phone must sign in again before it can sync.,
+The phone that receives your ZAAD/EVC money,
+"The right bundle is dialled for the customer, with a lock screen while it sends.",
+Their app can start sending bundles and the free trial starts today.,
+Their app stops sending bundles until you activate them again.,
+Three simple steps,
+Tix / note,
+"To turn it off, enter a current code.",
+Transaction ID (Tix),
+Turn referral rewards on or off for every business.,
+Two-step login is ON. Sign-ins now need the code.,
+Two-step login is now OFF,
+USD ($),
+USSD,
+USSD *xxx# · 4.2 s,
+"USSD dialled automatically, phone locked while sending",
+User added — give them the username and password,
+Username (to sign in),
+Username:,
+Welcome days for new businesses,
+Where businesses pay their subscription — shown on the app's Renew page,
+Who can sign in to this admin portal and what each one may do,
+Who qualifies and limits that stop abuse.,
+Withdraw to ZAAD,
+Withdrawal requests,
+Withdrawal requests to approve,
+"Works offline, syncs when online",
+Yearly price and how many phones each business on the plan may use,
+Yes — money can be paid from it,
+You can fine-tune this user's permissions after saving (Grant / Deny).,
+You do not have permission to close the books.,
+Your phone has no active packages yet. Add them in the app first.,
+ZAAD,
+"ZAAD and EVC messages turn into orders with amount, sender and transaction ID.",
+"ZAAD pay code (optional, {MERCHANT} {AMOUNT})",
+a customer here — the request goes to your business phone.,
+"asNumber(v) !== null);
+    if (uniq.length",
+balances and print the,
+blank = app shows the number only,
+e.g. Abdi Hassan,
+e.g. Night shift,
+"e.g. Office rent, Internet, Guard salary",
+e.g. Support,
+e.g. TTAB3CD,
+e.g. abdi,
+"eDahab pay code (optional, {MERCHANT} {AMOUNT})",
+for each account.,
+moves money from the bank or cash back to the float.,
+on autopilot.,
+on the phone,
+paid from Petty cash,
+phone's local time,
+to confirm,
+· USD,
+— a business shares its code (like,
+— from,
+— none —,
+— sign in on their T-Transfer app with:,
+← Users,
+✓ Saved — phones get it on their next sync,
+Bundle mode,Habka xirmada
+By category,Qaybta
+By amount,Lacagta
+Both,Labadaba
+"By category — the customer's preferred category picks the bundle","Qaybta — qaybta macmiilku doorbiday ayaa xirmada dooranaysa"
+By amount — the amount paid picks the bundle from all bundles,Lacagta — lacagta la bixiyay ayaa xirmada ka dooranaysa dhammaan xirmooyinka
+Both — per customer: by category or by amount,Labadaba — macmiil kasta: qaybta ama lacagta
