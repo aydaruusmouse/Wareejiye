@@ -472,6 +472,7 @@ $("#bEdit").onclick = async () => {
     { name: "name", label: "Full name", value: b.name, required: true },
     { name: "phone", label: "Contact phone", value: b.phone },
     { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
+    { name: "username", label: "App username (sign-in name)", value: b.username, required: true },
     { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
     { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
     { html: `<div class="appctl">

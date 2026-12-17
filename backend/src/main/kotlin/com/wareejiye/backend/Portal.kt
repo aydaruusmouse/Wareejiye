@@ -220,6 +220,14 @@ object Portal {
 
     fun updateBusiness(id: String, r: BusinessRequest, actor: String): BusinessRow = transaction {
         val old = business(id)
+        // App username (sign-in name): changed by admin; must stay unique. The password is not touched.
+        val newUser = r.username.trim().lowercase()
+        if (newUser.isNotEmpty() && newUser != old.username) {
+            if (!Regex("[a-z0-9._-]{3,32}").matches(newUser)) throw PortalError("Username: 3–32 letters, digits, . _ or -")
+            if (!AppUsers.selectAll().where { AppUsers.username eq newUser }.empty()) throw PortalError("Username \"$newUser\" is taken")
+            AppUsers.update({ AppUsers.businessId eq id }) { it[username] = newUser }
+            audit(actor, "business.username", id, "${old.username} → $newUser")
+        }
         Businesses.update({ Businesses.id eq id }) {
             it[name] = r.name.trim(); it[ownerName] = r.ownerName.trim().ifBlank { r.name.trim() }; it[phone] = r.phone.trim()
             // Payments are matched on the contact phone plus payer numbers remembered when assigning payments.
