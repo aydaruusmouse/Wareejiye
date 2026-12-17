@@ -433,7 +433,8 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         box.addView(actions)
         box.addView(row(
             com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                text = "Reminder SMS text"; isAllCaps = false
+                text = "Reminder SMS"; isAllCaps = false; maxLines = 1; textSize = 13f
+                setPadding((8 * resources.displayMetrics.density).toInt(), paddingTop, (8 * resources.displayMetrics.density).toInt(), paddingBottom)
                 setOnClickListener { editAutoText(com.wareejiye.system.data.SmsOut.AUTO_BELOW_MIN, "Below minimum SMS") }
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) }
             },
@@ -479,15 +480,33 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     /** simId → (ServicePin field, AdminPin field if the SIM is a merchant). */
     private val simPinFields = linkedMapOf<String, Pair<com.google.android.material.textfield.TextInputEditText, com.google.android.material.textfield.TextInputEditText?>>()
 
+    /** Saved PIN shown masked (••••); the eye icon reveals it, after the screen lock if still locked. No helper text. */
+    private fun maskPin(e: com.google.android.material.textfield.TextInputEditText, value: String?) {
+        val til = e.parent?.parent as? com.google.android.material.textfield.TextInputLayout ?: return
+        til.helperText = null; til.isHelperTextEnabled = false
+        e.transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+        if (value != null) e.setText(value)
+        til.endIconMode = com.google.android.material.textfield.TextInputLayout.END_ICON_CUSTOM
+        til.setEndIconDrawable(android.R.drawable.ic_menu_view)
+        til.isEndIconVisible = !value.isNullOrEmpty() || securityUnlocked
+        til.setEndIconOnClickListener {
+            if (!securityUnlocked) { unlockSecurity(); return@setEndIconOnClickListener }
+            val hidden = e.transformationMethod is android.text.method.PasswordTransformationMethod
+            e.transformationMethod = if (hidden) null else android.text.method.PasswordTransformationMethod.getInstance()
+            e.setSelection(e.text?.length ?: 0)
+        }
+        // keep the eye clickable while the field itself is locked
+        til.isEnabled = true; e.isFocusable = securityUnlocked; e.isFocusableInTouchMode = securityUnlocked; e.isCursorVisible = securityUnlocked
+    }
+
     private fun pinField(hint: String, set: Boolean): Pair<View, com.google.android.material.textfield.TextInputEditText> {
         val ctx = requireContext()
         val til = com.google.android.material.textfield.TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle)
         til.hint = hint
         val e = com.google.android.material.textfield.TextInputEditText(til.context)
         e.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        e.textSize = 14f; e.isEnabled = securityUnlocked
+        e.textSize = 14f
         til.addView(e)
-        til.helperText = if (securityUnlocked) "Type new PIN, or leave empty to keep" else if (set) "Saved ••••" else "Not set"
         return til to e
     }
 
@@ -513,10 +532,12 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 })
                 val row = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
                 val (sv, se) = pinField("ServicePin", prefs.simPin(sim.id).isNotBlank())
+                maskPin(se, prefs.simPin(sim.id))
                 row.addView(sv, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() })
                 var ae: com.google.android.material.textfield.TextInputEditText? = null
                 if (merchant) {
                     val (av, e) = pinField("AdminPin", prefs.simAdminPin(sim.id).isNotBlank())
+                    maskPin(e, prefs.simAdminPin(sim.id))
                     row.addView(av, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (6 * dp).toInt() })
                     ae = e
                 }
@@ -529,10 +550,10 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     private fun setupSecurity(prefs: SecurePrefs) {
         securityUnlocked = false
         buildSimPins(prefs)
-        listOf(binding.inputPin to prefs.hasResellerPin, binding.inputMoneyPin to prefs.moneyPin.isNotBlank(), binding.inputAdminPin to prefs.adminPin.isNotBlank()).forEach { (e, set) ->
-            e.setText(""); e.isEnabled = false
-            (e.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = if (set) "Saved ••••" else "Not set"
-        }
+        binding.inputPin.setText("")
+        maskPin(binding.inputPin, null)
+        maskPin(binding.inputMoneyPin, prefs.moneyPin)
+        maskPin(binding.inputAdminPin, prefs.adminPin)
         binding.btnSaveSettings.text = "Unlock to change"
     }
 
@@ -547,8 +568,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     private fun openSecurity() {
         securityUnlocked = true
         (listOf(binding.inputPin, binding.inputMoneyPin, binding.inputAdminPin) + simPinFields.values.flatMap { listOfNotNull(it.first, it.second) }).forEach {
-            it.isEnabled = true
-            (it.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = "Type new PIN, or leave empty to keep"
+            it.isEnabled = true; maskPin(it, null)
         }
         binding.btnSaveSettings.text = "Save PINs"
     }
