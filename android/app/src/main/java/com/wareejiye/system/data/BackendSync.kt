@@ -24,6 +24,25 @@ import java.time.Instant
  * SIM PINs are never sent.
  */
 object BackendSync {
+
+    /**
+     * Turns a network exception into a message the operator can act on.
+     * A TLS/certificate failure (very often a wrong phone clock) is reported separately from a plain
+     * no-internet failure, so "my internet works but it still won't connect" is diagnosable.
+     */
+    private fun connError(e: Throwable): String {
+        var c: Throwable? = e
+        while (c != null) {
+            val n = c.javaClass.name
+            if (c is javax.net.ssl.SSLException || c is java.security.cert.CertificateException ||
+                c is javax.net.ssl.SSLHandshakeException || c is javax.net.ssl.SSLPeerUnverifiedException ||
+                n.contains("SSL") || n.contains("Certificate") || n.contains("Pin") || n.contains("Trust")) {
+                return "Secure connection failed. On the phone, set Date & time to Automatic (a wrong clock blocks it), then try again."
+            }
+            c = c.cause
+        }
+        return "No connection to the Wareejiye cloud — check your internet and try again"
+    }
     private const val TAG = "HageSync"
     private const val PREFS = "hage_backend"
     private const val KEY_URL = "url"
@@ -183,7 +202,8 @@ object BackendSync {
             runCatching { SubscriptionNotice.check(ctx) }
             null
         } catch (e: Exception) {
-            "No connection to the Wareejiye cloud — check your internet and try again"
+            Log.w(TAG, "connect failed: ${e.javaClass.simpleName}: ${e.message}")
+            connError(e)
         }
     }
 
@@ -196,7 +216,8 @@ object BackendSync {
             if (code in 200..299) null
             else runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)"
         } catch (e: Exception) {
-            "No connection to the Wareejiye cloud — check your internet and try again"
+            Log.w(TAG, "connect failed: ${e.javaClass.simpleName}: ${e.message}")
+            connError(e)
         }
     }
 
@@ -215,7 +236,8 @@ object BackendSync {
                 if (code in 200..299) null
                 else runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)"
             } catch (e: Exception) {
-                "No connection to the Wareejiye cloud — check your internet and try again"
+                Log.w(TAG, "connect failed: ${e.javaClass.simpleName}: ${e.message}")
+                connError(e)
             }
         }
 
