@@ -1,7 +1,17 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.devtools.ksp")
+}
+
+// Release signing is read from android/keystore.properties (gitignored).
+// If the file is absent, the release build stays unsigned so the repo still builds.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) load(FileInputStream(keystorePropsFile))
 }
 
 android {
@@ -18,13 +28,26 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropsFile.exists()) {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         // Debug: test server on the PC, reached over USB with `adb reverse tcp:8095 tcp:8095`.
         debug {
             buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (keystorePropsFile.exists()) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -74,3 +97,11 @@ val namedApk = tasks.register<Copy>("namedApk") {
     rename { "Wareejiye-$v.apk" }
 }
 afterEvaluate { tasks.named("assembleDebug") { finalizedBy(namedApk) } }
+
+val namedReleaseApk = tasks.register<Copy>("namedReleaseApk") {
+    val v = android.defaultConfig.versionName
+    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+    into(layout.buildDirectory.dir("outputs/Wareejiye"))
+    rename { "Wareejiye-$v-release.apk" }
+}
+afterEvaluate { tasks.named("assembleRelease") { finalizedBy(namedReleaseApk) } }

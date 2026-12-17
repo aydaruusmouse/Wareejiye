@@ -44,3 +44,9 @@ backend/data-test/
 # Scraped exchanger lists (third-party data)
 edahab_exchangers*.xlsx
 edahab_exchangers*.csv
+
+# Release signing (never commit)
+keystore.properties
+android/keystore.properties
+*.jks
+*.keystore
