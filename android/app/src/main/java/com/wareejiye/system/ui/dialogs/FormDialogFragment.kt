@@ -24,6 +24,9 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
     var onSave: (List<String>) -> Unit = {}
     /** Called after an order form's save finishes (see DialogForms.orderForm). */
     var onFormDone: () -> Unit = {}
+    /** When set, a red "Delete" button shows under Save / Cancel (asks to confirm first). */
+    var onDelete: (() -> Unit)? = null
+    var deleteMessage: String = "Delete this item?"
 
     private var _binding: DialogFormSheetBinding? = null
     private val binding get() = _binding!!
@@ -122,6 +125,24 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
         }
         binding.btnCancel.setOnClickListener { dismiss() }
         binding.btnClose.setOnClickListener { dismiss() }
+        onDelete?.let { del ->
+            val ctx = requireContext(); val dp = resources.displayMetrics.density
+            val btn = com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "Delete"
+                setTextColor(0xFFDC2626.toInt())
+                strokeColor = android.content.res.ColorStateList.valueOf(0xFFDC2626.toInt())
+                setOnClickListener {
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        .setTitle("Delete?").setMessage(deleteMessage)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ -> del(); dismiss() }
+                        .show()
+                }
+            }
+            (binding.btnCancel.parent?.parent as? ViewGroup)?.addView(btn, ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (50 * dp).toInt()).apply {
+                topMargin = (8 * dp).toInt(); marginStart = (16 * dp).toInt(); marginEnd = (16 * dp).toInt(); bottomMargin = (12 * dp).toInt()
+            })
+        }
     }
 
     override fun onStart() {

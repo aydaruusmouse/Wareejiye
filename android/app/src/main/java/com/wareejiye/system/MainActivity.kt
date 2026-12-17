@@ -330,15 +330,15 @@ class MainActivity : AppCompatActivity() {
             root != null && canAnyScrollUp(root)
         }
         swipe.setOnRefreshListener {
-            lifecycleScope.launch {
-                if (com.wareejiye.system.data.BackendSync.isSignedIn(this@MainActivity)) {
-                    runCatching { com.wareejiye.system.data.BackendSync.sync(this@MainActivity, (application as HageApplication).db) }
-                }
-                supportFragmentManager.findFragmentById(R.id.fragmentContainer)?.let { f ->
-                    supportFragmentManager.beginTransaction().detach(f).commitNow()
-                    supportFragmentManager.beginTransaction().attach(f).commitNow()
-                }
-                swipe.isRefreshing = false
+            // Reload the page right away from the phone's own data; the server sync runs in the background.
+            fun reloadPage() = supportFragmentManager.findFragmentById(R.id.fragmentContainer)?.let { f ->
+                supportFragmentManager.beginTransaction().detach(f).commitNow()
+                supportFragmentManager.beginTransaction().attach(f).commitNow()
+            }
+            reloadPage()
+            swipe.isRefreshing = false
+            if (com.wareejiye.system.data.BackendSync.isSignedIn(this@MainActivity)) lifecycleScope.launch {
+                runCatching { com.wareejiye.system.data.BackendSync.sync(this@MainActivity, (application as HageApplication).db) }
             }
         }
     }

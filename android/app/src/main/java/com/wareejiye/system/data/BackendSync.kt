@@ -145,7 +145,7 @@ object BackendSync {
         val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext null to "Not signed in"
         try {
             val conn = (URL("${serverUrl(ctx)}/api/app/referral").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000; readTimeout = 20_000; setRequestProperty("Authorization", "Bearer $token") }
+                connectTimeout = 4_000; readTimeout = 20_000; setRequestProperty("Authorization", "Bearer $token") }
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
             conn.disconnect()
@@ -237,7 +237,12 @@ object BackendSync {
     suspend fun sync(ctx: Context, db: HageRoomDatabase): String? = withContext(Dispatchers.IO) {
         val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext "Not signed in"
         try {
-            val (code, text) = post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token"))
+            val (code, text) = try { post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token")) }
+            catch (e: java.io.IOException) {
+                // Saved server not reachable (e.g. the Wi-Fi changed): look for it again on this network, then retry once.
+                if (discoverServer(ctx) == null) throw e
+                post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token"))
+            }
             if (code == 401) {
                 // Password was reset or the phone was signed out by the admin.
                 signOut(ctx)
@@ -372,7 +377,7 @@ object BackendSync {
     private fun post(url: String, body: JSONObject, headers: Map<String, String>): Pair<Int, String> {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 10_000
+            connectTimeout = 4_000
             readTimeout = 20_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
