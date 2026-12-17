@@ -29,11 +29,13 @@ class LoginActivity : AppCompatActivity() {
         binding.btnSupport.setOnClickListener { com.wareejiye.system.ui.more.SupportDialog.show(this) }
         binding.inputServer.setText(BackendSync.serverUrl(this))
 
-        // Hidden admin tools: long-press the logo for the server field and payment-collector setup.
+        // Hidden admin tools: long-press the logo for payment-collector setup.
+        // The editable server field is a debug-only convenience; release builds are locked to the built-in address.
+        binding.layoutServer.isVisible = false
         binding.textLogo.setOnLongClickListener {
-            val show = !binding.layoutServer.isVisible
-            binding.layoutServer.isVisible = show
+            val show = !binding.btnCollectorMode.isVisible
             binding.btnCollectorMode.isVisible = show
+            if (BuildConfig.DEBUG) binding.layoutServer.isVisible = show
             true
         }
         binding.btnSwitchMode.setOnClickListener { setMode(if (mode == Mode.SIGN_IN) Mode.SIGN_UP else Mode.SIGN_IN) }
@@ -70,7 +72,8 @@ class LoginActivity : AppCompatActivity() {
     private fun buttonText() = when (mode) { Mode.SIGN_IN -> "Sign in"; Mode.SIGN_UP -> "Create account"; Mode.COLLECTOR -> "Save collector" }
 
     private fun submit() {
-        val url = binding.inputServer.text.toString().trim()
+        // Release builds are locked to the built-in address; only debug may use a typed one.
+        val url = if (BuildConfig.DEBUG) binding.inputServer.text.toString().trim() else BuildConfig.DEFAULT_SERVER
         val user = binding.inputUser.text.toString().trim()
         val pass = binding.inputPassword.text.toString()
         val err = binding.textLoginError

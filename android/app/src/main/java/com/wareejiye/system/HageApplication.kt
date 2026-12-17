@@ -16,6 +16,11 @@ class HageApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Tamper check: a release build re-signed by someone else refuses to start.
+        if (!com.wareejiye.system.security.AppIntegrity.isTrusted(this)) {
+            android.os.Process.killProcess(android.os.Process.myPid())
+            return
+        }
         db = HageRoomDatabase.get(this)
         // One-time rollback of the 0-prefix change (0634411977 → 634411977), then resend failed automatic SMS once.
         val mig = getSharedPreferences("hage_migrations", MODE_PRIVATE)
