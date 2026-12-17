@@ -79,8 +79,11 @@ object WalletBalanceCheck {
         val all = listOf("SLSH", "USD").associateWith { Exchange.balanceSteps(ctx, it, type, route.network) }.filterValues { it.isNotEmpty() }
         if (all.isEmpty()) return "Set the ${route.network} ${Wallets.label(type)} balance steps in Settings → Exchange"
         val pinDigits = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(pin)
+        // A second tap while a check (or a send) is on screen would steal its popups and mix up the answers.
+        if (com.wareejiye.system.ussd.UssdSession.lock.isLocked) return "Busy with another USSD — try again in a moment"
         val found = linkedMapOf<String, Double>()
-        for ((cur, steps) in all) {
+        com.wareejiye.system.ussd.UssdSession.lock.lock()
+        try { for ((cur, steps) in all) {
             val adminDigits = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(SimPins.adminFor(ctx, route))
             val filled = steps.map { it.replace("{ADMINPIN}", adminDigits).replace("{PIN}", pinDigits) }
             val results = com.wareejiye.system.ussd.SendMoneyUssdInteractive.dialThenReplies(
@@ -89,7 +92,7 @@ object WalletBalanceCheck {
             android.util.Log.i("WareejiyeBalance", "Balance $cur ${steps[0]} → ${text.take(200)}")
             found += WalletBalance.updateFrom(ctx, text, "SIM refresh ${route.sim_no}", cur)
             kotlinx.coroutines.delay(1500)
-        }
+        } } finally { com.wareejiye.system.ussd.UssdSession.lock.unlock() }
         return if (found.isEmpty()) "Could not read the balance — try again"
         else found.entries.joinToString("  ·  ") { (c, a) -> Exchange.money(a, c) }
     }

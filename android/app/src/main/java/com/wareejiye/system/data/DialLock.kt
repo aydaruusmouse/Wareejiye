@@ -1,5 +1,7 @@
 package com.wareejiye.system.data
 
+import kotlinx.coroutines.sync.withLock
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -15,7 +17,9 @@ object DialLock {
 
     /** Shows the lock for the duration of [block], and always removes it afterwards. */
     suspend fun <T> during(title: String, detail: String, block: suspend () -> T): T {
+        return com.wareejiye.system.ussd.UssdSession.lock.withLock {   // one USSD session at a time
         _state.value = State(title, detail)
-        return try { block() } finally { _state.value = null }
+            try { block() } finally { _state.value = null }
+        }
     }
 }
