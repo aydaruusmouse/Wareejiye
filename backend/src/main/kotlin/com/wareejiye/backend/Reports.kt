@@ -56,8 +56,9 @@ object Reports {
     private val zone: ZoneId = ZoneId.systemDefault()
     private fun day(iso: String?): LocalDate? = iso?.let { runCatching { Instant.parse(it).atZone(zone).toLocalDate() }.getOrNull() }
 
-    private data class Tx(val business: String, val sender: String, val service: String, val price: Double, val status: String, val day: LocalDate,
-                          val currency: String = "USD", val rate: Double = 0.0, val payout: Double = 0.0, val payoutCur: String = "")
+    // A business's per-day roll-up (the server no longer stores individual orders).
+    private data class Agg(val business: String, val day: LocalDate, val orders: Int, val successful: Int,
+                           val unsuccessful: Int, val salesUsd: Double, val senders: Int)
     private data class Pay(val business: String?, val usd: Double, val method: String, val day: LocalDate)
 
     fun build(from: LocalDate, to: LocalDate, businessId: String?): Report {
@@ -69,22 +70,13 @@ object Reports {
         return transaction {
             fun usd(amount: Double, currency: String?) =
                 if ((currency ?: if (amount >= 100) "SLSH" else "USD") == "SLSH") amount / rate else amount
-            // Bundle sales: each business's own rate (from its app); the admin rate only when a phone has not sent one.
-            val bizRate = Businesses.selectAll().associate { it[Businesses.id] to it[Businesses.slshPerUsd] }.filterValues { it > 0 }
-            // Exchange volume in $: $ received, or the $ paid out / rate used for SLSH received.
-            fun txUsd(t: Tx) = when {
-                t.currency != "SLSH" -> t.price
-                t.payoutCur == "USD" && t.payout > 0 -> t.payout
-                t.rate > 0 -> t.price / t.rate
-                else -> t.price / (bizRate[t.business] ?: rate)
-            }
-            val txAll = Transactions.selectAll().mapNotNull { r ->
-                val d = day(r[Transactions.createdAt]) ?: return@mapNotNull null
+            // Per-day roll-ups from DailyStats (individual orders are no longer stored on the server).
+            val txAll = DailyStats.selectAll().mapNotNull { r ->
+                val d = runCatching { LocalDate.parse(r[DailyStats.day]) }.getOrNull() ?: return@mapNotNull null
                 if (d.isBefore(prevFrom) || d.isAfter(to)) return@mapNotNull null
-                if (businessId != null && r[Transactions.businessId] != businessId) return@mapNotNull null
-                if (r[Transactions.service] != Portal.EXCHANGE) return@mapNotNull null
-                Tx(r[Transactions.businessId], r[Transactions.sender], r[Transactions.service], r[Transactions.price], r[Transactions.status], d,
-                    r[Transactions.currency], r[Transactions.exchangeRate], r[Transactions.payoutAmount], r[Transactions.payoutCurrency])
+                if (businessId != null && r[DailyStats.businessId] != businessId) return@mapNotNull null
+                Agg(r[DailyStats.businessId], d, r[DailyStats.orders], r[DailyStats.successful],
+                    r[DailyStats.unsuccessful], r[DailyStats.salesUsd], r[DailyStats.activeSenders])
             }
             val payAll = Payments.selectAll().mapNotNull { r ->
                 val d = day(r[Payments.paidAt]) ?: return@mapNotNull null
@@ -104,11 +96,12 @@ object Reports {
             fun inPrev(d: LocalDate) = !d.isBefore(prevFrom) && !d.isAfter(prevTo)
             val tx = txAll.filter { inCur(it.day) }; val txP = txAll.filter { inPrev(it.day) }
             val pay = payAll.filter { inCur(it.day) }; val payP = payAll.filter { inPrev(it.day) }
-            fun done(t: Tx) = t.status == "Transferred" || t.status == "Successful"
-            fun ok(l: List<Tx>) = l.count { done(it) }
-            fun bad(l: List<Tx>) = l.count { it.status == "Unsuccessful" || it.status == "TimedOut" }
-            fun rateOf(l: List<Tx>) = (ok(l) + bad(l)).let { if (it == 0) 0.0 else ok(l) * 100.0 / it }
-            fun sales(l: List<Tx>) = l.filter { done(it) }.sumOf { txUsd(it) }
+            fun ok(l: List<Agg>) = l.sumOf { it.successful }
+            fun bad(l: List<Agg>) = l.sumOf { it.unsuccessful }
+            fun rateOf(l: List<Agg>) = (ok(l) + bad(l)).let { if (it == 0) 0.0 else ok(l) * 100.0 / it }
+            fun sales(l: List<Agg>) = l.sumOf { it.salesUsd }
+            fun transfers(l: List<Agg>) = l.sumOf { it.orders }
+            fun senders(l: List<Agg>) = l.sumOf { it.senders }
             fun newBiz(p: (LocalDate) -> Boolean) = bizList.count { b -> day(b.createdAt)?.let(p) == true }
 
             val monthly = length > 62
@@ -121,12 +114,12 @@ object Reports {
             }
             val series = buckets.map { (label, f) ->
                 val t = tx.filter { f(it.day) }
-                SeriesPoint(label, pay.filter { f(it.day) }.sumOf { it.usd }, sales(t), t.size, ok(t), newBiz(f))
+                SeriesPoint(label, pay.filter { f(it.day) }.sumOf { it.usd }, sales(t), transfers(t), ok(t), newBiz(f))
             }
             val names = businesses.associateBy { it.id }
             val rows = bizList.map { b ->
                 val t = tx.filter { it.business == b.id }
-                BusinessReportRow(b.id, b.name, b.state, sales(t), t.size, ok(t), bad(t), t.map { it.sender }.distinct().size,
+                BusinessReportRow(b.id, b.name, b.state, sales(t), transfers(t), ok(t), bad(t), senders(t),
                     rateOf(t).toInt(), pay.filter { it.business == b.id }.sumOf { it.usd }, b.lastSync)
             }.sortedWith(compareByDescending<BusinessReportRow> { it.salesUsd }.thenByDescending { it.transfers })
 
@@ -135,9 +128,9 @@ object Reports {
                 income = Kpi(pay.sumOf { it.usd }, payP.sumOf { it.usd }),
                 payments = Kpi(pay.size.toDouble(), payP.size.toDouble()),
                 salesUsd = Kpi(sales(tx), sales(txP)),
-                transfers = Kpi(tx.size.toDouble(), txP.size.toDouble()),
+                transfers = Kpi(transfers(tx).toDouble(), transfers(txP).toDouble()),
                 successRate = Kpi(rateOf(tx), rateOf(txP)),
-                customers = Kpi(tx.map { it.business + it.sender }.distinct().size.toDouble(), txP.map { it.business + it.sender }.distinct().size.toDouble()),
+                customers = Kpi(senders(tx).toDouble(), senders(txP).toDouble()),
                 newBusinesses = Kpi(newBiz(::inCur).toDouble(), newBiz(::inPrev).toDouble()),
                 referralRewards = Kpi(rewards.filter { inCur(it.first) }.sumOf { it.second }, rewards.filter { inPrev(it.first) }.sumOf { it.second }),
                 activeBusinesses = bizList.count { it.state == "active" || it.state == "expiring" || it.state == "grace" },
@@ -145,10 +138,12 @@ object Reports {
                 phonesOnline = bizList.count { it.online },
                 series = series,
                 incomeByMethod = pay.groupBy { it.method.ifBlank { "Other" } }.map { (k, v) -> NamedValue(k, v.sumOf { it.usd }, v.size) }.sortedByDescending { it.value },
-                transfersByStatus = tx.groupBy { it.status }.map { (k, v) -> NamedValue(k, v.size.toDouble(), v.size) }.sortedByDescending { it.value },
-                // Order sizes in $ (the "top bundles" slot): which amounts customers exchange most.
-                topBundles = tx.filter { done(it) }.groupBy { val u = txUsd(it); when { u < 10 -> "Under \$10"; u < 50 -> "\$10 – \$49"; u < 100 -> "\$50 – \$99"; u < 200 -> "\$100 – \$199"; else -> "\$200 and more" } }
-                    .map { (k, v) -> NamedValue(k, v.sumOf { txUsd(it) }, v.size) }.sortedByDescending { it.count }.take(8),
+                transfersByStatus = listOf(
+                    NamedValue("Successful", ok(tx).toDouble(), ok(tx)),
+                    NamedValue("Unsuccessful", bad(tx).toDouble(), bad(tx))
+                ).filter { it.count > 0 },
+                // Order-size breakdown needs individual orders, which are no longer stored.
+                topBundles = emptyList(),
                 businessStates = bizList.groupBy { it.state }.map { (k, v) -> NamedValue(k, v.size.toDouble(), v.size) },
                 businesses = rows.also { _ -> names.size }
             )

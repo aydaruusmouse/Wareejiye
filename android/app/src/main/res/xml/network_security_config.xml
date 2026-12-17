@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Certificate pinning for the production cloud only (nasiye.net).
+  Pins are SPKI SHA-256 of the SSL.com issuing CA and root CA (NOT the leaf),
+  so ordinary certificate renewals keep working while a cert from any other CA
+  (a MITM / look-alike server) is rejected.
+
+  If the server ever moves to a different certificate authority, these pins must
+  be updated and a new app version shipped BEFORE the server switches, or phones
+  will stop connecting.
+
+  Everything else keeps the platform defaults (base-config below preserves the
+  LAN cleartext used for local server discovery in debug builds).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">nasiye.net</domain>
+        <pin-set>
+            <!-- SSL.com TLS Issuing RSA CA R1 (issuing CA) -->
+            <pin digest="SHA-256">0FKBVxnyd4Jq8v8ST+3sjO+WoB7PLBEpSdixbHE1L4g=</pin>
+            <!-- SSL.com TLS RSA Root CA 2022 (root, backup) -->
+            <pin digest="SHA-256">K89VOmb1cJAN3TK6bf4ezAbJGC1mLcG2Dh97dnwr3VQ=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>
