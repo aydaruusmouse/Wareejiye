@@ -887,7 +887,7 @@ async function loadReports() {
   $("#repSeriesTable").innerHTML = `<tr><th>${r.granularity === "month" ? "Month" : "Day"}</th><th class="num">Income</th><th class="num">Volume</th><th class="num">Orders</th><th class="num">Successful</th><th class="num">New businesses</th></tr>` +
     r.series.slice().reverse().map((x) => `<tr><td>${esc(s0(x.label))}</td><td class="num">${money(x.income_usd)}</td><td class="num">${money(x.sales_usd)}</td><td class="num">${num(x.transfers)}</td><td class="num">${num(x.successful)}</td><td class="num">${num(x.new_businesses)}</td></tr>`).join("") +
     `<tr class="total"><td>Total</td><td class="num">${money(r.income.value)}</td><td class="num">${money(r.sales_usd.value)}</td><td class="num">${num(r.transfers.value)}</td><td class="num">${num(r.series.reduce((t, x) => t + x.successful, 0))}</td><td class="num">${num(r.new_businesses.value)}</td></tr>`;
-  $("#repBundleTable").innerHTML = `<tr><th>Order size</th><th class="num">Orders</th><th class="num">Volume</th></tr>` +
+  if ($("#repBundleTable")) $("#repBundleTable").innerHTML = `<tr><th>Order size</th><th class="num">Orders</th><th class="num">Volume</th></tr>` +
     (r.top_bundles.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${num(x.count)}</td><td class="num">${money(x.value)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">No bundles sent</td></tr>`);
   bindBizClicks();
 }
@@ -902,7 +902,7 @@ $("#repCsvBiz").onclick = () => { const r = S.repReport; if (!r) return;
 $("#repCsvSeries").onclick = () => { const r = S.repReport; if (!r) return;
   downloadCsv(repName(r.granularity === "month" ? "by-month" : "by-day"), [["Period", "Income USD", "Exchange volume USD", "Orders", "Successful", "New businesses"],
     ...r.series.map((x) => [x.label, x.income_usd.toFixed(2), x.sales_usd.toFixed(2), x.transfers, x.successful, x.new_businesses])]); };
-$("#repCsvBundles").onclick = () => { const r = S.repReport; if (!r) return;
+if ($("#repCsvBundles")) $("#repCsvBundles").onclick = () => { const r = S.repReport; if (!r) return;
   downloadCsv(repName("order-sizes"), [["Order size", "Orders", "Volume USD"], ...r.top_bundles.map((x) => [x.name, x.count, x.value.toFixed(2)])]); };
 $("#repPrint").onclick = () => window.print();
 

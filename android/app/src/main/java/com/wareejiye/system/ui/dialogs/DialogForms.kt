@@ -255,22 +255,7 @@ object DialogForms {
                     onDone()
                 }
             }
-            // Delete removes only the SIM card from the list; its past orders, payouts and history stay.
-            if (existing != null) {
-                deleteMessage = "Remove SIM ${existing.sim_no} from Wareejiye? Its past orders, payouts and history are kept."
-                onDelete = {
-                    requireActivity().lifecycleScope.launch {
-                        withContext(Dispatchers.IO) {
-                            repo.deleteSimRoute(existing.id)
-                            val sp = com.wareejiye.system.ussd.SecurePrefs(ctx)
-                            sp.setSimPin(existing.id, ""); sp.setSimAdminPin(existing.id, "")
-                            W.syncFromSims(ctx, com.wareejiye.system.HageApplication.instance.db)
-                        }
-                        android.widget.Toast.makeText(ctx, "SIM removed — its history is kept", android.widget.Toast.LENGTH_SHORT).show()
-                        onDone()
-                    }
-                }
-            }
+            // No delete: a SIM is only switched off (toggle in the SIM list), so its setup and history stay.
         }
     }
 
