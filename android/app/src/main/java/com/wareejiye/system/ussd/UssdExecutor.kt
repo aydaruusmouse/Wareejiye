@@ -119,6 +119,18 @@ class UssdExecutor(
             .getActiveSubscriptionInfo(subscriptionId)?.simSlotIndex
     }.getOrNull()
 
+    /** Call extras that force this SIM (no "Ask always" picker, no default SIM); null when the SIM is off or missing. */
+    fun forcedSimExtras(): android.os.Bundle? {
+        if (subscriptionId < 0 || slotIndex() == null) return null
+        val handle = phoneAccountForSub() ?: android.telecom.PhoneAccountHandle(
+            android.content.ComponentName("com.android.phone", "com.android.services.telephony.TelephonyConnectionService"),
+            subscriptionId.toString())
+        return android.os.Bundle().apply {
+            putParcelable(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+            slotIndex()?.let { slot -> SLOT_EXTRAS.forEach { k -> putInt(k, slot) } }
+        }
+    }
+
     fun launchSystemUssdPopup(ussd: String): Boolean {
         val t = ussd.trim()
         if (t.isEmpty()) return false
@@ -128,18 +140,13 @@ class UssdExecutor(
             // or another SIM is the default for calls.
             // Never let the phone pick: no "Ask always" picker and no default SIM. If the chosen SIM is off or
             // missing, nothing is dialed (better than sending from the wrong wallet).
-            if (subscriptionId < 0 || slotIndex() == null) {
+            val extras = forcedSimExtras()
+            if (extras == null) {
                 Log.e(TAG, "USSD not dialed: the SIM chosen for this route (subId=$subscriptionId) is off or not in the phone")
                 return false
             }
-            val handle = phoneAccountForSub() ?: android.telecom.PhoneAccountHandle(
-                android.content.ComponentName("com.android.phone", "com.android.services.telephony.TelephonyConnectionService"),
-                subscriptionId.toString())
+            val handle = extras.getParcelable<android.telecom.PhoneAccountHandle>(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE)!!
             val telecom = appContext.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
-            val extras = android.os.Bundle().apply {
-                putParcelable(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
-                slotIndex()?.let { slot -> SLOT_EXTRAS.forEach { k -> putInt(k, slot) } }
-            }
             telecom.placeCall(uri, extras)
             Log.d(TAG, "USSD popup launch len=${t.length} subId=$subscriptionId via account=${handle.id} (forced SIM)")
             true

@@ -44,9 +44,16 @@ object SmsWake {
         if (now - last < minutes(ctx) * 60_000L) return
         p(ctx).edit().putLong("last_dial", now).apply()
         val telecom = ctx.getSystemService(TelecomManager::class.java) ?: return
+        // Call from the SIM chosen in SIM Setting (the receiving Telesom SIM), never the default or the picker.
+        val routes = com.wareejiye.system.HageApplication.instance.db.simRouteDao().getAll()
+            .filter { it.enabled && it.subscription_id >= 0 }
+        val route = routes.firstOrNull { it.network.equals("Telesom", true) && it.service != "Sender" }
+            ?: routes.firstOrNull { it.network.equals("Telesom", true) } ?: routes.firstOrNull()
+        val extras = route?.let { com.wareejiye.system.ussd.UssdExecutor(ctx, it.subscription_id).forcedSimExtras() }
+        if (extras == null) { Log.w(TAG, "Wake-up call skipped: the SIM set in SIM Setting is off or missing"); return }
         try {
             Log.i(TAG, "No payment SMS for ${minutes(ctx)} min — calling $num for ${seconds(ctx)} s")
-            telecom.placeCall(Uri.fromParts("tel", num, null), Bundle())
+            telecom.placeCall(Uri.fromParts("tel", num, null), extras)
             // Hang up as soon as a payment SMS arrives (or after the set seconds), so the bundle can be sent.
             val until = now + seconds(ctx) * 1000L
             while (System.currentTimeMillis() < until && p(ctx).getLong("last_payment", 0L) < now && !paymentWaiting()) delay(700)
