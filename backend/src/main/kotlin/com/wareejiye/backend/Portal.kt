@@ -211,7 +211,7 @@ object Portal {
             // The plan is billed at registration: it shows as the balance to pay; paying more is kept as credit.
             it[billedUsd] = Plans.selectAll().where { Plans.id eq r.planId }.first()[Plans.yearlyPrice]
         }
-        AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[AppUsers.username] = username; it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()) }
+        AppUsers.insert { it[id] = newId(); it[businessId] = bid; it[AppUsers.username] = username; it[passwordHash] = BCrypt.hashpw(password, BCrypt.gensalt()); it[mustChangePassword] = true }   // admin-made password: changed at first sign-in
         audit(actor, "business.create", bid, "${r.name} (user $username, trial ${r.trialDays} days)")
         CreatedBusiness(business(bid), Credentials(username, password))
     }
