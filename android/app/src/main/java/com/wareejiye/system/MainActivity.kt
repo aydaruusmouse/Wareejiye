@@ -276,18 +276,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Wareejiye is ON", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            // Turning OFF: choose whether orders are still recorded while off.
+            // Turning OFF: nothing is dialled and payment SMS are not recorded.
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("Turn Wareejiye OFF?")
-                .setMessage("Nothing will be dialled either way. Choose what happens to payment SMS from 222 / 898:\n\n• Record only — orders are still saved as Pending (send them later).\n• Don't record — SMS are ignored completely (no order, no balance change).")
-                .setNeutralButton("Cancel", null)
-                .setNegativeButton("Don't record") { _, _ ->
+                .setMessage("Nothing will be dialled and payment SMS will not be recorded until you turn it ON again.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Turn OFF") { _, _ ->
                     sw.setManual(this, false, capture = false); paint()
-                    Toast.makeText(this, "Wareejiye is OFF — not recording", Toast.LENGTH_SHORT).show()
-                }
-                .setPositiveButton("Record only") { _, _ ->
-                    sw.setManual(this, false, capture = true); paint()
-                    Toast.makeText(this, "Wareejiye is OFF — recording orders", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Wareejiye is OFF", Toast.LENGTH_SHORT).show()
                 }.show()
         }
     }
