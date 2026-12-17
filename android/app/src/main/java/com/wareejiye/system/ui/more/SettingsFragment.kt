@@ -95,7 +95,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         }
 
         binding.btnAccessibility.setOnClickListener {
-            AccessibilityPermissionHelper.openAccessibilitySettings(requireContext())
+            AccessibilityPermissionHelper.promptEnable(requireActivity())
         }
 
 

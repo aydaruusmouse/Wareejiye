@@ -24,13 +24,13 @@
     <string name="toast_accessibility_enabled">Accessibility enabled for Wareejiye.</string>
     <string name="btn_battery_unrestricted">Battery: Unrestricted</string>
     <string name="dialog_trigger_denial_title">Step 1 — Trigger (required once)</string>
-    <string name="dialog_trigger_denial_body">You installed Wareejiye from a link or file (not Google Play). Android blocks accessibility until you complete 3 steps.\n\nStep 1 — trigger the denial once:\n1. Tap Open accessibility below\n2. Downloaded apps → Wareejiye → turn ON\n3. You will see App was denied access — tap OK or Dismiss\n4. Press Back to return here for Step 2\n\nThis is required for APKs from Google Drive, WhatsApp, or USB. It is not a bug.</string>
+    <string name="dialog_trigger_denial_body">You installed Wareejiye from a link or file (not Google Play). Android blocks accessibility until you complete 3 steps.\n\nStep 1 — trigger the denial once:\n1. Tap Open accessibility below\n2. Installed apps (or Downloaded apps) → Wareejiye → turn ON\n3. You will see App was denied access — tap Close\n4. Press Back to return here for Step 2\n\nThis is required for APKs from Google Drive, WhatsApp, or USB. It is not a bug.</string>
     <string name="dialog_restricted_settings_title">Step 2 — Allow restricted settings</string>
     <string name="dialog_restricted_settings_body">You should see \"Controlled by restricted setting\" under Wareejiye in Accessibility — that means Step 1 is done.\n\n1. Tap Open app settings below\n2. On the Wareejiye app info screen, tap ⋮ (three dots, top-right)\n3. Tap Allow restricted settings\n4. Enter your phone PIN or fingerprint\n5. Press Back to Wareejiye — Step 3 opens automatically\n\nTecno / Infinix: Settings → Apps → Wareejiye → App info → ⋮ → Allow restricted settings. If ⋮ is missing, long-press the Wareejiye icon → App info → ⋮.</string>
     <string name="label_accessibility_restricted_hint">See \"Controlled by restricted setting\" under Wareejiye? Tap Step 2 below, or tap this message if you already saw \"App was denied access\".</string>
     <string name="toast_denial_acknowledged">Step 1 done. Now allow restricted settings (Step 2).</string>
     <string name="dialog_enable_accessibility_title">Step 3 — Enable Wareejiye</string>
-    <string name="dialog_enable_accessibility_body">1. Tap Open accessibility\n2. Downloaded apps → Wareejiye → ON\n3. Confirm Allow on the warning screen\n\nTap Battery: Unrestricted so Android does not suspend the app in the background (Tecno/Hiber).</string>
+    <string name="dialog_enable_accessibility_body">1. Tap Open accessibility\n2. Installed apps (or Downloaded apps) → Wareejiye → ON\n3. Tap Allow on \"Allow Wareejiye to have full control of your device?\"\n\nTap Battery: Unrestricted so Android does not suspend the app in the background (Tecno/Hiber).</string>
     <string name="label_accessibility_status_off">Accessibility: OFF — follow the 3 steps on the button below</string>
     <string name="label_accessibility_status_on">Accessibility: ON</string>
     <string name="hint_pin">Service PIN</string>

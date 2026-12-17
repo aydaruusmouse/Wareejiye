@@ -454,13 +454,14 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // Password was reset by admin and not changed yet (e.g. app reopened): the new-password page first.
         if (com.wareejiye.system.data.BackendSync.mustChangePassword(this)) { ChangePasswordActivity.start(this, null); finish() }
+        AccessibilityPermissionHelper.onHostResume(this)
     }
 
     private fun startServices() {
         HageMonitorService.start(this)
         if (!UssdAccessibilityService.isEnabled(this)) {
             Toast.makeText(this, R.string.toast_enable_accessibility, Toast.LENGTH_LONG).show()
-            AccessibilityPermissionHelper.openAccessibilitySettings(this)
+            AccessibilityPermissionHelper.promptEnable(this)   // guided: restricted settings first when needed
         }
     }
 

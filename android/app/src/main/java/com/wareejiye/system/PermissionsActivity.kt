@@ -31,6 +31,9 @@ class PermissionsActivity : AppCompatActivity() {
     )
     private val buttons = mutableMapOf<String, MaterialButton>()
     private lateinit var accBtn: MaterialButton
+    private var restrictedBtn: MaterialButton? = null
+    /** Android 13+ blocks accessibility for apps installed from a file/link until "Allow restricted settings". */
+    private fun needsRestricted() = AccessibilityPermissionHelper.requiresRestrictedSettingsStep(this)
 
     private val launcher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
 
@@ -65,8 +68,14 @@ class PermissionsActivity : AppCompatActivity() {
             return b
         }
         items.forEach { it -> buttons[it.title] = row(it.title, it.sub) { launcher.launch(it.perms) } }
-        accBtn = row("Accessibility", "Lets the app answer USSD menus for you") {
-            AccessibilityPermissionHelper.openAccessibilitySettings(this)
+        // Sideloaded APK on Android 13+: guided steps — open Accessibility (Android says "denied"), come back,
+        // open App info → ⋮ → Allow restricted settings, come back, then turn Accessibility ON.
+        if (needsRestricted() || AccessibilityPermissionHelper.isSideloadedInstall(this) && Build.VERSION.SDK_INT >= 33)
+            restrictedBtn = row("Restricted settings", "Needed on Android 13+ for apps installed outside Play Store") {
+                AccessibilityPermissionHelper.promptEnable(this)
+            }
+        accBtn = row("Accessibility service", "Reads and answers the USSD screens automatically") {
+            AccessibilityPermissionHelper.promptEnable(this)
         }
         root.addView(MaterialButton(this).apply {
             text = "Continue"; isAllCaps = false
@@ -81,7 +90,11 @@ class PermissionsActivity : AppCompatActivity() {
         refresh()
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    override fun onResume() {
+        super.onResume()
+        AccessibilityPermissionHelper.onHostResume(this)   // moves the guide to its next step
+        refresh()
+    }
 
     private fun refresh() {
         items.forEach { i ->
@@ -89,7 +102,10 @@ class PermissionsActivity : AppCompatActivity() {
             buttons[i.title]?.apply { text = if (ok) "Allowed ✓" else "Allow"; isEnabled = !ok }
         }
         val acc = UssdAccessibilityService.isEnabled(this)
+        val restrictedOk = acc || !needsRestricted()
+        restrictedBtn?.apply { text = if (restrictedOk) "Allowed ✓" else "Allow"; isEnabled = !restrictedOk }
         accBtn.text = if (acc) "On ✓" else "Turn on"; accBtn.isEnabled = !acc
+        accBtn.alpha = if (acc || restrictedOk) 1f else 0.55f   // greyed until restricted settings are allowed
     }
 
     private fun finishToApp() {
