@@ -218,7 +218,7 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts, BizUsers, BizCommands
+                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }

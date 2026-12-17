@@ -338,10 +338,7 @@ async function loadBusiness() {
     { name: "amount_usd", label: "Amount (USD)", type: "number", step: "0.01", value: b.yearly_price, required: true },
     { name: "note", label: "Note", value: `${b.plan_name} plan — next year` },
   ], async (d) => { await post(`/api/admin/businesses/${b.id}/charge`, { amount_usd: Number(d.amount_usd), note: d.note }); closeModal(); loadBusiness(); }, "Bill"));
-  $("#bPortal").textContent = b.portal_access ? "Turn off business portal" : "Allow business portal";
-  $("#bPortal").onclick = async () => {
-    if (!b.portal_access && !(await ask({ title: `Allow ${b.name} into the business portal?`, message: `They sign in at ${location.origin}/business with their app username (${b.username}) and password, and can add their own staff.`, ok: "Allow portal" }))) return;
-    await post(`/api/admin/businesses/${b.id}/${b.portal_access ? "portal-off" : "portal-on"}`); loadBusiness(); };
+
   $("#bToggle").textContent = b.status === "suspended" ? "Activate business" : b.status === "pending" ? "Reject (suspend)" : "Suspend business";
   $("#bApprove").classList.toggle("hidden", b.status !== "pending");
   $$("#subtabs button").forEach((x) => x.classList.toggle("active", x.dataset.sub === S.sub));
