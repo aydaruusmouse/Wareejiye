@@ -24,8 +24,8 @@ android {
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.0.0"
+        versionCode = 5
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -95,19 +95,19 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
 }
 
-// Each build also gives a named copy: app/build/outputs/Wareejiye/Wareejiye-<versionName>.apk (1.0, 1.1, 1.2 …).
+// Named copies go into app/build/outputs/apk/Wareejiya/ (one file per version: 1.0, 1.1, …).
 val namedApk = tasks.register<Copy>("namedApk") {
     val v = android.defaultConfig.versionName
     from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    into(layout.buildDirectory.dir("outputs/Wareejiye"))
-    rename { "Wareejiye-$v.apk" }
+    into(layout.buildDirectory.dir("outputs/apk/Wareejiya"))
+    rename { "Wareejiye-$v-debug.apk" }
 }
 afterEvaluate { tasks.named("assembleDebug") { finalizedBy(namedApk) } }
 
 val namedReleaseApk = tasks.register<Copy>("namedReleaseApk") {
     val v = android.defaultConfig.versionName
     from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
-    into(layout.buildDirectory.dir("outputs/Wareejiye"))
-    rename { "Wareejiye-$v-release.apk" }
+    into(layout.buildDirectory.dir("outputs/apk/Wareejiya"))
+    rename { "Wareejiye-$v.apk" }
 }
 afterEvaluate { tasks.named("assembleRelease") { finalizedBy(namedReleaseApk) } }
