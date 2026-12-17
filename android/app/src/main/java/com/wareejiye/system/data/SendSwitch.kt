@@ -13,14 +13,25 @@ object SendSwitch {
     private const val PREFS = "hage_send_switch"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The operator's own choice (default ON). */
-    fun manualOn(ctx: Context): Boolean = prefs(ctx).getBoolean("on", true)   // header pill: OFF = no dialling, no SMS capture
+    /** The operator's own choice (default ON). ON = dialling/sending active. */
+    fun manualOn(ctx: Context): Boolean = prefs(ctx).getBoolean("on", true)
+
+    /**
+     * Whether payment SMS are still captured and recorded as Pending orders while OFF.
+     * - ON: always true.
+     * - OFF (record only): true  — SMS captured, orders recorded, nothing dialled.
+     * - OFF (silent):       false — no capture, no record, no dialling.
+     */
+    fun captureOn(ctx: Context): Boolean = prefs(ctx).getBoolean("capture", true)
 
     /** When it was last switched OFF (orders since then are "received while off"). */
     fun offSince(ctx: Context): String? = prefs(ctx).getString("off_since", null)
 
-    fun setManual(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("on", on).apply {
+    /** [capture] only matters when turning OFF; turning ON always restores full capture. */
+    fun setManual(ctx: Context, on: Boolean, capture: Boolean = true) {
+        prefs(ctx).edit().apply {
+            putBoolean("on", on)
+            putBoolean("capture", if (on) true else capture)
             if (!on) putString("off_since", Instant.now().toString())
         }.apply()
     }
@@ -34,7 +45,8 @@ object SendSwitch {
     /** Why it is off, for the header / Home banner; null when on. */
     fun offReason(ctx: Context): String? = when {
         !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from Wareejiye admin" }
-        !manualOn(ctx) -> "Wareejiye is OFF — no dialling and payment SMS are not captured"
+        !manualOn(ctx) -> if (captureOn(ctx)) "Wareejiye is OFF — not sending; payment SMS are still recorded as Pending orders"
+                          else "Wareejiye is OFF — no dialling and payment SMS are not captured"
         else -> null
     }
 

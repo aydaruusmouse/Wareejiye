@@ -270,14 +270,24 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val on = sw.manualOn(this)
+            if (!on) {
+                // Turning ON goes direct — no popup.
+                sw.setManual(this, true); paint()
+                Toast.makeText(this, "Wareejiye is ON", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            // Turning OFF: choose whether orders are still recorded while off.
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(if (on) "Turn Wareejiye OFF?" else "Turn Wareejiye ON?")
-                .setMessage(if (on) "Nothing will be dialled and payment SMS from 222 / 898 will not be captured until you turn it ON again."
-                    else "Payment SMS are captured again and exchanges are sent automatically.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton(if (on) "Turn OFF" else "Turn ON") { _, _ ->
-                    sw.setManual(this, !on); paint()
-                    Toast.makeText(this, if (on) "Wareejiye is OFF" else "Wareejiye is ON", Toast.LENGTH_SHORT).show()
+                .setTitle("Turn Wareejiye OFF?")
+                .setMessage("Nothing will be dialled either way. Choose what happens to payment SMS from 222 / 898:\n\n• Record only — orders are still saved as Pending (send them later).\n• Don't record — SMS are ignored completely (no order, no balance change).")
+                .setNeutralButton("Cancel", null)
+                .setNegativeButton("Don't record") { _, _ ->
+                    sw.setManual(this, false, capture = false); paint()
+                    Toast.makeText(this, "Wareejiye is OFF — not recording", Toast.LENGTH_SHORT).show()
+                }
+                .setPositiveButton("Record only") { _, _ ->
+                    sw.setManual(this, false, capture = true); paint()
+                    Toast.makeText(this, "Wareejiye is OFF — recording orders", Toast.LENGTH_SHORT).show()
                 }.show()
         }
     }

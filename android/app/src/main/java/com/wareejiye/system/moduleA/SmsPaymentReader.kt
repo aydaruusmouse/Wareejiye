@@ -113,9 +113,10 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
 
     suspend fun processSms(sms: SmsMessageEntity): String? {
         if (sms.processed || sms.sim_type != "provider_a") return null
-        // Switched OFF from the header: payment SMS are not captured (no order, no balance change).
-        if (!com.wareejiye.system.data.SendSwitch.manualOn(com.wareejiye.system.HageApplication.instance)) {
-            Log.i(tag, "Switched OFF — SMS from ${sms.phone} not captured")
+        // OFF (silent): payment SMS are not captured (no order, no balance change).
+        // OFF (record only) keeps capturing — the order is recorded as Pending but nothing is dialled.
+        if (!com.wareejiye.system.data.SendSwitch.captureOn(com.wareejiye.system.HageApplication.instance)) {
+            Log.i(tag, "Switched OFF (silent) — SMS from ${sms.phone} not captured")
             db.smsDao().markProcessed(sms.id)
             return null
         }
