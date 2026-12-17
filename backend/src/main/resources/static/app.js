@@ -474,15 +474,23 @@ $("#bEdit").onclick = async () => {
     { name: "email", label: "Email (can sign in with it)", type: "email", value: b.email },
     { name: "plan_id", label: "Plan", options: planOptions(), value: b.plan_id },
     { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
-    { name: "steps_visible", label: "USSD step details in the app", value: b.steps_visible === false ? "hide" : "show",
-      options: [{ value: "show", label: "Show the steps" }, { value: "hide", label: "Hide — Merchant / Normal number only" }] },
-    { name: "min_slsh", label: "Minimum to receive — SLSH (0 = none)", type: "number", step: "any", value: b.min_slsh ?? 0 },
-    { name: "min_usd", label: "Minimum to receive — $ (0 = none)", type: "number", step: "any", value: b.min_usd ?? 0 },
-    { name: "min_visible", label: "Minimum to receive in the app", value: b.min_visible === false ? "hide" : "show",
-      options: [{ value: "show", label: "Show — the business can change it too" }, { value: "hide", label: "Hide" }] },
+    { html: `<div class="appctl">
+      <div class="appctl-h"><span class="appctl-ic"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></span>
+        <div><b>App controls</b><small>What this business's phone shows. Applied at its next sync.</small></div></div>
+      <label class="appctl-row"><span><b>USSD step details</b><small>Off = only the Merchant / Normal number choice</small></span>
+        <span class="switch"><input type="checkbox" name="steps_visible" value="show" ${b.steps_visible === false ? "" : "checked"}/><i></i></span></label>
+      <label class="appctl-row"><span><b>Minimum to receive in the app</b><small>On = the business can see and change it</small></span>
+        <span class="switch"><input type="checkbox" name="min_visible" value="show" ${b.min_visible === false ? "" : "checked"}/><i></i></span></label>
+      <div class="appctl-min"><div class="appctl-sub">Minimum to receive <small>0 = no minimum</small></div>
+        <div class="appctl-grid">
+          <div class="appctl-amt"><span class="cur slsh">SLSH</span><input name="min_slsh" type="number" step="any" min="0" value="${esc(b.min_slsh ?? 0)}"/></div>
+          <div class="appctl-amt"><span class="cur usd">$</span><input name="min_usd" type="number" step="any" min="0" value="${esc(b.min_usd ?? 0)}"/></div>
+        </div></div>
+    </div>` },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
     for (const k of ["min_slsh", "min_usd"]) d[k] = Math.max(0, parseFloat(d[k]) || 0);
+    d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
 $("#bReset").onclick = async () => {
