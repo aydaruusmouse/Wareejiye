@@ -222,7 +222,8 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 setImageResource(android.R.drawable.ic_menu_edit); contentDescription = "Edit text"
                 background = null; setColorFilter(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
                 setOnClickListener { editAutoText(key, sw.text.toString()) }
-            }, android.widget.LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()))
+            }, android.widget.LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()).apply { gravity = android.view.Gravity.CENTER_VERTICAL })
+            sw.minHeight = 0; sw.setPadding(sw.paddingLeft, 0, sw.paddingRight, 0)
             parent.addView(row, i)
         }
     }
@@ -576,7 +577,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val ctx = requireContext(); val d = resources.displayMetrics.density
         val root = (binding.root as android.view.ViewGroup).getChildAt(0) as? android.widget.LinearLayout ?: return
         val sectionTab = mapOf("USSD automation" to "exchange", "Security pins" to "security", "Automatic customer SMS" to "sms",
-            "SMS wake-up call" to "sms", "Cloud sync" to "exchange", "Exchange" to "exchange")
+            "SMS wake-up call" to "sms", "Cloud sync" to "none", "Exchange" to "exchange")
         // Split the Exchange card into its parts (Sending number · USSD steps · Minimum), each its own card.
         val exHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Exchange" }
         if (exHeader != null) {
@@ -669,7 +670,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 val horizontal = (v.parent as? android.widget.LinearLayout)?.orientation == android.widget.LinearLayout.HORIZONTAL
                 if (lp != null) {
                     if (horizontal) { lp.width = 0; lp.weight = 1f } else lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                    lp.height = (48 * d).toInt(); lp.topMargin = (10 * d).toInt()
+                    lp.height = (48 * d).toInt(); lp.topMargin = (10 * d).toInt(); lp.bottomMargin = 0
                     v.layoutParams = lp
                 }
             }
