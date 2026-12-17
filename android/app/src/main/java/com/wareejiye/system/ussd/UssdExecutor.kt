@@ -126,22 +126,22 @@ class UssdExecutor(
             val uri = Uri.parse("tel:${Uri.encode(t)}")
             // Force the SIM chosen in Hage (route/provider), even when the phone is set to "Ask always"
             // or another SIM is the default for calls.
-            val handle = phoneAccountForSub()
-            if (handle != null) {
-                val telecom = appContext.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
-                val extras = android.os.Bundle().apply {
-                    putParcelable(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
-                }
-                telecom.placeCall(uri, extras)
-                Log.d(TAG, "USSD popup launch len=${t.length} subId=$subscriptionId via account=${handle.id} (forced SIM)")
-                return true
+            // Never let the phone pick: no "Ask always" picker and no default SIM. If the chosen SIM is off or
+            // missing, nothing is dialed (better than sending from the wrong wallet).
+            if (subscriptionId < 0 || slotIndex() == null) {
+                Log.e(TAG, "USSD not dialed: the SIM chosen for this route (subId=$subscriptionId) is off or not in the phone")
+                return false
             }
-            val intent = Intent(Intent.ACTION_CALL, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                slotIndex()?.let { slot -> SLOT_EXTRAS.forEach { putExtra(it, slot) } }
+            val handle = phoneAccountForSub() ?: android.telecom.PhoneAccountHandle(
+                android.content.ComponentName("com.android.phone", "com.android.services.telephony.TelephonyConnectionService"),
+                subscriptionId.toString())
+            val telecom = appContext.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager
+            val extras = android.os.Bundle().apply {
+                putParcelable(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+                slotIndex()?.let { slot -> SLOT_EXTRAS.forEach { k -> putInt(k, slot) } }
             }
-            appContext.startActivity(intent)
-            Log.w(TAG, "USSD popup launch len=${t.length} subId=$subscriptionId — no phone account found, used slot extras")
+            telecom.placeCall(uri, extras)
+            Log.d(TAG, "USSD popup launch len=${t.length} subId=$subscriptionId via account=${handle.id} (forced SIM)")
             true
         } catch (e: SecurityException) {
             Log.e(TAG, "USSD popup launch denied", e)
