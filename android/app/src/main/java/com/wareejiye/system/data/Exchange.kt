@@ -171,6 +171,7 @@ object Exchange {
             saveMinimum(ctx, account.optDouble("min_slsh", 0.0), account.optDouble("min_usd", 0.0), belowMinAction(ctx))
             prefs(ctx).edit().putString("min_at_applied", minAt).apply()
         }
+        runCatching { com.wareejiye.system.ui.more.SupportInfo.save(ctx, account) }
         val all = account.optJSONObject("ussd_steps") ?: return
         for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER)) {
             val m = all.optJSONObject(type) ?: continue

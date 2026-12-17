@@ -908,7 +908,7 @@ $("#repPrint").onclick = () => window.print();
 // ---------------- Configuration page: dollar rate, payment collector, renewal numbers, periods & reminders ----------------
 async function loadConfig() {
   const v = await api("/api/admin/renew-settings"); S.cfg = v;
-  ["#cfgRate", "#cfgMerchant", "#cfgPrices"].forEach((f) => $$(`${f} [name]`).forEach((i) => (i.value = v[i.name] ?? "")));
+  ["#cfgRate", "#cfgMerchant", "#cfgSupport", "#cfgPrices"].forEach((f) => $$(`${f} [name]`).forEach((i) => (i.value = v[i.name] ?? "")));
   cfgPreview();
   const o = await api("/api/admin/overview").catch(() => null);
   if (o) { S.collectorKey = o.collector_key; $("#ovMini").innerHTML = `<div>Phones online<b>${o.phones_online}</b></div><div>Unassigned payments<b>${o.unassigned_payments}</b></div>`; }
@@ -922,7 +922,7 @@ function cfgPreview() {
     ${m ? `1 month <b>${money((yearly * m) / 100)}</b>` : "1 month hidden"} · ${h ? `6 months <b>${money((yearly * h) / 100)}</b>` : "6 months hidden"} · 1 year <b>${money(yearly)}</b>` : "";
 }
 $$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input", cfgPreview));
-["#cfgRate", "#cfgMerchant", "#cfgPrices"].forEach((sel) => {
+["#cfgRate", "#cfgMerchant", "#cfgSupport", "#cfgPrices"].forEach((sel) => {
   $(sel).addEventListener("submit", async (e) => {
     e.preventDefault();
     const ok = $(`${sel} .cfg-ok`); ok.className = "cfg-ok"; ok.textContent = "Saving…";
@@ -930,7 +930,7 @@ $$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input"
       const data = Object.fromEntries(new FormData(e.target));
       if (data.slsh_per_usd !== undefined && !(Number(data.slsh_per_usd) > 0)) throw new Error("Enter the SLSH for $1");
       S.cfg = await post("/api/admin/renew-settings", { ...S.cfg, ...data });
-      ok.classList.add("good"); ok.textContent = "✓ Saved — used for subscription prices";
+      ok.classList.add("good"); ok.textContent = sel === "#cfgSupport" ? "✓ Saved — phones update at their next sync" : "✓ Saved — used for subscription prices";
     } catch (err) { ok.classList.add("bad"); ok.textContent = err.message; }
   });
 });

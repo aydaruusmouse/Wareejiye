@@ -322,7 +322,9 @@ object Portal {
         "renew_zaad_ussd" to "", "renew_edahab_ussd" to "",          // e.g. *223*{MERCHANT}*{AMOUNT}# — blank = show number only
         "renew_pct_month" to "10", "renew_pct_6month" to "55", "renew_grace_days" to "3",
         "renew_remind_days" to "5", "renew_remind_time" to "09:00",  // daily reminder: N days before expiry, at this local time
-        "slsh_per_usd" to "8500"                                       // dollar rate: SLSH for $1 (portal + phones)
+        "slsh_per_usd" to "8500",                                      // dollar rate: SLSH for $1 (portal + phones)
+        // Support contacts shown on the app's Support page and "Need help?" popup (blank = hidden)
+        "support_phone" to "+252639666639", "support_whatsapp" to "+252656265990", "support_email" to ""
     )
     fun setting(key: String): String = transaction {
         Settings.selectAll().where { Settings.key eq key }.firstOrNull()?.get(Settings.value) ?: RENEW_DEFAULTS[key].orEmpty()
@@ -414,7 +416,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

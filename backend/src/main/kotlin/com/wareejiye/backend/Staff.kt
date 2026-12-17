@@ -217,6 +217,7 @@ object Staff {
     /** Which permission each renewal/configuration setting needs. */
     fun settingPerm(key: String) = when {
         key == "slsh_per_usd" -> "config.rate"
+        key.startsWith("support_") -> "config.merchant"
         key.endsWith("_merchant") || key.endsWith("_ussd") -> "config.merchant"
         else -> "config.prices"
     }

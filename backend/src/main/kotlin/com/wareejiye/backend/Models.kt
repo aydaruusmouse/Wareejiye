@@ -46,6 +46,9 @@ data class AccountDto(
     @SerialName("ussd_steps_at") val ussdStepsAt: String = "",
     @SerialName("ussd_steps_show") val ussdStepsShow: Boolean = true,
     @SerialName("min_show") val minShow: Boolean = true,
+    @SerialName("support_phone") val supportPhone: String = "",
+    @SerialName("support_whatsapp") val supportWhatsapp: String = "",
+    @SerialName("support_email") val supportEmail: String = "",
     @SerialName("min_slsh") val minSlsh: Double = 0.0,
     @SerialName("min_usd") val minUsd: Double = 0.0,
     @SerialName("min_at") val minAt: String = ""

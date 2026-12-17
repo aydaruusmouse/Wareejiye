@@ -16,9 +16,21 @@ import com.wareejiye.system.R
 
 /** App support contacts. Fill these in to show the cards; blank ones stay hidden. */
 object SupportInfo {
-    const val PHONE = "+252639666639"
-    const val WHATSAPP = "+252656265990"
-    const val EMAIL = ""  // TODO: Wareejiye support email
+    /** Set in the portal (Configuration → General → Support channels), saved at sync; these are the defaults. */
+    private fun get(key: String, def: String): String =
+        com.wareejiye.system.HageApplication.instance.getSharedPreferences("wareejiye_support", android.content.Context.MODE_PRIVATE)
+            .getString(key, def).orEmpty()
+    val PHONE get() = get("support_phone", "+252639666639")
+    val WHATSAPP get() = get("support_whatsapp", "+252656265990")
+    val EMAIL get() = get("support_email", "")
+
+    fun save(ctx: android.content.Context, account: org.json.JSONObject) {
+        if (!account.has("support_phone")) return
+        ctx.getSharedPreferences("wareejiye_support", android.content.Context.MODE_PRIVATE).edit()
+            .putString("support_phone", account.optString("support_phone"))
+            .putString("support_whatsapp", account.optString("support_whatsapp"))
+            .putString("support_email", account.optString("support_email")).apply()
+    }
 }
 
 /** "Need help?" popup used on Sign in / Create account / Setup: WhatsApp · Call · Email. */

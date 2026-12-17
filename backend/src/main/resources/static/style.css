@@ -756,3 +756,5 @@ table.stmt td { padding: 9px 20px; } table.stmt tr.total td { border-top: 2px so
 .appctl-amt .cur { display: grid; place-items: center; min-width: 52px; font-size: 12px; font-weight: 700; }
 .appctl-amt .cur.slsh { background: #E6F6F3; color: #0F766E; } .appctl-amt .cur.usd { background: #EEF0FF; color: #4F46E5; }
 .appctl-amt input { border: 0 !important; box-shadow: none !important; margin: 0 !important; flex: 1; min-width: 0; font-weight: 600; }
+
+.cfg-fields label.full { grid-column: 1 / -1; }
