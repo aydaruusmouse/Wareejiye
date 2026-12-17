@@ -14,7 +14,7 @@ object SendSwitch {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** The operator's own choice (default ON). */
-    fun manualOn(ctx: Context): Boolean = true   // no manual switch: only expiry / suspension turn sending off
+    fun manualOn(ctx: Context): Boolean = prefs(ctx).getBoolean("on", true)   // header pill: OFF = no dialling, no SMS capture
 
     /** When it was last switched OFF (orders since then are "received while off"). */
     fun offSince(ctx: Context): String? = prefs(ctx).getString("off_since", null)
@@ -34,7 +34,7 @@ object SendSwitch {
     /** Why it is off, for the header / Home banner; null when on. */
     fun offReason(ctx: Context): String? = when {
         !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from Wareejiye admin" }
-        !manualOn(ctx) -> "Sending is OFF — payments are kept as Pending orders"
+        !manualOn(ctx) -> "Wareejiye is OFF — no dialling and payment SMS are not captured"
         else -> null
     }
 

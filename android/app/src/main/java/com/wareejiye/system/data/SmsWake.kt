@@ -36,7 +36,7 @@ object SmsWake {
 
     /** Called from the monitor loop; dials when the quiet time has passed. [busy] = a bundle is being sent right now. */
     suspend fun checkAndDial(ctx: Context, busy: Boolean, paymentWaiting: suspend () -> Boolean = { false }) {
-        if (!enabled(ctx) || busy) return
+        if (!enabled(ctx) || busy || !SendSwitch.manualOn(ctx)) return
         val num = number(ctx).filter { it.isDigit() || it == '*' || it == '#' }
         if (num.isEmpty()) return
         val now = System.currentTimeMillis()

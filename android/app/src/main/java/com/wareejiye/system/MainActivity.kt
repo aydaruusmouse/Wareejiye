@@ -269,10 +269,16 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("OK", null).show()
                 return@setOnClickListener
             }
+            val on = sw.manualOn(this)
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle("Sending is ON")
-                .setMessage("Bundles are sent automatically. Sending stops only when the subscription expires or the account is suspended by Wareejiye admin.")
-                .setPositiveButton("OK", null).show()
+                .setTitle(if (on) "Turn Wareejiye OFF?" else "Turn Wareejiye ON?")
+                .setMessage(if (on) "Nothing will be dialled and payment SMS from 222 / 898 will not be captured until you turn it ON again."
+                    else "Payment SMS are captured again and exchanges are sent automatically.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton(if (on) "Turn OFF" else "Turn ON") { _, _ ->
+                    sw.setManual(this, !on); paint()
+                    Toast.makeText(this, if (on) "Wareejiye is OFF" else "Wareejiye is ON", Toast.LENGTH_SHORT).show()
+                }.show()
         }
     }
 

@@ -113,6 +113,12 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
 
     suspend fun processSms(sms: SmsMessageEntity): String? {
         if (sms.processed || sms.sim_type != "provider_a") return null
+        // Switched OFF from the header: payment SMS are not captured (no order, no balance change).
+        if (!com.wareejiye.system.data.SendSwitch.manualOn(com.wareejiye.system.HageApplication.instance)) {
+            Log.i(tag, "Switched OFF — SMS from ${sms.phone} not captured")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
         if (isPaymentSender(sms.phone)) com.wareejiye.system.data.SmsWake.markPayment(com.wareejiye.system.HageApplication.instance)
         // Every 222 / 898 SMS (received or sent) carries the new wallet balance: Dollar and/or Shilling.
         if (isPaymentSender(sms.phone)) runCatching {
