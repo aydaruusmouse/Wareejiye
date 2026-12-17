@@ -134,6 +134,13 @@ object Transactions : Table("transactions") {
     val failureReason = text("failure_reason").nullable()
     val createdAt = varchar("created_at", 40)
     val processTime = varchar("process_time", 40).nullable()
+    // Exchange orders: currency received, rate used, amount paid back and its currency, payout Tix.
+    val currency = varchar("currency", 8).default("USD")
+    val exchangeRate = double("exchange_rate").default(0.0)
+    val payoutAmount = double("payout_amount").default(0.0)
+    val payoutCurrency = varchar("payout_currency", 8).default("")
+    val payoutRef = varchar("payout_ref", 64).default("")
+    val holdReason = varchar("hold_reason", 64).default("")
     override val primaryKey = PrimaryKey(id)
 }
 

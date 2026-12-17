@@ -77,11 +77,15 @@
         <div id="page-overview" class="page">
           <div class="kpis" id="ovKpis"></div>
           <div class="grid-ov">
+            <div class="card rateboard"><div class="card-h"><div><h3>Today's exchange rates</h3><small class="muted" id="rbWhen">Applied to every business</small></div><button class="link" data-goto="rates">Change rates</button></div><div class="card-b" id="rateBoard"></div></div>
+            <div class="card"><div class="card-h"><div><h3>Money flow today</h3><small class="muted">Transferred orders, all businesses</small></div></div><div class="card-b" id="ovFlow"></div></div>
+          </div>
+          <div class="grid-ov">
             <div class="card"><div class="card-h"><div><h3>Income</h3><small class="muted">Subscription payments, last 12 months</small></div><b id="incTotals"></b></div><div class="card-b"><div id="incChart" class="vchart"></div></div></div>
             <div class="card"><div class="card-h"><div><h3>Businesses by status</h3><small class="muted">Right now</small></div></div><div class="card-b"><div id="stateDonut"></div></div></div>
           </div>
           <div class="card">
-            <div class="card-h"><div><h3>Sales by business</h3><small class="muted">Bundle sales reported by each business's phone</small></div>
+            <div class="card-h"><div><h3>Exchange volume by business</h3><small class="muted">Transferred orders reported by each business's phone (volume in $)</small></div>
               <div class="seg" id="salesRange"><button data-sr="today">Today</button><button data-sr="7">7 days</button><button class="active" data-sr="month">Month</button><button data-sr="year">Year</button></div></div>
             <div class="table-wrap"><table id="salesTable"></table></div>
           </div>
@@ -136,7 +140,7 @@
 
           <div class="tabs" id="subtabs">
             <button data-sub="summary" class="active">Summary</button>
-            <button data-sub="transactions">Transactions</button>
+            <button data-sub="transactions">Orders</button>
             <button data-sub="customers">Customers</button>
             <button data-sub="bpayments">Payments</button>
             <button data-sub="devices">Phones</button>
@@ -151,28 +155,28 @@
           <div id="sub-summary" class="sub">
             <div class="kpis" id="sKpis"></div>
             <div class="grid-ov">
-              <div class="card"><div class="card-h"><h3>Sales by day</h3></div><div class="card-b"><div id="sChart" class="vchart"></div></div></div>
+              <div class="card"><div class="card-h"><div><h3>Volume by day</h3><small class="muted">Transferred orders, value in $</small></div></div><div class="card-b"><div id="sChart" class="vchart"></div></div></div>
               <div class="card">
-                <div class="card-h"><h3>Reseller balance</h3><b id="sBalance">—</b></div>
-                <div class="card-b"><div id="sSims" class="sim-list"></div><h4 class="sub-h">Top packages</h4><table id="sTop" class="compact"></table></div>
+                <div class="card-h"><div><h3>Money flow</h3><small class="muted">In this period</small></div></div>
+                <div class="card-b"><div id="sFlow"></div><h4 class="sub-h">SIMs</h4><div id="sSims" class="sim-list"></div><h4 class="sub-h">Order sizes</h4><table id="sTop" class="compact"></table></div>
               </div>
             </div>
             <div class="card">
-              <div class="card-h"><div><h3>Customers in this period</h3><small class="muted">Sender, recharge numbers, bundles and results</small></div>
-                <div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="custStatSearch" placeholder="Search sender, recharge or bundle" /></div></div>
+              <div class="card-h"><div><h3>Customers in this period</h3><small class="muted">Who exchanged, how much and how it went</small></div>
+                <div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="custStatSearch" placeholder="Search sender or receive number" /></div></div>
               <div class="table-wrap"><table id="sCust"></table></div>
             </div>
           </div>
           <div id="sub-transactions" class="sub hidden">
             <div class="card">
               <div class="card-h filters">
-                <div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="txSearch" placeholder="Search sender, recharge or service" /></div>
-                <select id="txStatus"><option>All</option><option>Successful</option><option>Unsuccessful</option><option>Pending</option><option>Processing</option><option>Invalid</option><option>Blocked</option><option>Scheduled</option></select>
+                <div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="txSearch" placeholder="Search sender, receive number, Tix or note" /></div>
+                <select id="txStatus"><option>All</option><option>Transferred</option><option>Processing</option><option>Pending</option><option>Unsuccessful</option><option>Refunded</option><option>Cancelled</option></select>
               </div>
               <div class="table-wrap"><table id="txTable"></table></div>
             </div>
           </div>
-          <div id="sub-customers" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="custTable" placeholder="Search name, sender, recharge or package" /></div><select class="tfilter-sel" data-table="custTable"><option value="">All statuses</option><option>Active</option><option>Inactive</option><option>Blocked</option></select><span style="flex:1"></span><button class="btn ghost" id="custExport">&#11015; Export CSV</button></div><div class="table-wrap"><table id="custTable"></table></div></div></div>
+          <div id="sub-customers" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="custTable" placeholder="Search name, sender or receive number" /></div><select class="tfilter-sel" data-table="custTable"><option value="">All statuses</option><option>Active</option><option>Inactive</option><option>Blocked</option></select><span style="flex:1"></span><button class="btn ghost" id="custExport">&#11015; Export CSV</button></div><div class="table-wrap"><table id="custTable"></table></div></div></div>
           <div id="sub-bpayments" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="bPayTable" placeholder="Search amount, method, payer or reference" /></div></div><div class="table-wrap"><table id="bPayTable"></table></div></div></div>
           <div id="sub-devices" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="devTable" placeholder="Search phone, app version or status" /></div><select class="tfilter-sel" data-table="devTable"><option value="">All</option><option>Active</option><option>Signed out</option></select></div><div class="table-wrap"><table id="devTable"></table></div></div></div>
           <div id="sub-bactivity" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="bAuditTable" placeholder="Search who, action or detail" /></div></div><div class="table-wrap"><table id="bAuditTable"></table></div></div></div>

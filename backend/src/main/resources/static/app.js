@@ -205,24 +205,33 @@ function periodOf(kind) {
   if (kind === "year") f = new Date(t.getFullYear(), 0, 1);
   return `from=${ymd(f)}&to=${ymd(t)}`;
 }
+const slsh = (n) => "SLSH " + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 0 });
+const usd = (n) => money(n);
+const STATUS_LABEL = { Successful: "Transferred", TimedOut: "Unsuccessful", Scheduled: "Pending", PreOrder: "Pending" };
+const stLabel = (s) => STATUS_LABEL[s] || s;
+/** Two-way flow: $ in → SLSH out, SLSH in → $ out. */
+function flowHtml(f, extra = "") {
+  const lane = (inV, outV, cls, title) => `<div class="lane ${cls}"><div class="lt">${title}</div><div class="lr"><div><small>Received</small><b>${inV}</b></div><span class="arr">&rarr;</span><div><small>Paid out</small><b>${outV}</b></div></div></div>`;
+  return `<div class="flow">${lane(usd(f.usd_in), slsh(f.slsh_out), "l-usd", "Dollar &rarr; Shilling")}${lane(slsh(f.slsh_in), usd(f.usd_out), "l-slsh", "Shilling &rarr; Dollar")}</div>${extra}`;
+}
 const counts = (ok, bad, pen) => `<td class="n-ok">${ok}</td><td class="n-bad">${bad}</td><td class="n-pen">${pen}</td>`;
 async function loadSales() {
   const rows = await api(`/api/admin/sales?${periodOf(S.salesRange)}`);
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
-  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Total sales</th><th>Transfers</th><th>Customers</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th></tr>` +
-    (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${num(r.sales)}</b></td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
-      (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${num(sum("sales"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
-      `<tr><td colspan="8" class="empty">No businesses yet</td></tr>`);
+  $("#salesTable").innerHTML = `<tr><th>Business</th><th>State</th><th>Volume</th><th>$ received</th><th>SLSH received</th><th>Orders</th><th>Customers</th><th>Transferred</th><th>Unsuccessful</th><th>Waiting</th></tr>` +
+    (rows.map((r) => `<tr class="click" data-biz="${r.id}"><td><div class="cell-biz"><div class="avatar">${esc(initials(r.name))}</div><b>${esc(r.name)}</b></div></td><td>${stateBadge(r.state)}</td><td><b>${usd(r.sales)}</b></td><td>${usd(r.usd_in)}</td><td>${slsh(r.slsh_in)}</td><td>${r.transfers}</td><td>${r.customers}</td>${counts(r.successful, r.unsuccessful, r.pending)}</tr>`).join("") +
+      (rows.length > 1 ? `<tr class="tot"><td>Total</td><td></td><td>${usd(sum("sales"))}</td><td>${usd(sum("usd_in"))}</td><td>${slsh(sum("slsh_in"))}</td><td>${sum("transfers")}</td><td>${sum("customers")}</td>${counts(sum("successful"), sum("unsuccessful"), sum("pending"))}</tr>` : "") ||
+      `<tr><td colspan="10" class="empty">No businesses yet</td></tr>`);
   bindBizClicks();
 }
 $$("[data-sr]").forEach((b) => (b.onclick = () => { S.salesRange = b.dataset.sr; $$("[data-sr]").forEach((x) => x.classList.toggle("active", x === b)); loadSales(); }));
 
 function renderCustStats() {
   const q = $("#custStatSearch").value.toLowerCase();
-  const rows = (S.custStats || []).filter((c) => !q || [c.sender, c.recharge, c.bundles].join(" ").toLowerCase().includes(q));
-  $("#sCust").innerHTML = `<tr><th>Sender</th><th>Recharge</th><th>Bundles</th><th>Transfers</th><th>Total sales</th><th>Successful</th><th>Unsuccessful</th><th>Pending</th><th>Last</th></tr>` +
-    (rows.map((c) => `<tr><td><b>${esc(c.sender)}</b></td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.bundles) || "—"}</td><td>${c.count}</td><td><b>${num(c.total)}</b></td>${counts(c.successful, c.unsuccessful, c.pending)}<td>${when(c.last_at)}</td></tr>`).join("") ||
-      `<tr><td colspan="9" class="empty">No customers in this period</td></tr>`);
+  const rows = (S.custStats || []).filter((c) => !q || [c.sender, c.recharge].join(" ").toLowerCase().includes(q));
+  $("#sCust").innerHTML = `<tr><th>Sender</th><th>Receive number</th><th>Orders</th><th>Volume</th><th>$ received</th><th>SLSH received</th><th>Transferred</th><th>Unsuccessful</th><th>Waiting</th><th>Last</th></tr>` +
+    (rows.map((c) => `<tr><td><b>${esc(c.sender)}</b></td><td>${esc(c.recharge) || "—"}</td><td>${c.count}</td><td><b>${usd(c.total)}</b></td><td>${usd(c.usd_in)}</td><td>${slsh(c.slsh_in)}</td>${counts(c.successful, c.unsuccessful, c.pending)}<td>${when(c.last_at)}</td></tr>`).join("") ||
+      `<tr><td colspan="10" class="empty">No customers in this period</td></tr>`);
 }
 $("#custStatSearch").oninput = renderCustStats;
 
@@ -231,8 +240,19 @@ async function loadOverview() {
   $("#ovKpis").innerHTML =
     kpiCard("Businesses", o.businesses, `${o.active} active · ${o.suspended} suspended`, "#0F172A", "biz", o.phones_online + " online") +
     kpiCard("Income this month", money(o.income_month), `${money(o.income_year)} this year`, "#0D9488", "money") +
-    kpiCard("Transfers today", num(o.transfers_today), "bundles sent by all businesses", "#059669", "send", o.success_rate_today + "% ok") +
+    kpiCard("Exchanges today", num(o.transfers_today), `${o.waiting_now} waiting right now`, "#059669", "send", o.success_rate_today + "% ok") +
     kpiCard("Needs attention", o.pending + o.expiring + o.expired, `${o.pending} pending · ${o.expiring} expiring · ${o.expired} expired`, "#DC2626", "alert", o.pending ? o.pending + " to approve" : "");
+  const tiers = (o.rates || []).filter((r) => r.rate > 0 || r.sell > 0);
+  const range = (r) => r.max > 0 ? `$${num(r.min)} – $${num(r.max)}` : `$${num(r.min)} and more`;
+  $("#rbWhen").textContent = o.rates_updated_at ? "Applied to every business · updated " + when(o.rates_updated_at) : "Applied to every business";
+  $("#rateBoard").innerHTML = tiers.length ? `<div class="rb">${tiers.map((r) => `<div class="rb-row"><span class="rb-range">${range(r)}</span>
+      <span class="rb-buy" title="Customer sends $">$1 &rarr; <b>${r.rate > 0 ? num(r.rate) : "—"}</b></span>
+      <span class="rb-sell" title="Customer sends SLSH">${r.sell > 0 ? `<b>${num(r.sell)}</b> &rarr; $1` : "—"}</span>
+      <span class="rb-gap">${r.rate > 0 && r.sell > 0 ? "margin " + num(r.sell - r.rate) : ""}</span></div>`).join("")}</div>
+      <div class="rb-key"><span class="k-buy">Customer sends $, gets SLSH</span><span class="k-sell">Customer sends SLSH, gets $</span></div>`
+    : `<div class="empty">No rates yet — <button class="link" data-goto="rates">set the rates</button>; until then phones keep orders waiting.</div>`;
+  $("#ovFlow").innerHTML = flowHtml({ usd_in: o.usd_in_today, slsh_in: o.slsh_in_today, usd_out: o.usd_out_today, slsh_out: o.slsh_out_today });
+  $$("#page-overview [data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
   const st = [["Active", o.active, "#059669"], ["Expiring", o.expiring, "#D97706"], ["Expired", o.expired, "#DC2626"], ["Suspended", o.suspended, "#6B7280"], ["Pending", o.pending || 0, "#2F6FEB"]];
   const tot = st.reduce((t, x) => t + x[1], 0); let acc = 0;
   const grad = tot ? st.map(([, v, c]) => { const a0 = acc; acc += (v / tot) * 360; return `${c} ${a0}deg ${acc}deg`; }).join(",") : "#EEF0F5 0deg 360deg";
@@ -333,28 +353,40 @@ async function loadSub() {
   const base = `/api/admin/businesses/${S.biz}`;
   if (S.sub === "summary") {
     const s = await api(`${base}/summary?${range()}`);
-    $("#sBalance").textContent = money(s.reseller_balance);
-    $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${money(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
-    $("#sKpis").innerHTML = kpiCard("Sales", num(s.sales), "in this period", "#0D9488", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} ordered in this period`, "#0F172A", "users") +
-      [["Successful", "#059669", "ok"], ["Unsuccessful", "#DC2626", "x"], ["Pending", "#D97706", "clock"], ["Invalid", "#7C3AED", "alert"]].map(([n, c, i]) => kpiCard(n, s.counts[n] || 0, "amount " + num((s.status_amounts || {})[n] || 0), c, i)).join("");
+    const f = s.flow || {};
+    const rateLine = [f.avg_buy_rate ? `avg $1 &rarr; ${num(Math.round(f.avg_buy_rate))}` : "", f.avg_sell_rate ? `avg ${num(Math.round(f.avg_sell_rate))} &rarr; $1` : ""].filter(Boolean).join(" · ");
+    $("#sFlow").innerHTML = flowHtml(f, `<div class="mini">${rateLine ? `<div>Rates used<b>${rateLine}</b></div>` : ""}<div>Kept in customer wallets<b>${usd(f.usd_held)} · ${slsh(f.slsh_held)}</b></div><div>Refunded<b>${usd(f.usd_refunded)} · ${slsh(f.slsh_refunded)}</b></div></div>`);
+    $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${num(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
+    const c = (n) => (s.counts[n] || 0), a = (n) => ((s.status_amounts || {})[n] || 0);
+    $("#sKpis").innerHTML = kpiCard("Volume", usd(s.sales), "transferred orders, value in $", "#0D9488", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} exchanged in this period`, "#0F172A", "users") +
+      kpiCard("Transferred", c("Transferred") + c("Successful"), usd(a("Transferred") + a("Successful")), "#059669", "ok") +
+      kpiCard("Unsuccessful", c("Unsuccessful") + c("TimedOut"), usd(a("Unsuccessful") + a("TimedOut")), "#DC2626", "x") +
+      kpiCard("Waiting", c("Pending") + c("Processing"), "pending or awaiting ZAAD SMS", "#D97706", "clock") +
+      kpiCard("Refunded", c("Refunded"), usd(a("Refunded")) + (c("Cancelled") ? ` · ${c("Cancelled")} cancelled` : ""), "#7C3AED", "alert");
     S.custStats = s.customer_stats || []; renderCustStats();
     const top = Math.max(4, Math.ceil(Math.max(0, ...s.daily_sales.map((d) => d.amount)) / 4) * 4);
     $("#sChart").innerHTML = s.daily_sales.length
       ? [0, 1, 2, 3, 4].map((i) => `<span class="yl" style="bottom:calc(26px + ${i * 25}% - ${i * 32 / 4}px)">${num((top * i) / 4)}</span>`).join("") +
-        s.daily_sales.map((d) => `<div class="col" title="${d.day}: ${num(d.amount)} (${d.count} transfers)"><i style="height:${(d.amount / top) * 100}%"></i><span>${d.day.slice(8)}</span></div>`).join("")
-      : `<div class="empty">No sales in this period</div>`;
-    $("#sTop").innerHTML = `<tr><th>Package</th><th>Sent</th><th class="num">Amount</th></tr>` + (s.top_packages.map((p) => `<tr><td><b>${esc(p.day)}</b></td><td>${p.count}</td><td class="num">${num(p.amount)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">—</td></tr>`);
+        s.daily_sales.map((d) => `<div class="col" title="${d.day}: ${usd(d.amount)} (${d.count} orders)"><i style="height:${(d.amount / top) * 100}%"></i><span>${d.day.slice(8)}</span></div>`).join("")
+      : `<div class="empty">No transferred orders in this period</div>`;
+    $("#sTop").innerHTML = `<tr><th>Size</th><th>Orders</th><th class="num">Volume</th></tr>` + (s.top_packages.map((p) => `<tr><td><b>${esc(p.day)}</b></td><td>${p.count}</td><td class="num">${usd(p.amount)}</td></tr>`).join("") || `<tr><td colspan="3" class="empty">—</td></tr>`);
   }
   if (S.sub === "transactions") {
     const rows = await api(`${base}/transactions?${range()}&status=${encodeURIComponent($("#txStatus").value)}&q=${encodeURIComponent($("#txSearch").value.trim())}`);
-    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Recharge</th><th>Service</th><th>Price</th><th>SIM</th><th>Reason</th></tr>` +
-      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(t.status)}">${esc(t.status)}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td>
-        <td>${esc(t.service) || "—"}</td><td>${num(t.price)}</td><td>${esc(t.sim_no) || "—"}</td><td class="muted">${esc(t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">No records</td></tr>`);
+    const amt = (v, cur) => (cur === "SLSH" ? slsh(v) : usd(v));
+    const tix = (r) => (r && !r.startsWith("await:") ? esc(r) : "—");
+    const held = { below_minimum: "Kept in wallet", refund_requested: "Refund queued", no_exchange_rate: "No rate", auto_send_off: "Sending off" };
+    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Receive number</th><th class="num">Received</th><th class="num">Rate</th><th class="num">Paid out</th><th>Tix</th><th>Note</th></tr>` +
+      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td>
+        <td class="num"><b>${amt(t.price, t.currency)}</b></td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td><td class="num">${t.payout_amount ? amt(t.payout_amount, t.payout_currency) : "—"}</td>
+        <td>${tix(t.payout_ref)}</td><td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No orders</td></tr>`);
   }
   if (S.sub === "customers") {
     const rows = await api(`${base}/customers`); S.custRows = rows; S.custShow = 10;
-    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Recharge</th><th>Package category</th><th>SIM</th><th>Status</th></tr>` +
-      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.package) || "—"}</td><td>${esc(c.provider) || "—"}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No customers synced yet</td></tr>`);
+    const wallet = (c) => [Number(c.usd_held) ? usd(c.usd_held) : "", Number(c.slsh_held) ? slsh(c.slsh_held) : ""].filter(Boolean).join(" · ");
+    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Receive number</th><th>Orders</th><th class="num">$ received</th><th class="num">SLSH received</th><th>In wallet</th><th>Last order</th><th>Status</th></tr>` +
+      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.orders)}</td><td class="num">${usd(c.usd_in)}</td><td class="num">${slsh(c.slsh_in)}</td>
+        <td>${wallet(c) ? `<span class="wallet-chip">${wallet(c)}</span>` : "—"}</td><td>${when(c.last_at)}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No customers synced yet</td></tr>`);
   }
   if (S.sub === "bpayments") $("#bPayTable").innerHTML = payRows(await api(`${base}/payments`), false);
   if (S.sub === "devices") {
@@ -405,13 +437,13 @@ $$("select.tfilter-sel").forEach((s) => (s.onchange = applyTableFilters));
 $("#custExport").onclick = () => {
   const q = $('input.tfilter[data-table="custTable"]').value.trim().toLowerCase();
   const st = $('select.tfilter-sel[data-table="custTable"]').value.toLowerCase();
-  const pick = (c) => [c.name, c.phone, c.recharge, c.package, c.provider, c.status];
+  const pick = (c) => [c.name, c.phone, c.recharge, c.orders, c.usd_in, c.slsh_in, c.usd_held, c.slsh_held, c.last_at, c.status];
   const rows = (S.custRows || []).filter((c) => {
     const vals = pick(c).map((v) => String(v ?? "").toLowerCase());
-    return (!q || vals.join(" ").includes(q)) && (!st || vals[5] === st);
+    return (!q || vals.join(" ").includes(q)) && (!st || vals[9] === st);
   });
   const cell = (v) => { const x = String(v ?? ""); return /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
-  const lines = [["Name", "Sender", "Recharge", "Package category", "SIM", "Status"].join(",")]
+  const lines = [["Name", "Sender", "Receive number", "Orders", "USD received", "SLSH received", "USD in wallet", "SLSH in wallet", "Last order", "Status"].join(",")]
     .concat(rows.map((c) => pick(c).map(cell).join(",")));
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
@@ -440,7 +472,7 @@ $("#bReset").onclick = async () => {
 };
 $("#bToggle").onclick = async () => {
   const suspend = S.current.status !== "suspended";
-  if (suspend && !(await ask({ title: `Suspend ${S.current.name}?`, message: "Their app stops sending bundles until you activate them again.", ok: "Suspend", danger: true }))) return;
+  if (suspend && !(await ask({ title: `Suspend ${S.current.name}?`, message: "Their app stops paying out exchanges until you activate them again.", ok: "Suspend", danger: true }))) return;
   await post(`/api/admin/businesses/${S.biz}/${suspend ? "suspend" : "activate"}`); loadBusiness();
 };
 $("#bDelete").onclick = async () => {
@@ -449,7 +481,7 @@ $("#bDelete").onclick = async () => {
 };
 $("#bPay").onclick = () => paymentModal(S.biz);
 $("#bApprove").onclick = async () => {
-  if (!(await ask({ title: `Approve ${S.current.name}?`, message: "Their app can start sending bundles and the free trial starts today.", ok: "Approve" }))) return;
+  if (!(await ask({ title: `Approve ${S.current.name}?`, message: "Their app can start exchanging and the free trial starts today.", ok: "Approve" }))) return;
   await post(`/api/admin/businesses/${S.biz}/activate`); loadBusiness();
 };
 

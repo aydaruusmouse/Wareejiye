@@ -464,6 +464,8 @@ object Portal {
                 it[id] = t.id; it[Transactions.businessId] = businessId; it[sender] = t.sender; it[recharge] = t.recharge
                 it[service] = t.service; it[price] = t.price; it[data] = t.data; it[status] = t.status; it[provider] = t.provider
                 it[simNo] = t.simNo; it[failureReason] = t.failureReason; it[createdAt] = t.createdAt; it[processTime] = t.processTime
+                it[currency] = t.currency.ifBlank { "USD" }; it[exchangeRate] = t.exchangeRate; it[payoutAmount] = t.payoutAmount
+                it[payoutCurrency] = t.payoutCurrency; it[payoutRef] = t.payoutRef.take(64); it[holdReason] = t.holdReason.take(64)
             }
         }
         req.customers.forEach { c ->
@@ -636,9 +638,12 @@ object Portal {
         val pays = payments()
         fun usd(p: PaymentRow) = if (p.currency == "SLSH") p.amount / SLSH_PER_USD else p.amount
         val today = LocalDate.now()
-        val txToday = Transactions.selectAll().map { it[Transactions.status] to it[Transactions.createdAt] }
-            .filter { localDate(it.second) == today }
-        val done = txToday.count { it.first == "Successful" || it.first == "Unsuccessful" }
+        val allTx = Transactions.selectAll().map { it.toTx() }
+        val todayTx = allTx.filter { localDate(it.createdAt) == today }
+        val txToday = todayTx.map { it.status to it.createdAt }
+        val done = todayTx.count { it.status in DONE || it.status in FAILED }
+        val flow = flowOf(todayTx)
+        val r = rates()
         Overview(
             businesses = list.size,
             active = list.count { it.state == "active" },
@@ -651,18 +656,54 @@ object Portal {
             incomeYear = pays.filter { it.businessId != null && (localDate(it.paidAt) ?: today) >= year }.sumOf { usd(it) },
             unassignedPayments = pays.count { it.businessId == null },
             transfersToday = txToday.size,
-            successRateToday = if (done == 0) 0 else txToday.count { it.first == "Successful" } * 100 / done,
+            successRateToday = if (done == 0) 0 else todayTx.count { it.status in DONE } * 100 / done,
             expiringSoon = list.filter { it.state == "pending" || it.state == "expiring" || it.state == "grace" || it.state == "expired" }.sortedBy { it.daysLeft }.take(8),
             recentPayments = pays.take(8),
-            collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty()
+            collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty(),
+            usdInToday = flow.usdIn, slshInToday = flow.slshIn, usdOutToday = flow.usdOut, slshOutToday = flow.slshOut,
+            waitingNow = allTx.count { it.status in WAITING },
+            rates = r.rates, ratesUpdatedAt = r.updatedAt
         )
     }
 
     private fun ResultRow.toTx() = TxDto(
         this[Transactions.id], this[Transactions.sender], this[Transactions.recharge], this[Transactions.service],
         this[Transactions.price], this[Transactions.data], this[Transactions.status], this[Transactions.provider],
-        this[Transactions.simNo], this[Transactions.failureReason], this[Transactions.createdAt], this[Transactions.processTime]
+        this[Transactions.simNo], this[Transactions.failureReason], this[Transactions.createdAt], this[Transactions.processTime],
+        this[Transactions.currency], this[Transactions.exchangeRate], this[Transactions.payoutAmount],
+        this[Transactions.payoutCurrency], this[Transactions.payoutRef], this[Transactions.holdReason]
     )
+
+    // Exchange statuses (bundle-era names still count, for old records).
+    private val DONE = setOf("Transferred", "Successful")
+    private val FAILED = setOf("Unsuccessful", "TimedOut")
+    private val WAITING = setOf("Pending", "Processing", "Scheduled", "PreOrder")
+    private fun TxDto.usdIn() = if (currency == "SLSH") 0.0 else price
+    private fun TxDto.slshIn() = if (currency == "SLSH") price else 0.0
+    /** Order value in dollars: $ received, or the $ paid out for SLSH received. */
+    private fun TxDto.usdValue() = when {
+        currency != "SLSH" -> price
+        payoutCurrency == "USD" -> payoutAmount
+        exchangeRate > 0 -> price / exchangeRate
+        else -> price / SLSH_PER_USD
+    }
+    private fun TxDto.held() = status == "Pending" && holdReason == "below_minimum"
+
+    private fun flowOf(txs: List<TxDto>): ExchangeFlow {
+        val done = txs.filter { it.status in DONE }
+        val buy = done.filter { it.currency != "SLSH" && it.exchangeRate > 0 }
+        val sell = done.filter { it.currency == "SLSH" && it.exchangeRate > 0 }
+        return ExchangeFlow(
+            usdIn = done.sumOf { it.usdIn() }, slshIn = done.sumOf { it.slshIn() },
+            usdOut = done.filter { it.payoutCurrency == "USD" }.sumOf { it.payoutAmount },
+            slshOut = done.filter { it.payoutCurrency == "SLSH" }.sumOf { it.payoutAmount },
+            usdHeld = txs.filter { it.held() }.sumOf { it.usdIn() }, slshHeld = txs.filter { it.held() }.sumOf { it.slshIn() },
+            usdRefunded = txs.filter { it.status == "Refunded" }.sumOf { it.usdIn() },
+            slshRefunded = txs.filter { it.status == "Refunded" }.sumOf { it.slshIn() },
+            avgBuyRate = if (buy.isEmpty()) 0.0 else buy.sumOf { it.exchangeRate * it.price } / buy.sumOf { it.price },
+            avgSellRate = if (sell.isEmpty()) 0.0 else sell.sumOf { it.price } / sell.sumOf { it.price / it.exchangeRate }
+        )
+    }
 
     private fun txIn(businessId: String, from: LocalDate, to: LocalDate): List<TxDto> =
         Transactions.selectAll().where { Transactions.businessId eq businessId }
@@ -671,12 +712,12 @@ object Portal {
 
     fun summary(businessId: String, from: LocalDate, to: LocalDate): BusinessSummary = transaction {
         val txs = txIn(businessId, from, to)
-        val paid = txs.filter { it.status != "PreOrder" && it.status != "TimedOut" && it.status != "Cancelled" }
+        val paid = txs.filter { it.status in DONE }
         val sims = Sims.selectAll().where { Sims.businessId eq businessId }
             .map { SimDto(it[Sims.id], it[Sims.simNo], it[Sims.service], it[Sims.balance], it[Sims.enabled]) }
         BusinessSummary(
             from = from.toString(), to = to.toString(),
-            sales = paid.sumOf { it.price },
+            sales = paid.sumOf { it.usdValue() },
             // Registered customers (same list as the Customers tab); senders in the period are reported separately.
             customers = Customers.selectAll().where { Customers.businessId eq businessId }.count().toInt(),
             activeCustomers = txs.map { it.sender }.distinct().size,
@@ -684,20 +725,24 @@ object Portal {
             resellerBalance = sims.filter { it.enabled }.sumOf { it.balance },
             sims = sims,
             dailySales = paid.groupBy { localDate(it.createdAt).toString() }.toSortedMap()
-                .map { (d, l) -> DayAmount(d, l.sumOf { it.price }, l.size) },
-            topPackages = paid.filter { it.status == "Successful" }.groupBy { it.service.ifBlank { "—" } }
-                .map { (s, l) -> DayAmount(s, l.sumOf { it.price }, l.size) }.sortedByDescending { it.count }.take(6),
-            statusAmounts = txs.groupBy { it.status }.mapValues { (_, l) -> l.sumOf { it.price } },
+                .map { (d, l) -> DayAmount(d, l.sumOf { it.usdValue() }, l.size) },
+            // Order sizes (in $) — which amounts customers exchange most.
+            topPackages = paid.groupBy { v -> val u = v.usdValue(); when { u < 10 -> "Under $10"; u < 50 -> "$10 – $49"; u < 100 -> "$50 – $99"; u < 200 -> "$100 – $199"; else -> "$200 and more" } }
+                .map { (s, l) -> DayAmount(s, l.sumOf { it.usdValue() }, l.size) }.sortedByDescending { it.count },
+            statusAmounts = txs.groupBy { it.status }.mapValues { (_, l) -> l.sumOf { it.usdValue() } },
+            flow = flowOf(txs),
             customerStats = txs.groupBy { it.sender }.map { (sender, l) ->
                 CustomerStat(
                     sender = sender,
                     recharge = l.map { it.recharge }.filter { it.isNotBlank() }.distinct().joinToString(", "),
-                    bundles = l.map { it.service }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+                    bundles = "",
                     count = l.size,
-                    total = l.filter { it.status == "Successful" }.sumOf { it.price },
-                    successful = l.count { it.status == "Successful" },
-                    unsuccessful = l.count { it.status == "Unsuccessful" || it.status == "TimedOut" },
-                    pending = l.count { it.status in setOf("Pending", "Processing", "Scheduled", "PreOrder") },
+                    total = l.filter { it.status in DONE }.sumOf { it.usdValue() },
+                    usdIn = l.filter { it.status in DONE }.sumOf { it.usdIn() },
+                    slshIn = l.filter { it.status in DONE }.sumOf { it.slshIn() },
+                    successful = l.count { it.status in DONE },
+                    unsuccessful = l.count { it.status in FAILED },
+                    pending = l.count { it.status in WAITING },
                     lastAt = l.maxOf { it.createdAt }
                 )
             }.sortedByDescending { it.total }
@@ -712,12 +757,14 @@ object Portal {
                 val txs = txIn(b.id, from, to)
                 BusinessSales(
                     id = b.id, name = b.name, state = b.state,
-                    sales = txs.filter { it.status == "Successful" }.sumOf { it.price },
+                    sales = txs.filter { it.status in DONE }.sumOf { it.usdValue() },
                     transfers = txs.size,
                     customers = txs.map { it.sender }.distinct().size,
-                    successful = txs.count { it.status == "Successful" },
-                    unsuccessful = txs.count { it.status == "Unsuccessful" || it.status == "TimedOut" },
-                    pending = txs.count { it.status in setOf("Pending", "Processing", "Scheduled", "PreOrder") }
+                    usdIn = txs.filter { it.status in DONE }.sumOf { it.usdIn() },
+                    slshIn = txs.filter { it.status in DONE }.sumOf { it.slshIn() },
+                    successful = txs.count { it.status in DONE },
+                    unsuccessful = txs.count { it.status in FAILED },
+                    pending = txs.count { it.status in WAITING }
                 )
             }.sortedByDescending { it.sales }
         }
@@ -726,28 +773,23 @@ object Portal {
     fun transactions(businessId: String, from: LocalDate, to: LocalDate, status: String?, q: String?): List<TxDto> = transaction {
         txIn(businessId, from, to)
             .filter { status.isNullOrBlank() || status == "All" || it.status == status }
-            .filter { t -> q.isNullOrBlank() || listOf(t.sender, t.recharge, t.service).any { it.contains(q, true) } }
+            .filter { t -> q.isNullOrBlank() || listOf(t.sender, t.recharge, t.payoutRef, t.failureReason.orEmpty()).any { it.contains(q, true) } }
             .take(1000)
     }
 
+    /** Customers with what they exchanged: orders, $ and SLSH received, money kept in their wallet. */
     fun customers(businessId: String): List<Map<String, String?>> = transaction {
-        val pkgs = CustomerPackages.selectAll().where { CustomerPackages.businessId eq businessId }.associateBy { it[CustomerPackages.sender] }
-        // Package category from the bundle's USSD code: *134* Casri Bundle, *137* Dhamays Unlimited, *136* VIP bundle.
-        val names = mapOf("134" to "Casri Bundle", "137" to "Dhamays Unlimited", "136" to "VIP bundle")
-        val bundles = Packages.selectAll().where { Packages.businessId eq businessId }.toList()
-        fun category(service: String, price: Double): String {
-            val b = bundles.firstOrNull { it[Packages.service].equals(service, true) && it[Packages.amount] == price }
-                ?: bundles.firstOrNull { it[Packages.service].equals(service, true) }
-            val code = b?.let { Regex("""^\s*\*(\d+)""").find(it[Packages.ussd])?.groupValues?.get(1) }
-            return code?.let { names[it] ?: "*$it#" } ?: service
-        }
+        val bySender = Transactions.selectAll().where { Transactions.businessId eq businessId }.map { it.toTx() }.groupBy { it.sender }
         Customers.selectAll().where { Customers.businessId eq businessId }.orderBy(Customers.createdAt, SortOrder.DESC).map { c ->
-            val p = pkgs[c[Customers.phone]]
+            val l = bySender[c[Customers.phone]].orEmpty()
+            val done = l.filter { it.status in DONE }
+            val held = l.filter { it.held() }
             mapOf(
                 "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge],
-                "status" to c[Customers.status],
-                "package" to p?.let { category(it[CustomerPackages.service], it[CustomerPackages.price]) },
-                "price" to p?.get(CustomerPackages.price)?.toString(), "provider" to p?.get(CustomerPackages.provider)
+                "status" to c[Customers.status], "orders" to l.size.toString(),
+                "usd_in" to done.sumOf { it.usdIn() }.toString(), "slsh_in" to done.sumOf { it.slshIn() }.toString(),
+                "usd_held" to held.sumOf { it.usdIn() }.toString(), "slsh_held" to held.sumOf { it.slshIn() }.toString(),
+                "last_at" to l.maxOfOrNull { it.createdAt }, "created_at" to c[Customers.createdAt]
             )
         }
     }

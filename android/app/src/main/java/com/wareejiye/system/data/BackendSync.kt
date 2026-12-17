@@ -309,6 +309,8 @@ object BackendSync {
                     .put("service", t.service).put("price", t.price).put("data", t.data).put("status", t.status)
                     .put("provider", t.provider).put("sim_no", t.sim_no).put("failure_reason", t.failure_reason)
                     .put("created_at", t.created_at).put("process_time", t.process_time)
+                    .put("currency", t.currency).put("exchange_rate", t.exchange_rate).put("payout_amount", t.payout_amount)
+                    .put("payout_currency", t.payout_currency).put("payout_ref", t.payout_ref).put("hold_reason", t.hold_reason.orEmpty())
             }))
             .put("customers", JSONArray(db.customerDao().getAll().map { c ->
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)

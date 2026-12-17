@@ -87,7 +87,13 @@ data class TxDto(
     @SerialName("sim_no") val simNo: String = "",
     @SerialName("failure_reason") val failureReason: String? = null,
     @SerialName("created_at") val createdAt: String = "",
-    @SerialName("process_time") val processTime: String? = null
+    @SerialName("process_time") val processTime: String? = null,
+    val currency: String = "USD",
+    @SerialName("exchange_rate") val exchangeRate: Double = 0.0,
+    @SerialName("payout_amount") val payoutAmount: Double = 0.0,
+    @SerialName("payout_currency") val payoutCurrency: String = "",
+    @SerialName("payout_ref") val payoutRef: String = "",
+    @SerialName("hold_reason") val holdReason: String = ""
 )
 
 @Serializable
@@ -278,7 +284,14 @@ data class Overview(
     @SerialName("success_rate_today") val successRateToday: Int,
     @SerialName("expiring_soon") val expiringSoon: List<BusinessRow>,
     @SerialName("recent_payments") val recentPayments: List<PaymentRow>,
-    @SerialName("collector_key") val collectorKey: String
+    @SerialName("collector_key") val collectorKey: String,
+    @SerialName("usd_in_today") val usdInToday: Double = 0.0,
+    @SerialName("slsh_in_today") val slshInToday: Double = 0.0,
+    @SerialName("usd_out_today") val usdOutToday: Double = 0.0,
+    @SerialName("slsh_out_today") val slshOutToday: Double = 0.0,
+    @SerialName("waiting_now") val waitingNow: Int = 0,
+    val rates: List<RateDto> = emptyList(),
+    @SerialName("rates_updated_at") val ratesUpdatedAt: String = ""
 )
 
 @Serializable
@@ -294,7 +307,23 @@ data class BusinessSummary(
     @SerialName("daily_sales") val dailySales: List<DayAmount>,
     @SerialName("top_packages") val topPackages: List<DayAmount>,
     @SerialName("status_amounts") val statusAmounts: Map<String, Double> = emptyMap(),
-    @SerialName("customer_stats") val customerStats: List<CustomerStat> = emptyList()
+    @SerialName("customer_stats") val customerStats: List<CustomerStat> = emptyList(),
+    val flow: ExchangeFlow = ExchangeFlow()
+)
+
+/** Money that came in and went out through exchange orders in a period. */
+@Serializable
+data class ExchangeFlow(
+    @SerialName("usd_in") val usdIn: Double = 0.0,
+    @SerialName("slsh_in") val slshIn: Double = 0.0,
+    @SerialName("usd_out") val usdOut: Double = 0.0,
+    @SerialName("slsh_out") val slshOut: Double = 0.0,
+    @SerialName("usd_held") val usdHeld: Double = 0.0,
+    @SerialName("slsh_held") val slshHeld: Double = 0.0,
+    @SerialName("usd_refunded") val usdRefunded: Double = 0.0,
+    @SerialName("slsh_refunded") val slshRefunded: Double = 0.0,
+    @SerialName("avg_buy_rate") val avgBuyRate: Double = 0.0,
+    @SerialName("avg_sell_rate") val avgSellRate: Double = 0.0
 )
 
 /** One customer (sender) of a business in a period: what they bought and how the transfers went. */
@@ -305,6 +334,8 @@ data class CustomerStat(
     val bundles: String,
     val count: Int,
     val total: Double,
+    @SerialName("usd_in") val usdIn: Double = 0.0,
+    @SerialName("slsh_in") val slshIn: Double = 0.0,
     val successful: Int,
     val unsuccessful: Int,
     val pending: Int,
@@ -320,6 +351,8 @@ data class BusinessSales(
     val sales: Double,
     val transfers: Int,
     val customers: Int,
+    @SerialName("usd_in") val usdIn: Double = 0.0,
+    @SerialName("slsh_in") val slshIn: Double = 0.0,
     val successful: Int,
     val unsuccessful: Int,
     val pending: Int
