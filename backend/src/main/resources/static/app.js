@@ -1119,7 +1119,7 @@ $$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)
 const _start = start;
 start = async function () {
   await loadMe().catch(() => {});
-  $("#login").classList.add("hidden"); $("#signin").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   await ensurePlans().catch(() => {});
   show(can("dashboard.view") ? "overview" : firstAllowedPage());
   clearInterval(S.timer); S.timer = setInterval(() => { if ($("#modal").classList.contains("hidden") && S.page !== "users") load(); }, 20_000);
@@ -1316,20 +1316,8 @@ function renderRoles() {
 const openSignin = () => { $("#signin").classList.remove("hidden"); setTimeout(() => $("#username").focus(), 50); };
 const closeSignin = () => $("#signin").classList.add("hidden");
 $$("[data-signin]").forEach((b) => (b.onclick = openSignin));
-$("#signinClose").onclick = closeSignin;
-$("#signin").addEventListener("click", (e) => { if (e.target.id === "signin") closeSignin(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#signin").classList.contains("hidden")) closeSignin(); });
 if (location.hash === "#signin") openSignin();
 $("#ldMode").onclick = () => { TH.mode = document.documentElement.dataset.mode === "dark" ? "light" : "dark"; applyTheme(); };
-(function carousel() {
-  const track = $(".ld-track"), slides = [...$$(".ld-slide")]; let i = 0, timer;
-  $(".ld-dots").innerHTML = slides.map((_, k) => `<button type="button" aria-label="Slide ${k + 1}" data-k="${k}"></button>`).join("");
-  const go = (k) => { i = (k + slides.length) % slides.length; track.style.transform = `translateX(-${i * 100}%)`; $$(".ld-dots button").forEach((d, n) => d.classList.toggle("on", n === i)); };
-  const auto = () => { clearInterval(timer); timer = setInterval(() => { if (!$("#login").classList.contains("hidden")) go(i + 1); }, 6000); };
-  $$(".ld-dots button").forEach((d) => (d.onclick = () => { go(+d.dataset.k); auto(); }));
-  $$(".ld-ctrl [data-dir]").forEach((b) => (b.onclick = () => { go(i + +b.dataset.dir); auto(); }));
-  go(0); auto();
-})();
 
 // ======================= Configuration tabs: General / Plans =======================
 S.ctab = "general";

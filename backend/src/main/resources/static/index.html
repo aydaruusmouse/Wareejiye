@@ -15,94 +15,10 @@
   <!-- ============ Sign in ============ -->
   <section id="login" class="landing hidden">
     <div class="ld-bg"></div>
-    <header class="ld-nav">
-      <a class="ld-brand" href="#top"><span class="ld-logo"><svg class="mark" viewBox="0 0 100 100"><defs><linearGradient id="wjg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F766E"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#wjg1)" stroke="none"/><path d="M24 38 L37 70 L50 46 L63 70 L77 32 M66 33 L77 31 L80 42" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="38" r="6" fill="#fff" stroke="none"/><circle cx="50" cy="40" r="6.5" fill="#FBBF24" stroke="none"/></svg></span>Wareejiye</a>
-      <nav class="ld-links"><a href="#ld-features">Features</a><a href="#ld-how">How it works</a><a href="#ld-services">Services</a></nav>
-      <div class="ld-actions">
-        <button type="button" class="ld-round" id="ldMode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
-        <button type="button" class="ld-btn" data-signin><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>Sign in</button>
-      </div>
-    </header>
-
-    <main class="ld-main" id="top">
-      <section class="ld-hero">
-        <span class="ld-pill"><svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>Mobile-money exchange platform</span>
-        <h1>Exchange dollars and shillings <span class="ld-grad">on autopilot.</span></h1>
-        <p>Wareejiye reads every ZAAD payment SMS. A customer sends $ and gets shillings back, or sends shillings and gets $, at the business's own rate, by USSD in seconds, while you watch volume, customers and subscriptions from one portal.</p>
-        <div class="ld-cta"><button type="button" class="ld-btn lg" data-signin>Sign in to the portal <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button><a class="ld-btn ghost lg" href="#ld-features">See the features</a></div>
-        <div class="ld-trust"><span><b>222</b> ZAAD</span><span><b>898</b> EVC</span><span><b>USSD</b> auto-send</span><span><b>24/7</b> on the phone</span></div>
-      </section>
-
-      <!-- Feature carousel: each slide has a drawn "screenshot" -->
-      <section class="ld-carousel" id="ld-features">
-        <div class="ld-track">
-          <article class="ld-slide s-indigo">
-            <div class="ld-text"><span class="ld-tag">01 · Payments</span><h2>Reads every payment SMS</h2><p>ZAAD (222) and EVC (898) messages, in Somali and English and from other networks, become orders automatically. Missed messages are picked up from the inbox every minute.</p>
-              <ul><li>Amount, sender and transaction ID read for you</li><li>Duplicate SMS are ignored</li><li>Works offline, syncs when online</li></ul></div>
-            <div class="ld-pic"><div class="mock-phone"><div class="mp-bar">Messages</div>
-              <div class="sms in"><b>222</b>Waxaad $0.25 ka heshay 63xxxxx21 …</div>
-              <div class="sms in"><b>898</b>[-EVCPlus-] You have received $0.12 …</div>
-              <div class="sms out"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>2 new orders created</div></div></div>
-          </article>
-          <article class="ld-slide s-teal">
-            <div class="ld-text"><span class="ld-tag">02 · Auto-send</span><h2>Pays back at the right rate</h2><p>$ received is paid back in shillings and shillings in $, using the business's own rate for that amount, with special rates for big amounts. Below the minimum, the money waits in the customer's wallet or is refunded.</p>
-              <ul><li>USSD dialled automatically, phone locked while sending</li><li>Dual SIM, per-SIM PIN kept on the phone</li><li>Refunds and balances per customer</li></ul></div>
-            <div class="ld-pic"><div class="mock-card"><div class="mc-h">Order #1042 <span class="ok">Delivered</span></div>
-              <div class="mc-row"><span>Customer</span><b>63•••4421</b></div><div class="mc-row"><span>Paid</span><b>$0.25 · ZAAD</b></div>
-              <div class="mc-row"><span>$20 received</span><b>SLSH 230,000</b></div><div class="mc-prog"><i style="width:100%"></i></div><small>USSD *xxx# · 4.2 s</small></div></div>
-          </article>
-          <article class="ld-slide s-violet">
-            <div class="ld-text"><span class="ld-tag">03 · Customers</span><h2>Customers and wallets</h2><p>Every number gets a profile: receive number, wallet balance, rates given and history. Leftover money waits in the wallet for the next order.</p>
-              <ul><li>Search and filter any customer</li><li>Send-now from balance</li><li>Refund button when needed</li></ul></div>
-            <div class="ld-pic"><div class="mock-list">
-              <div class="ml-row"><i>AH</i><span><b>Abdi Hassan</b><small>SLSH → $ · 3 orders</small></span><em>$0.15</em></div>
-              <div class="ml-row"><i>SM</i><span><b>Sahra Mohamed</b><small>$ → SLSH · 9 orders</small></span><em>$0.00</em></div>
-              <div class="ml-row"><i>KY</i><span><b>Khalid Yusuf</b><small>$ → SLSH · 1 order</small></span><em>$1.40</em></div></div></div>
-          </article>
-          <article class="ld-slide s-green">
-            <div class="ld-text"><span class="ld-tag">04 · Reports</span><h2>Live exchange reports</h2><p>See income, exchange volume and orders for any period, compare with the period before, and export to CSV or print.</p>
-              <ul><li>Dashboard KPIs and trends</li><li>Per-business leaderboard</li><li>Dollar and SLSH at your rate</li></ul></div>
-            <div class="ld-pic"><div class="mock-chart"><small>This week</small><div class="bars"><i style="--h:40%"></i><i style="--h:62%"></i><i style="--h:50%"></i><i style="--h:85%"></i><i style="--h:58%"></i><i style="--h:95%"></i><i style="--h:70%"></i></div><div class="days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div></div></div>
-          </article>
-          <article class="ld-slide s-orange">
-            <div class="ld-text"><span class="ld-tag">05 · Growth</span><h2>Referrals that pay</h2><p>Every business has its own code. When a business it brings pays for the first time, the reward lands in its wallet, ready to withdraw to ZAAD or eDahab.</p>
-              <ul><li>Fixed or % rewards, set by you</li><li>Withdrawal requests to approve</li><li>Welcome days for new businesses</li></ul></div>
-            <div class="ld-pic"><div class="mock-card"><div class="mc-h">Refer &amp; earn</div><div class="mc-code">TT9WB5B</div>
-              <div class="mc-row"><span>Businesses brought</span><b>4</b></div><div class="mc-row"><span>Wallet</span><b>$20.00</b></div><div class="mc-btn">Withdraw to ZAAD</div></div></div>
-          </article>
-        </div>
-        <div class="ld-ctrl"><div class="ld-dots"></div><div><button type="button" class="ld-round" data-dir="-1" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="ld-round" data-dir="1" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
-      </section>
-
-      <section class="ld-sec" id="ld-services">
-        <span class="ld-eyebrow">Services</span><h2>Everything an exchange business needs</h2>
-        <div class="ld-grid">
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></i><h3>SMS payment reader</h3><p>ZAAD and EVC messages turn into orders with amount, sender and transaction ID.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg></i><h3>Automatic USSD sending</h3><p>The payout is dialled for the customer, with a lock screen while it sends.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/></svg></i><h3>Customers &amp; wallets</h3><p>Preferred categories, balances, top-ups and refunds for every number.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></i><h3>Reports &amp; dashboard</h3><p>Income, exchange volume, success rate and order sizes for any period, with CSV export.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg></i><h3>Subscriptions</h3><p>Plans, renewals by ZAAD or eDahab, grace days and automatic payment matching.</p></div>
-          <div class="ld-card"><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></i><h3>Roles &amp; secure access</h3><p>Give each team member only what they need, with two-step login and an activity log.</p></div>
-        </div>
-      </section>
-
-      <section class="ld-sec" id="ld-how">
-        <span class="ld-eyebrow">How it works</span><h2>Three simple steps</h2>
-        <div class="ld-steps">
-          <div class="ld-step"><em>1</em><h3>Install the app</h3><p>Put Wareejiye on the business phone, sign in, allow SMS and accessibility, and set the SIM.</p></div>
-          <div class="ld-step"><em>2</em><h3>Customers pay</h3><p>Customers send money by ZAAD or EVC as usual. Each SMS becomes an order straight away.</p></div>
-          <div class="ld-step"><em>3</em><h3>Money goes out</h3><p>The payout is sent by USSD, confirmed by the ZAAD SMS, and shows up here, in the admin portal, within seconds.</p></div>
-        </div>
-      </section>
-
-      <section class="ld-final"><h2>Ready to manage your businesses?</h2><p>Sign in to the Wareejiye admin portal.</p><button type="button" class="ld-btn white lg" data-signin><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>Sign in</button></section>
-      <footer class="ld-foot">&copy; Wareejiye · Mobile-money exchange platform</footer>
-    </main>
-
+    <button type="button" class="ld-round ld-mode-fixed" id="ldMode" title="Light / dark"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
     <!-- Sign-in dialog -->
-    <div class="ld-modal hidden" id="signin">
+    <div class="ld-modal ld-solo" id="signin">
       <form id="loginForm" class="login-card ld-login">
-        <button type="button" class="ld-x" id="signinClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <span class="ld-logo sm"><svg class="mark" viewBox="0 0 100 100"><defs><linearGradient id="wjg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F766E"/><stop offset="1" stop-color="#14B8A6"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#wjg2)" stroke="none"/><path d="M24 38 L37 70 L50 46 L63 70 L77 32 M66 33 L77 31 L80 42" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="38" r="6" fill="#fff" stroke="none"/><circle cx="50" cy="40" r="6.5" fill="#FBBF24" stroke="none"/></svg></span>
         <h1>Welcome back</h1>
         <p class="muted">Sign in to the admin portal</p>
@@ -111,6 +27,7 @@
         <label class="field hidden" id="codeField">6-digit code from your authenticator app<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" /></label>
         <p id="loginError" class="error"></p>
         <button class="btn block">Sign in</button>
+        <p class="ld-copy">&copy; 2026 Wareejiye · Mobile-money exchange</p>
       </form>
     </div>
   </section>
