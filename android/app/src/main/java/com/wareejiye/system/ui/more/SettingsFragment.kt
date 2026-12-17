@@ -345,7 +345,14 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 row.addView(android.widget.ImageButton(ctx).apply {
                     setImageResource(android.R.drawable.ic_menu_delete); contentDescription = "Remove step"; background = null
                     setColorFilter(ctx.getColor(com.wareejiye.system.R.color.status_failed))
-                    setOnClickListener { rows.removeView(row); relabel() }
+                    setOnClickListener {
+                        val step = ((row.getChildAt(0) as com.google.android.material.textfield.TextInputLayout).editText?.text?.toString().orEmpty()).ifBlank { "this empty step" }
+                        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                            .setTitle("Delete step?").setMessage("Remove $step from $title? Save the steps afterwards to keep the change.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Delete") { _, _ -> rows.removeView(row); relabel() }
+                            .show()
+                    }
                 }, android.widget.LinearLayout.LayoutParams(dp(40), dp(40)))
                 rows.addView(row); relabel()
             }
@@ -404,7 +411,8 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                     Toast.makeText(ctx, "Balance step 1 must be a USSD code starting with *", Toast.LENGTH_LONG).show(); return@setOnClickListener
                 }
                 ex.saveBalanceSteps(ctx, "SLSH", editing, balSlsh.values(), editingNet); ex.saveBalanceSteps(ctx, "USD", editing, balUsd.values(), editingNet)
-                Toast.makeText(ctx, "$editingNet ${W.label(editing)} USSD steps saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "$editingNet ${W.label(editing)} USSD steps saved — locked", Toast.LENGTH_SHORT).show()
+                ussdLocked = true; applyUssdLock()   // saving locks the steps again
             }
         })
 
@@ -561,14 +569,14 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     }
 
     // ------------------------------------------------------------------ tabs
-    private val TABS = listOf("exchange" to "Exchange", "ussd" to "USSD steps", "security" to "Security", "sms" to "SMS", "app" to "App")
+    private val TABS = listOf("exchange" to "Exchange", "security" to "Security", "ussd" to "Steps", "sms" to "SMS")
 
     /** Groups the settings into tabs: each section (header + card) goes under one tab; only the chosen tab shows. */
     private fun buildTabs() {
         val ctx = requireContext(); val d = resources.displayMetrics.density
         val root = (binding.root as android.view.ViewGroup).getChildAt(0) as? android.widget.LinearLayout ?: return
-        val sectionTab = mapOf("USSD automation" to "app", "Security pins" to "security", "Automatic customer SMS" to "sms",
-            "SMS wake-up call" to "sms", "Cloud sync" to "app", "Exchange" to "exchange")
+        val sectionTab = mapOf("USSD automation" to "exchange", "Security pins" to "security", "Automatic customer SMS" to "sms",
+            "SMS wake-up call" to "sms", "Cloud sync" to "exchange", "Exchange" to "exchange")
         // Split the Exchange card into its parts (Sending number · USSD steps · Minimum), each its own card.
         val exHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Exchange" }
         if (exHeader != null) {
@@ -592,7 +600,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             }
         }
         // Tag every other child with the tab of the header above it.
-        var cur = "app"
+        var cur = "exchange"
         for (i in 0 until root.childCount) {
             val v = root.getChildAt(i)
             val own = (v.tag as? String)?.takeIf { it.startsWith("tab:") }
@@ -602,6 +610,13 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         }
         val primary = ctx.getColor(com.wareejiye.system.R.color.hage_primary); val muted = ctx.getColor(com.wareejiye.system.R.color.hage_muted)
         // All five tabs fit across the screen: fixed width, small titles.
+        // USSD accessibility (and cloud sync) sit at the bottom of the Exchange tab.
+        val autoHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "USSD automation" }
+        if (autoHeader != null) {
+            val i = root.indexOfChild(autoHeader); val card = root.getChildAt(i + 1)
+            root.removeView(card); root.removeView(autoHeader)
+            root.addView(autoHeader); root.addView(card)
+        }
         val tabs = com.google.android.material.tabs.TabLayout(ctx).apply {
             tabMode = com.google.android.material.tabs.TabLayout.MODE_FIXED
             tabGravity = com.google.android.material.tabs.TabLayout.GRAVITY_FILL
