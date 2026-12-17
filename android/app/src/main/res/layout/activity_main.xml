@@ -128,24 +128,6 @@
                 android:layout_height="0dp" />
         </LinearLayout>
 
-        <!-- Subscription warning on every page (the dashboard shows its own); tap → Renew. -->
-        <TextView
-            android:id="@+id/accountBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/status_failed_bg"
-            android:drawableEnd="@android:drawable/ic_media_play"
-            android:drawableTint="@color/status_failed"
-            android:gravity="center_vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="8dp"
-            android:textColor="@color/status_failed"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
         <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
             android:id="@+id/swipeRefresh"
             android:layout_width="match_parent"

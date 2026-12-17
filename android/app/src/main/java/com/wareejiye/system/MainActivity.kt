@@ -324,25 +324,6 @@ class MainActivity : AppCompatActivity() {
             binding.drawerLayout.closeDrawers()
             startActivity(android.content.Intent(this, RenewActivity::class.java))
         } else null)
-        updateAccountBanner()
-    }
-
-    /** Subscription warning at the top of every page except the dashboard (it has its own). Tap → Renew. */
-    fun updateAccountBanner() {
-        val banner = binding.accountBanner
-        val a = com.wareejiye.system.data.BackendSync.account(this)
-        val onDash = supportFragmentManager.findFragmentById(R.id.fragmentContainer) is DashboardFragment
-        val text = when {
-            a == null || a.status == "pending" -> null
-            a.status == "suspended" -> "⚠ Account suspended — contact Wareejiye"
-            !a.allowed -> "⚠ Sending stopped — subscription expired. Tap to renew"
-            a.inGrace -> "⚠ Expired — sending stops in ${a.graceDays + a.daysLeft} day(s). Tap to renew"
-            a.daysLeft < a.remindDays -> "⚠ Subscription ends in ${a.daysLeft} day(s). Tap to renew"
-            else -> null
-        }
-        banner.visibility = if (text != null && !onDash) android.view.View.VISIBLE else android.view.View.GONE
-        banner.text = text
-        banner.setOnClickListener { startActivity(android.content.Intent(this, RenewActivity::class.java)) }
     }
 
     /** Pull down on any page: sync with the cloud (when signed in) and reload the page. */
@@ -445,7 +426,6 @@ class MainActivity : AppCompatActivity() {
                 fragment !is DashboardFragment
             ) addToBackStack(null)
         }
-        binding.root.post { updateAccountBanner() }
     }
 
     private fun applyLanguage(code: String) {
@@ -466,7 +446,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateAccountBanner()
         // Password was reset by admin and not changed yet (e.g. app reopened): the new-password page first.
         if (com.wareejiye.system.data.BackendSync.mustChangePassword(this)) { ChangePasswordActivity.start(this, null); finish() }
     }
