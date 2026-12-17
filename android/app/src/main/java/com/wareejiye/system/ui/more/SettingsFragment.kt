@@ -575,7 +575,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             val exBox = root.getChildAt(root.indexOfChild(exHeader) + 1) as android.view.ViewGroup
             val partTab = mapOf("Sending number" to "exchange", "USSD steps" to "ussd", "Minimum to receive" to "exchange")
             var at = root.indexOfChild(exBox)
-            root.removeView(exBox); root.removeView(exHeader); at--
+            root.removeView(exBox); root.removeView(exHeader); at -= 2   // next insert goes where the header was
             val kids = (0 until exBox.childCount).map { exBox.getChildAt(it) }; exBox.removeAllViews()
             var card: android.widget.LinearLayout? = null
             for (v in kids) {
@@ -600,12 +600,21 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             (v as? android.widget.TextView)?.text?.toString()?.let { sectionTab[it] }?.let { cur = it }
             v.tag = "tab:$cur"
         }
+        val primary = ctx.getColor(com.wareejiye.system.R.color.hage_primary); val muted = ctx.getColor(com.wareejiye.system.R.color.hage_muted)
+        // All five tabs fit across the screen: fixed width, small titles.
         val tabs = com.google.android.material.tabs.TabLayout(ctx).apply {
-            tabMode = com.google.android.material.tabs.TabLayout.MODE_SCROLLABLE
+            tabMode = com.google.android.material.tabs.TabLayout.MODE_FIXED
+            tabGravity = com.google.android.material.tabs.TabLayout.GRAVITY_FILL
             setBackgroundColor(ctx.getColor(com.wareejiye.system.R.color.hage_bg))
-            setSelectedTabIndicatorColor(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
-            setTabTextColors(ctx.getColor(com.wareejiye.system.R.color.hage_muted), ctx.getColor(com.wareejiye.system.R.color.hage_primary))
-            TABS.forEach { (_, label) -> addTab(newTab().setText(label)) }
+            setSelectedTabIndicatorColor(primary)
+            TABS.forEach { (_, label) -> addTab(newTab().setCustomView(android.widget.TextView(ctx).apply {
+                text = label; textSize = 11.5f; maxLines = 1; gravity = android.view.Gravity.CENTER
+                setTypeface(typeface, android.graphics.Typeface.BOLD); setTextColor(muted) })) }
+            addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(t: com.google.android.material.tabs.TabLayout.Tab) { (t.customView as? android.widget.TextView)?.setTextColor(primary) }
+                override fun onTabUnselected(t: com.google.android.material.tabs.TabLayout.Tab) { (t.customView as? android.widget.TextView)?.setTextColor(muted) }
+                override fun onTabReselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
+            })
         }
         root.addView(tabs, 0, android.widget.LinearLayout.LayoutParams(-1, -2))
         val sp = ctx.getSharedPreferences("wareejiye_ui", android.content.Context.MODE_PRIVATE)
@@ -620,14 +629,97 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 if (on && v is android.widget.TextView && firstHeader) { firstHeader = false }
             }
         }
+        styleButtons(root)
+        setupUssdLock(root)
         val start = sp.getString("settings_tab", "exchange")!!.let { k -> TABS.indexOfFirst { it.first == k }.coerceAtLeast(0) }
-        tabs.getTabAt(start)?.select()
+        tabs.getTabAt(start)?.select(); (tabs.getTabAt(start)?.customView as? android.widget.TextView)?.setTextColor(primary)
         show(TABS[start].first)
         tabs.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: com.google.android.material.tabs.TabLayout.Tab) = show(TABS[t.position].first)
             override fun onTabUnselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
             override fun onTabReselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
         })
+    }
+
+    /** Main action buttons: full width, same height, rounded, text centred with its icon. */
+    private fun styleButtons(v: View) {
+        val d = resources.displayMetrics.density
+        if (v is com.google.android.material.button.MaterialButton) {
+            val small = v.text?.toString()?.startsWith("+") == true || v.tag == "lock"
+            if (!small) {
+                v.cornerRadius = (12 * d).toInt(); v.isAllCaps = false; v.textSize = 14f
+                v.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+                v.minHeight = (48 * d).toInt(); v.insetTop = 0; v.insetBottom = 0
+                val lp = v.layoutParams as? android.widget.LinearLayout.LayoutParams
+                val horizontal = (v.parent as? android.widget.LinearLayout)?.orientation == android.widget.LinearLayout.HORIZONTAL
+                if (lp != null) {
+                    if (horizontal) { lp.width = 0; lp.weight = 1f } else lp.width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = (48 * d).toInt(); lp.topMargin = (10 * d).toInt()
+                    v.layoutParams = lp
+                }
+            }
+            return
+        }
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) styleButtons(v.getChildAt(i))
+    }
+
+    // USSD steps are locked so they can't be changed or deleted by mistake; unlocking needs the phone's screen lock.
+    private var ussdLocked = true
+    private var ussdLockBtn: com.google.android.material.button.MaterialButton? = null
+    private var ussdCards: List<android.view.ViewGroup> = emptyList()
+    private val ussdUnlockLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) { ussdLocked = false; applyUssdLock() }
+    }
+
+    private fun setupUssdLock(root: android.widget.LinearLayout) {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        ussdCards = (0 until root.childCount).map { root.getChildAt(it) }.filter { it.tag == "tab:ussd" && it is android.widget.LinearLayout && it !is android.widget.TextView }
+            .map { it as android.view.ViewGroup }
+        val card = ussdCards.firstOrNull() ?: return
+        val btn = com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            tag = "lock"; isAllCaps = false; cornerRadius = (12 * d).toInt(); textSize = 13f
+            iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+            setOnClickListener {
+                if (!ussdLocked) { ussdLocked = true; applyUssdLock(); return@setOnClickListener }
+                val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+                @Suppress("DEPRECATION")
+                val i = if (km != null && km.isDeviceSecure) km.createConfirmDeviceCredentialIntent("Unlock USSD steps", "Confirm it's you to edit the USSD steps") else null
+                if (i != null) ussdUnlockLauncher.launch(i)
+                else com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx).setTitle("Edit USSD steps?")
+                    .setMessage("Wrong steps stop payouts. Unlock to edit?").setNegativeButton("Cancel", null)
+                    .setPositiveButton("Unlock") { _, _ -> ussdLocked = false; applyUssdLock() }.show()
+            }
+        }
+        card.addView(btn, 0, android.widget.LinearLayout.LayoutParams(-1, (44 * d).toInt()).apply { bottomMargin = (6 * d).toInt() })
+        ussdLockBtn = btn
+        // Step rows are rebuilt when switching Merchant / Normal number: keep them locked.
+        ussdCards.forEach { c -> c.viewTreeObserver.addOnGlobalLayoutListener { if (_binding != null) applyUssdLock(quiet = true) } }
+        applyUssdLock()
+    }
+
+    private fun applyUssdLock(quiet: Boolean = false) {
+        val locked = ussdLocked
+        fun walk(v: View) {
+            when {
+                v.tag == "lock" -> {}
+                v is android.widget.EditText -> if (v.isEnabled == locked) v.isEnabled = !locked
+                v is android.widget.ImageButton -> { val vis = if (locked) View.GONE else View.VISIBLE; if (v.visibility != vis) v.visibility = vis }
+                v is com.google.android.material.button.MaterialButton -> {
+                    val t = v.text?.toString().orEmpty()
+                    if (t.startsWith("+") || t.startsWith("Save")) { val vis = if (locked) View.GONE else View.VISIBLE; if (v.visibility != vis) v.visibility = vis }
+                }
+                v is android.view.ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        ussdCards.forEach { walk(it) }
+        if (quiet) return
+        ussdLockBtn?.apply {
+            val ctx = context
+            text = if (locked) "Locked — tap to edit" else "Editing — tap to lock"
+            setIconResource(if (locked) android.R.drawable.ic_lock_lock else android.R.drawable.ic_menu_edit)
+            val c = ctx.getColor(if (locked) com.wareejiye.system.R.color.hage_primary else com.wareejiye.system.R.color.status_failed)
+            setTextColor(c); iconTint = android.content.res.ColorStateList.valueOf(c); strokeColor = android.content.res.ColorStateList.valueOf(c)
+        }
     }
 
     override fun onDestroyView() {

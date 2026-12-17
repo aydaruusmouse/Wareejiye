@@ -49,6 +49,9 @@ class ExchangeRatesFragment : Fragment() {
                 override fun onTabReselected(t: com.google.android.material.tabs.TabLayout.Tab) {}
             })
         }
+        // Bold tab titles.
+        for (i in 0 until tabs.tabCount) tabs.getTabAt(i)?.view?.let { v -> (0 until v.childCount).map { v.getChildAt(it) }
+            .filterIsInstance<android.widget.TextView>().forEach { it.setTypeface(it.typeface, android.graphics.Typeface.BOLD) } }
         scroll = NestedScrollView(ctx).apply { addView(content) }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -186,10 +189,6 @@ class ExchangeRatesFragment : Fragment() {
             cornerRadius = dp(14); setPadding(0, dp(14), 0, dp(14))
             setOnClickListener { rateDialog(null) }
         }, lp(top = 8))
-        content.addView(tv("Each rate covers a dollar range and sets both directions at once. Give bigger amounts a special rate " +
-            "(e.g. \$200 and above). Every order keeps the rate it was paid with.", 12f, c(R.color.hage_muted)).apply {
-            setPadding(dp(4), dp(8), dp(4), 0)
-        })
 
     }
 
