@@ -45,7 +45,8 @@ open class SimRoutesFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val repo = HageRepository((requireActivity().application as HageApplication).db)
         suspend fun reload() {
-            adapter.items = repo.allSimRoutes().filter { ListHeader.matches(it, query) }
+            com.wareejiye.system.data.Wallets.syncFromSims(requireContext(), (requireActivity().application as HageApplication).db)
+            adapter.items = repo.allSimRoutes().filter { com.wareejiye.system.data.Exchange.usable(it.network) && ListHeader.matches(it, query) }
             adapter.notifyDataSetChanged()
         }
         ListHeader.attach(this, view, headerTitle,
@@ -53,7 +54,10 @@ open class SimRoutesFragment : Fragment() {
             // Header refresh only reloads the list; each SIM has its own 🔄 to check its balance.
             onRefresh = { viewLifecycleOwner.lifecycleScope.launch { reload() } },
             onQuery = { q -> query = q; viewLifecycleOwner.lifecycleScope.launch { reload() } })
-        view.findViewById<View>(R.id.listHeader)?.findViewById<View>(R.id.btnRefresh)?.visibility = View.GONE   // each SIM has its own refresh
+        view.findViewById<View>(R.id.listHeader)?.let { h ->
+            h.findViewById<View>(R.id.btnRefresh)?.visibility = View.GONE   // each SIM has its own refresh
+            h.findViewById<View>(R.id.btnFilter)?.visibility = View.GONE
+        }
         view.findViewById<View>(R.id.fab).setOnClickListener {
             DialogForms.registerSim(requireContext(), repo) { viewLifecycleOwner.lifecycleScope.launch { reload() } }
                 .show(parentFragmentManager, "reg_sim")
@@ -62,21 +66,11 @@ open class SimRoutesFragment : Fragment() {
         adapter.onRefresh = { route ->
             viewLifecycleOwner.lifecycleScope.launch {
                 val ctx = requireContext()
-                // Telesom (ZAAD) SIM: reads the Dollar / Shilling wallet balances shown on Home.
-                if (route.network.equals("Telesom", true)) {
-                    android.widget.Toast.makeText(ctx, "Checking ZAAD balance on ${route.sim_no}…", android.widget.Toast.LENGTH_SHORT).show()
-                    val msg = com.wareejiye.system.data.WalletBalanceCheck.refresh(ctx, route)
-                    com.wareejiye.system.data.WalletBalance.slsh(ctx)?.let { repo.saveSimRoute(route.copy(balance = it.amount)) }
-                    if (isAdded) android.widget.Toast.makeText(ctx, "SIM ${route.sim_no}: $msg", android.widget.Toast.LENGTH_LONG).show()
-                    reload(); return@launch
-                }
-                android.widget.Toast.makeText(ctx, "Checking SIM ${route.sim_no} (*999#)…", android.widget.Toast.LENGTH_SHORT).show()
-                val (balance, reply) = com.wareejiye.system.moduleB.BundleUssdDispatcher.checkResellerBalance(ctx, route)
-                if (balance != null) repo.saveSimRoute(route.copy(balance = balance))
-                android.widget.Toast.makeText(ctx,
-                    if (balance != null) "SIM ${route.sim_no}: balance $balance"
-                    else "SIM ${route.sim_no}: could not read *999# reply — ${reply.ifBlank { "no reply" }.take(80)}",
-                    android.widget.Toast.LENGTH_LONG).show()
+                // Runs this number's balance steps (Dollar and Shilling, normal number or merchant) → shown on Home.
+                android.widget.Toast.makeText(ctx, "Checking Dollar and Shilling balance on ${route.sim_no}…", android.widget.Toast.LENGTH_SHORT).show()
+                val msg = com.wareejiye.system.data.WalletBalanceCheck.refresh(ctx, route)
+                com.wareejiye.system.data.WalletBalance.slsh(ctx)?.let { repo.saveSimRoute(route.copy(balance = it.amount)) }
+                if (isAdded) android.widget.Toast.makeText(ctx, "SIM ${route.sim_no}: $msg", android.widget.Toast.LENGTH_LONG).show()
                 reload()
             }
         }
@@ -121,17 +115,22 @@ open class SimRoutesFragment : Fragment() {
             val r = items[position]
             holder.sim.text = r.sim_no
             holder.network.text = if (r.network.equals("Telesom", true)) "Telesom" else "Somtel"
-            holder.service.text = r.service
-            holder.balance.text = formatMoney(r.balance)
+            val ctx = holder.itemView.context
+            val W = com.wareejiye.system.data.Wallets
+            holder.service.text = W.roleOf(ctx, r)
+            holder.type.text = W.label(W.typeOf(ctx, r.id))
+            val usd = com.wareejiye.system.data.WalletBalance.usd(ctx)?.amount
+            val slsh = com.wareejiye.system.data.WalletBalance.slsh(ctx)?.amount
+            holder.balance.text = if (usd == null && slsh == null) "Tap 🔄" else
+                listOfNotNull(usd?.let { "Dollar:  $" + "%,.2f".format(it) }, slsh?.let { "Shilling:  " + "%,.0f".format(it) }).joinToString("\n")
             (holder.pin.parent as? View)?.visibility = View.GONE   // PINs are only in Settings → Security
             holder.toggle.setOnCheckedChangeListener(null)
             holder.toggle.isChecked = r.enabled
             holder.toggle.setOnCheckedChangeListener { _: CompoundButton, checked ->
                 onToggle(r.id, checked)
             }
-            // Telesom is the wallet SIM (no reseller *999# balance), so only Somtel SIMs get a refresh button.
-            val telesom = r.network.equals("Telesom", true)
-            holder.refresh.visibility = if (telesom) View.GONE else View.VISIBLE
+            // Every SIM: refresh runs its Dollar + Shilling balance steps.
+            holder.refresh.visibility = View.VISIBLE
             holder.refresh.setOnClickListener { onRefresh(r) }
             holder.itemView.setOnClickListener { onEdit(r) }
             holder.itemView.setOnLongClickListener { onDelete(r); true }
@@ -142,6 +141,7 @@ open class SimRoutesFragment : Fragment() {
         val sim: TextView = view.findViewById(R.id.textSimNo)
         val network: TextView = view.findViewById(R.id.textNetwork)
         val service: TextView = view.findViewById(R.id.textService)
+        val type: TextView = view.findViewById(R.id.textType)
         val balance: TextView = view.findViewById(R.id.textBalance)
         val pin: TextView = view.findViewById(R.id.textPin)
         val toggle: SwitchMaterial = view.findViewById(R.id.switchEnabled)

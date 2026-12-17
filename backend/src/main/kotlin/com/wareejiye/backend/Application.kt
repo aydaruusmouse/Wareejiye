@@ -189,6 +189,8 @@ fun Application.module(cfg: Config) {
                 get("/sales") { val (f, t) = call.period(); call.respond(Portal.salesByBusiness(f, t)) }
 
                 get("/plans") { call.respond(Portal.plans()) }
+                get("/rates") { call.respond(Portal.rates()) }
+                put("/rates") { call.respond(Portal.saveRates(call.receive<List<RateDto>>(), call.actor())) }
                 get("/renew-settings") { call.respond(Portal.renewSettings()) }
                 post("/renew-settings") { call.respond(Portal.saveRenewSettings(call.receive(), call.actor())) }
                 post("/plans") { call.respond(Portal.savePlan(call.receive(), call.actor())) }

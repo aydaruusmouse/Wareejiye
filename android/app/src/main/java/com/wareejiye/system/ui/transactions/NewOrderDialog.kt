@@ -55,62 +55,51 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
         repo = HageRepository((requireActivity().application as HageApplication).db)
 
         binding.dialogTitle.text = if (preOrder) "New pre-order" else "New order"
-        binding.dialogSubtitle.text = "Search the sender — existing customers fill in automatically"
+        binding.dialogSubtitle.text = "Search the sender — existing customers fill in the receive number"
         binding.dialogSubtitle.isVisible = true
         binding.dialogIcon.setImageResource(R.drawable.ic_form_order)
-        binding.btnSave.text = if (preOrder) "Save pre-order" else "Send now"
-        binding.btnCancel.text = if (preOrder) "Cancel" else "Save as pending"
+        binding.btnSave.text = "Send now"
+        binding.btnCancel.text = "Save as pending"
         binding.btnClose.setOnClickListener { dismiss() }
 
         viewLifecycleOwner.lifecycleScope.launch { build() }
     }
 
+    /** Exchange order: sender, receive number (where the payout goes), amount and currency → paid at the rate in use. */
     private suspend fun build() {
         val c = binding.fieldsContainer
+        val ctx = requireContext()
+        val ex = com.wareejiye.system.data.Exchange
         val customers = repo.allCustomers().filter { it.status != "Inactive" }
-        val allPkgs = repo.allPrices()
-        val cats = com.wareejiye.system.data.Categories.active(requireContext(), allPkgs)
-        val catByLabel = cats.entries.associate { (code, n) -> com.wareejiye.system.data.Categories.label(code, n) to code }
 
         // Sender: type a number, or pick an existing customer ("634411977 — khalis").
         val senderOptions = customers.map { cu -> cu.phone + (cu.name?.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "") }
         val sender = FormDialogUi.addDropdown(c, "Sender", senderOptions, "", searchable = true)
         (sender.editText)?.inputType = InputType.TYPE_CLASS_PHONE
         val name = FormDialogUi.addField(c, layoutInflater, "Customer name (new customers)")
-        val recharge = FormDialogUi.addField(c, layoutInflater, "Recharge", inputType = InputType.TYPE_CLASS_PHONE)
-        val pkg = FormDialogUi.addDropdown(c, "Package category", catByLabel.keys.toList(), "")
-        val amount = FormDialogUi.addField(c, layoutInflater, "Amount (SLSH or \$)",
+        val receive = FormDialogUi.addField(c, layoutInflater, "Receive number", inputType = InputType.TYPE_CLASS_PHONE)
+        receive.helperText = "Where the money is sent (blank = sender)"
+        val currencies = listOf("Dollar ($) → pay SLSH", "Shilling (SLSH) → pay $")
+        val cur = FormDialogUi.addDropdown(c, "Customer sent", currencies, currencies[0])
+        (cur.editText as? android.widget.AutoCompleteTextView)?.apply { inputType = InputType.TYPE_NULL; keyListener = null; isCursorVisible = false }
+        val amount = FormDialogUi.addField(c, layoutInflater, "Amount received",
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        // Bundle chosen from category + amount, shown under the amount.
-        fun chosen(): com.wareejiye.system.data.PriceEntryEntity? {
-            val code = catByLabel[pkg.text()] ?: return null
-            val a = amount.text().replace(",", "").toDoubleOrNull() ?: return null
-            return com.wareejiye.system.data.Categories.bundleFor(allPkgs, code, a)
+        FormDialogUi.pairRow(c, sender, receive)
+        FormDialogUi.pairRow(c, cur, amount)
+
+        fun currency() = if (cur.text().startsWith("Shilling")) "SLSH" else "USD"
+        fun amt() = amount.text().replace(",", "").toDoubleOrNull()
+        fun showQuote() {
+            val a = amt()
+            amount.helperText = if (a == null || a <= 0) null else ex.quote(ctx, currency(), a)
+                ?.let { q -> "Pays ${ex.money(q.amount, q.currency)} at ${"%,.0f".format(q.rate)}" } ?: "No rate covers this amount"
         }
-        fun showChosen() {
-            val b = chosen()
-            amount.helperText = when {
-                pkg.text().isBlank() || amount.text().isBlank() -> null
-                b == null -> "No bundle in this category for that amount"
-                else -> null
-            }
-        }
-        (pkg.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ -> showChosen() }
+        (cur.editText as? android.widget.AutoCompleteTextView)?.setOnItemClickListener { _, _, _, _ -> showQuote() }
         amount.editText?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cnt: Int) {}
-            override fun afterTextChanged(e: Editable?) = showChosen()
+            override fun afterTextChanged(e: Editable?) = showQuote()
         })
-        val payment = FormDialogUi.addDropdown(c, "Payment", listOf("Paid", "Debit"), "Paid")
-        // Selection only (no typing) for Payment and Package category.
-        listOf(payment, pkg).forEach { (it.editText as? android.widget.AutoCompleteTextView)?.apply { inputType = InputType.TYPE_NULL; keyListener = null; isCursorVisible = false } }
-        FormDialogUi.pairRow(c, sender, recharge)
-        // Package category on its own row; Payment | Amount (pre-orders have no Payment, so Amount stays alone).
-        if (!preOrder) FormDialogUi.pairRow(c, payment, amount)
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        val sendAt = if (preOrder) FormDialogUi.addDateTime(c, "Send at (date & time)", fmt.format(java.time.LocalDateTime.now().plusMinutes(10)), childFragmentManager) else null
-        if (preOrder) (payment.parent as? View)?.visibility = View.GONE
-        if (sendAt != null) FormDialogUi.pairRow(c, amount, sendAt)   // pre-order: Amount | Send at
 
         fun senderNumber() = sender.text().substringBefore(" — ").filter { it.isDigit() }
 
@@ -124,27 +113,17 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
                     delay(250)
                     val number = senderNumber()
                     if (number.length < 6) { sender.helperText = null; return@launch }
-                    val (cust, cp) = repo.orderPrefill(number)
+                    val (cust, _) = repo.orderPrefill(number)
                     if (cust != null) {
                         sender.helperText = "Existing customer" + (cust.name?.let { " · $it" } ?: "")
-                        name.isVisible = false
-                        (name.parent as? View)?.isVisible = false
-                        if (recharge.text().isBlank() || recharge.tag == "auto") {
-                            recharge.editText?.setText(cust.recharge_number); recharge.tag = "auto"
-                        }
-                        if (cp != null) {
-                            val match = allPkgs.firstOrNull { it.service == cp.service && it.amount == cp.price }
-                                ?: allPkgs.firstOrNull { it.service == cp.service }
-                            val code = match?.let { com.wareejiye.system.data.Categories.codeOf(it) }
-                            cats[code]?.let { n -> (pkg.editText as? android.widget.AutoCompleteTextView)?.setText(com.wareejiye.system.data.Categories.label(code!!, n), false) }
-                            if (amount.text().isBlank() && match != null) amount.editText?.setText("%.0f".format(match.amount).let { if (match.amount < 100) match.amount.toString() else it })
-                            showChosen()
+                        (name.parent as? View)?.isVisible = false; name.isVisible = false
+                        if (receive.text().isBlank() || receive.tag == "auto") {
+                            receive.editText?.setText(cust.recharge_number); receive.tag = "auto"
                         }
                     } else {
                         sender.helperText = "New customer — will be saved"
-                        (name.parent as? View)?.isVisible = true
-                        name.isVisible = true
-                        if (recharge.tag == "auto") { recharge.editText?.setText(""); recharge.tag = null }
+                        (name.parent as? View)?.isVisible = true; name.isVisible = true
+                        if (receive.tag == "auto") { receive.editText?.setText(""); receive.tag = null }
                     }
                 }
             }
@@ -152,38 +131,29 @@ class NewOrderDialog : androidx.appcompat.app.AppCompatDialogFragment() {
 
         fun submit(sendNow: Boolean) {
             val number = senderNumber()
-            val priceId = chosen()?.id
+            val a = amt()
+            val to = receive.text().filter { it.isDigit() }
             val error = when {
                 number.length < 6 -> "Enter the sender number"
-                recharge.text().filter { it.isDigit() }.length < 6 -> "Enter the recharge number"
-                pkg.text().isBlank() -> "Choose a package category"
-                amount.text().isBlank() -> "Enter the amount"
-                priceId == null -> "No bundle in this category for that amount"
-                !preOrder && payment.text() !in listOf("Paid", "Debit") -> "Choose Paid or Debit"
+                to.isNotEmpty() && to.length < 6 -> "Check the receive number"
+                a == null || a <= 0 -> "Enter the amount"
                 else -> null
             }
-            if (error != null) { Toast.makeText(requireContext(), error, Toast.LENGTH_SHORT).show(); return }
+            if (error != null) { Toast.makeText(ctx, error, Toast.LENGTH_SHORT).show(); return }
             binding.btnSave.isEnabled = false; binding.btnCancel.isEnabled = false
-            val ctx = requireContext().applicationContext
+            val app = ctx.applicationContext
             requireActivity().lifecycleScope.launch {
-                runCatching {
-                    if (preOrder) {
-                        val at = runCatching {
-                            java.time.LocalDateTime.parse(sendAt!!.text(), fmt).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
-                        }.getOrNull()
-                        repo.createNewPreOrder(number, recharge.text(), name.text(), priceId!!, at)
-                    } else repo.createNewOrder(number, recharge.text(), name.text(), priceId!!, payment.text(), sendNow)
-                }
+                runCatching { repo.createExchangeOrder(app, number, to, name.text(), a!!, currency(), sendNow) }
                     .onSuccess {
-                        Toast.makeText(ctx, when { preOrder -> "Pre-order saved — sent when the customer pays"; sendNow -> "Order sent for processing"; else -> "Order saved as Pending" }, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(app, if (sendNow) "Order sent for processing" else "Order saved as Pending", Toast.LENGTH_SHORT).show()
                         onDone()
                     }
-                    .onFailure { Toast.makeText(ctx, it.message ?: "Could not save the order", Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(app, it.message ?: "Could not save the order", Toast.LENGTH_LONG).show() }
                 if (isAdded) dismiss()
             }
         }
         binding.btnSave.setOnClickListener { submit(sendNow = true) }
-        binding.btnCancel.setOnClickListener { if (preOrder) dismiss() else submit(sendNow = false) }
+        binding.btnCancel.setOnClickListener { submit(sendNow = false) }
     }
 
     private fun TextInputLayout.text() = editText?.text?.toString()?.trim().orEmpty()

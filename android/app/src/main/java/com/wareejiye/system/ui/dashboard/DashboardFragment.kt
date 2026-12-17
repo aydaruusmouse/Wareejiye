@@ -330,7 +330,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 val row = binding.balanceCard
         row.removeAllViews()
         row.addView(balanceChip("Dollar", usd?.let { "$" + "%,.2f".format(it.amount) } ?: "—"))
-        row.addView(balanceChip("Shilling", slsh?.let { "SLSH " + "%,.0f".format(it.amount) } ?: "—"))
+        row.addView(balanceChip("Shilling", slsh?.let { "%,.0f".format(it.amount) } ?: "—"))
     }
 
     /** Chip on the balance card: SIM number with its balance below. */

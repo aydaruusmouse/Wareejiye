@@ -70,10 +70,11 @@
                     <TextView android:id="@+id/textSender" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
                     <ImageButton android:id="@+id/btnCopySender" android:layout_width="28dp" android:layout_height="28dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Copy sender" android:src="@drawable/ic_copy" />
                 </LinearLayout>
+                <TextView android:id="@+id/textWallet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:background="@drawable/bg_chip" android:textColor="@color/status_success" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView android:id="@+id/labelRecharge" style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Recharge" />
+                <TextView android:id="@+id/labelRecharge" style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Receive number" />
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                     <TextView android:id="@+id/textRecharge" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
                     <ImageButton android:id="@+id/btnCopyRecharge" android:layout_width="28dp" android:layout_height="28dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Copy recharge" android:src="@drawable/ic_copy" />

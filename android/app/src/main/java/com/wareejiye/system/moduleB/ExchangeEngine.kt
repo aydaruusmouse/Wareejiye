@@ -33,11 +33,17 @@ import java.time.Instant
 class ExchangeEngine(private val db: HageRoomDatabase, private val context: Context) {
     private val tag = "WareejiyeExchange"
 
+    private val AWAIT_MINUTES = 3
+    private val AWAIT_PAYOUT = "Awaiting ZAAD SMS (payout)"
+    private val AWAIT_REFUND = "Awaiting ZAAD SMS (refund)"
+    /** "Tix:16501979585, $ 0.5 ayaad u dirtay NAME(252636265990)" / "Tix: 1, SLSH 5,750 ayaad u dirtay NAME (2526…)". */
+    private val SENT_SMS = Regex("""Tix\s*:?\s*(\d+)\s*,?\s*(\$|SLSH|SLS|SH)?\s*([\d][\d,]*(?:\.\d+)?)\s*(?:SLSH|SLS)?\s*ayaad\s+u\s+dirtay[^(]*\(\s*(\+?\d{6,})\s*\)""", RegexOption.IGNORE_CASE)
     private val SUCCESS = listOf("u dirtay", "u wareejisay", "waxaad dirtay", "la diray", "success", "guul", "sent", "transferred")
     private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "failed", "incorrect", "invalid", "error",
         "ma guulaysan", "lama", "insufficient", "not registered", "ma diiwaan", "not sent", "unsuccessful")
 
     suspend fun pollAndProcess() {
+        expireAwaiting()
         if (!com.wareejiye.system.data.SendSwitch.isOn(context)) return
         releaseWhenRateAdded()
         for (tx in db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_REFUND }) {
@@ -91,11 +97,11 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     private suspend fun dial(txId: String, route: SimRouteEntity?, type: String, currency: String, phone: String, amountValue: Double,
                              what: String, before: suspend (SimRouteEntity) -> Unit): Dial {
         route ?: return Dial("Waiting — no enabled SIM; add one in SIMs")
-        val steps = Exchange.steps(context, currency, type)
-        if (steps.isEmpty()) return Dial("Waiting — set the ${Wallets.label(type)} $currency send steps in Settings → Exchange")
+        val steps = Exchange.steps(context, currency, type, route.network)
+        if (steps.isEmpty()) return Dial("Waiting — set the ${route.network} ${Wallets.label(type)} $currency send steps in Settings → Exchange")
         val pin = com.wareejiye.system.data.SimPins.forRoute(context, route)
         if (pin.isBlank() && steps.any { it.contains("{PIN}") }) return Dial("Waiting — set the ServicePin in Settings → Security pins")
-        val admin = com.wareejiye.system.ussd.SecurePrefs(context).adminPin
+        val admin = com.wareejiye.system.data.SimPins.adminFor(context, route)
         if (admin.isBlank() && steps.any { it.contains("{ADMINPIN}") }) return Dial("Waiting — set the AdminPin in Settings → Security pins")
         if (phoneBusy()) return Dial("Waiting — phone is on a call; sends when the call ends")
         val amount = Exchange.ussdAmount(amountValue, currency)
@@ -108,7 +114,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         val results = com.wareejiye.system.data.DialLock.during("Sending…", "$money → $phone") {
             SendMoneyUssdInteractive.dialThenReplies(context, UssdExecutor(context, route.subscription_id), fill(steps[0]), steps.drop(1).map { fill(it) })
         }
+        // ZAAD's last screen can echo what was typed: never store or log the PINs.
         val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
+            .let { t -> listOf(pinDigits, PlaceholderUssd.resolvePinDigitsForUssd(admin)).filter { it.length >= 4 }.fold(t) { acc, p -> acc.replace(p, "****") } }
         if (text.isNotBlank()) addActivity(txId, "ZAAD reply: " + BundleUssdDispatcher.cleanCarrierText(text))
         runCatching { com.wareejiye.system.data.WalletBalance.updateFrom(context, text, "ZAAD reply after send", currency) }
         Log.i(tag, "$what ${txId.take(8)} reply: ${text.take(200)}")
@@ -153,6 +161,13 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
         val current = db.transactionDao().getById(tx.id) ?: return true
         val payout = Exchange.money(q.amount, q.currency)
+        if (!confirmed(d) && !notSent(d) && d.failed?.code != UssdResult.FAILURE_USSD_LAUNCH && d.text.isNotBlank()) {
+            // ZAAD confirms by SMS after the PIN: wait for it (SentSms.confirm) instead of guessing.
+            await(current, AWAIT_PAYOUT)
+            held.forEach { h -> db.transactionDao().getById(h.id)?.let {
+                db.transactionDao().upsert(it.copy(failure_reason = "Awaiting ZAAD SMS with order ${tx.id.take(8)}")) } }
+            return true
+        }
         val ok = confirmed(d)
         if (ok) {
             val tix = tixOf(d.text)
@@ -183,6 +198,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         d.wait?.let { addActivityOnce(tx.id, it); return false }
         val current = db.transactionDao().getById(tx.id) ?: return true
         val money = Exchange.money(tx.price, tx.currency)
+        if (!confirmed(d) && !notSent(d) && d.failed?.code != UssdResult.FAILURE_USSD_LAUNCH && d.text.isNotBlank()) {
+            await(current, AWAIT_REFUND); return true
+        }
         if (confirmed(d)) {
             val tix = tixOf(d.text)
             db.transactionDao().upsert(current.copy(status = STATUS_REFUNDED, process_time = Instant.now().toString(), failure_reason = null,
@@ -193,6 +211,74 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
                 out.auto(context, db, out.AUTO_REFUND, tx.sender, out.template(context, out.AUTO_REFUND).replace("{amount}", money))
             }
         } else fail(current, reasonOf(d).replace("Not sent", "Refund not sent"))
+        return true
+    }
+
+    private suspend fun await(tx: TransactionEntity, kind: String) {
+        db.transactionDao().upsert(tx.copy(status = "Processing", failure_reason = kind, payout_ref = "await:" + Instant.now().toString()))
+        addActivity(tx.id, "Dialled — waiting for ZAAD's SMS to confirm (up to ${AWAIT_MINUTES} min). Do not resend.")
+    }
+
+    /** No SMS in time: Unsuccessful (a late SMS still marks it done — see [confirmFromSms]). */
+    private suspend fun expireAwaiting() {
+        val cutoff = Instant.now().minusSeconds(AWAIT_MINUTES * 60L)
+        db.transactionDao().getByStatus("Processing").filter { it.isExchange() && it.payout_ref.orEmpty().startsWith("await:") }.forEach { tx ->
+            val since = runCatching { Instant.parse(tx.payout_ref!!.removePrefix("await:")) }.getOrNull() ?: return@forEach
+            if (since.isAfter(cutoff)) return@forEach
+            val reason = "No ZAAD SMS confirmation in $AWAIT_MINUTES min — check the ZAAD statement before resending or refunding"
+            db.transactionDao().upsert(tx.copy(status = "Unsuccessful", failure_reason = reason))
+            addActivity(tx.id, reason)
+            heldWith(tx).forEach { h -> db.transactionDao().upsert(h.copy(status = "Unsuccessful", failure_reason = "Paid together with order ${tx.id.take(8)}: $reason")) }
+        }
+    }
+
+    private suspend fun heldWith(tx: TransactionEntity) = db.transactionDao().getByStatus("Processing")
+        .filter { it.id != tx.id && it.failure_reason.orEmpty().contains("with order ${tx.id.take(8)}") }
+
+    /**
+     * ZAAD's "sent" SMS ("Tix:123, $ 0.5 ayaad u dirtay NAME(252636265990) …"): marks the matching order
+     * (waiting, or recently timed out) Transferred / Refunded. Each SMS confirms one order only. Returns true when used.
+     */
+    suspend fun confirmFromSms(body: String, channelCurrency: String?): Boolean {
+        val m = SENT_SMS.find(body) ?: return false
+        val tix = m.groupValues[1]
+        val cur = when { m.groupValues[2].contains("$") -> "USD"; m.groupValues[2].isNotBlank() -> "SLSH"; else -> channelCurrency ?: return false }
+        val amount = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: return false
+        val to = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
+        if (db.transactionDao().getAll().any { it.payout_ref == tix }) return true   // already used
+        val recent = Instant.now().minusSeconds(60L * 60)
+        val candidates = (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus("Unsuccessful")).filter { tx ->
+            tx.isExchange() && (tx.status == "Processing" && tx.payout_ref.orEmpty().startsWith("await:") ||
+                tx.status == "Unsuccessful" && tx.failure_reason.orEmpty().contains("ZAAD") &&
+                    runCatching { Instant.parse(tx.created_at).isAfter(recent) }.getOrDefault(false))
+        }
+        fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
+        val refund = candidates.firstOrNull { tx -> (tx.failure_reason.orEmpty().contains(AWAIT_REFUND) || tx.failure_reason.orEmpty().contains("Refund not sent") || tx.failure_reason.orEmpty().contains("refund", true)) &&
+            tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender).takeLast(9) == to }
+        val payout = candidates.firstOrNull { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) &&
+            Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }).takeLast(9) == to }
+        val tx = (if (refund != null && refund.failure_reason.orEmpty().contains(AWAIT_REFUND)) refund else payout ?: refund)
+            ?: return WalletRefund.confirmFromSms(context, db, to, amount, cur, tix)
+        val isRefund = tx == refund
+        val now = Instant.now().toString()
+        if (isRefund) {
+            db.transactionDao().upsert(tx.copy(status = STATUS_REFUNDED, process_time = now, failure_reason = null,
+                payout_amount = tx.price, payout_currency = tx.currency, payout_ref = tix))
+            addActivity(tx.id, "ZAAD SMS confirmed: refunded ${Exchange.money(amount, cur)} to $to (Tix $tix)")
+            runCatching {
+                val out = com.wareejiye.system.data.SmsOut
+                out.auto(context, db, out.AUTO_REFUND, tx.sender, out.template(context, out.AUTO_REFUND).replace("{amount}", Exchange.money(amount, cur)))
+            }
+        } else {
+            db.transactionDao().upsert(tx.copy(status = STATUS_TRANSFERRED, process_time = now, failure_reason = null, payout_ref = tix))
+            addActivity(tx.id, "ZAAD SMS confirmed: transferred ${Exchange.money(amount, cur)} to $to (Tix $tix)")
+            heldWith(tx).forEach { h ->
+                db.transactionDao().upsert(h.copy(status = STATUS_TRANSFERRED, payout_amount = 0.0, process_time = now,
+                    failure_reason = null, payout_ref = "with order ${tx.id.take(8)}"))
+                addActivity(h.id, "Paid together with order ${tx.id.take(8)} (Tix $tix)")
+            }
+        }
+        Log.i(tag, "Sent SMS Tix $tix confirmed order ${tx.id.take(8)} (${if (isRefund) "refund" else "payout"})")
         return true
     }
 

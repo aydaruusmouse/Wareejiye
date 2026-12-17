@@ -507,9 +507,10 @@ class UpdatesFragment : LiveListFragment() {
             val fName = com.wareejiye.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Campaign name (e.g. December offer)")
             val fWho = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Recipients", recipientOptions, BY_FILTER)
             val fPkg = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Package", pkgLabels, pkgLabels.first())
+            fPkg.visibility = View.GONE   // no packages in the exchange app: always "All packages"
             val fStatus = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Customers", listOf("Active", "Active + Blocked", "Blocked"), "Active")
             val fWallet = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Wallet", listOf("Any", "Has balance"), "Any")
-            val fTo = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send to", listOf("Sender numbers", "Recharge numbers"), "Sender numbers")
+            val fTo = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send to", listOf("Sender numbers", "Receive numbers"), "Sender numbers")
             val fSim = com.wareejiye.system.ui.dialogs.FormDialogUi.addDropdown(box, "Send from SIM", simLabels.ifEmpty { listOf("Default SIM") }, simLabels.getOrElse(0) { "Default SIM" })
             val fMsg = com.wareejiye.system.ui.dialogs.FormDialogUi.addField(box, inflater, "Message — use {name} {wallet} {phone} {recharge} {package}",
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -534,7 +535,7 @@ class UpdatesFragment : LiveListFragment() {
                     if (text.isBlank()) { Toast.makeText(ctx, "Write a message", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                     val campaign = fName.v().ifBlank { "Campaign " + java.time.LocalDate.now() }
                     val simId = sims.getOrNull(simLabels.indexOf(fSim.v()))?.id
-                    val recharge = fTo.v() == "Recharge numbers"
+                    val recharge = fTo.v() == "Receive numbers"
                     val byPhone = customers.associateBy { it.phone }
                     val byRecharge = customers.associateBy { it.recharge_number }
                     // Personalise one message per number.

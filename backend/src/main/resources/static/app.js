@@ -73,7 +73,7 @@ function show(page) {
   $("#page-" + page).classList.remove("hidden");
   load();
 }
-const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", referrals: "Referrals", plans: "Plans", activity: "Activity log" };
+const TITLES = { overview: "Dashboard", businesses: "Businesses", business: "Business details", payments: "Payments", referrals: "Referrals", plans: "Plans", rates: "Exchange rates", activity: "Activity log" };
 $$(".sidebar nav button").forEach((b) => (b.onclick = () => show(b.dataset.page)));
 $$("[data-goto]").forEach((b) => (b.onclick = () => show(b.dataset.goto)));
 $("#globalSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { $("#bizSearch").value = e.target.value; show("businesses"); } });
@@ -98,10 +98,39 @@ async function load() {
     if (S.page === "business") await loadBusiness();
     if (S.page === "payments") await loadPayments();
     if (S.page === "plans") await loadPlans();
+    if (S.page === "rates") await loadRates();
     if (S.page === "referrals") await loadReferrals();
     if (S.page === "activity") await loadActivity();
   } catch (e) { console.error(e); }
 }
+
+// ---------------- Exchange rates (all businesses) ----------------
+async function loadRates() {
+  const r = await api("/api/admin/rates");
+  S.rates = r.rates.length ? r.rates : [{ from: "USD", min: 1, max: 0, rate: 0 }];
+  $("#ratesInfo").textContent = r.updated_at ? "Last saved " + when(r.updated_at) : "Not set yet: phones use their own rates";
+  renderRates();
+}
+const rex = (r) => [r.rate > 0 ? `$10 → SLSH ${num(Math.floor(10 * r.rate))}` : "", r.sell > 0 ? `SLSH 100,000 → $${(Math.floor(100000 / r.sell * 100) / 100).toFixed(2)}` : ""].filter(Boolean).join(" · ") || "—";
+function renderRates() {
+  const inp = (i, k, v) => `<input type="number" step="any" min="0" data-ri="${i}" data-rk="${k}" value="${v}" style="width:130px" />`;
+  $("#ratesTable").innerHTML = `<tr><th>From $ (min)</th><th>To $ (max, 0 = no max)</th><th>Receive $ → pay SLSH<br><small>SLSH per $1</small></th><th>Receive SLSH → pay $<br><small>SLSH per $1</small></th><th>Example</th><th></th></tr>` +
+    S.rates.map((r, i) => `<tr><td>${inp(i, "min", r.min)}</td><td>${inp(i, "max", r.max)}</td><td>${inp(i, "rate", r.rate)}</td><td>${inp(i, "sell", r.sell || 0)}</td>
+      <td class="muted" data-rex="${i}">${rex(r)}</td><td><button class="btn ghost sm" data-rdel="${i}">Delete</button></td></tr>`).join("");
+  $$("[data-ri]").forEach((x) => (x.oninput = () => {
+    const r = S.rates[x.dataset.ri]; r[x.dataset.rk] = parseFloat(x.value) || 0;
+    $(`[data-rex="${x.dataset.ri}"]`).textContent = rex(r);
+  }));
+  $$("[data-rdel]").forEach((x) => (x.onclick = () => { S.rates.splice(+x.dataset.rdel, 1); renderRates(); }));
+}
+$("#rateAdd").onclick = () => { const last = S.rates[S.rates.length - 1]; S.rates.push({ from: "USD", min: last ? last.max || 0 : 1, max: 0, rate: last ? last.rate : 0, sell: last ? last.sell || 0 : 0 }); renderRates(); };
+$("#rateSave").onclick = async () => {
+  try {
+    const body = S.rates.map((x) => ({ from: "USD", min: +x.min || 0, max: +x.max || 0, rate: +x.rate || 0, sell: +x.sell || 0 }));
+    const r = await api("/api/admin/rates", { method: "PUT", body: JSON.stringify(body) });
+    S.rates = r.rates; renderRates(); $("#ratesInfo").textContent = "Saved " + when(r.updated_at) + ". Phones update at their next sync";
+  } catch (e) { alert(e.message); }
+};
 
 // ---------------- Confirmation dialog (replaces the browser's confirm/prompt/alert) ----------------
 // ask({ title, message, ok, danger, typeToConfirm }) → Promise<boolean>

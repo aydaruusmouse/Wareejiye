@@ -20,7 +20,7 @@ class CustomerAdapter(
 ) : ListAdapter<CustomerEntity, CustomerAdapter.VH>(DIFF) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val binding = ItemCustomerBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return VH(binding, onClick, onLongPress, onAutoSend) { categoryOf(it) }
+        return VH(binding, onClick, onLongPress, onAutoSend, { wallets[it] }) { categoryOf(it) }
     }
 
     /** Sender phone → their package; set before submitList. */
@@ -32,6 +32,9 @@ class CustomerAdapter(
 
     fun packageFor(phone: String): CustomerPackageEntity? = packages[phone]
 
+    /** Sender phone → money we hold for them ("$4.50 · SLSH 20,000"); set before submitList. */
+    var wallets: Map<String, String> = emptyMap()
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val c = getItem(position)
         holder.bind(c, packages[c.phone])
@@ -42,6 +45,7 @@ class CustomerAdapter(
         private val onClick: (CustomerEntity) -> Unit,
         private val onLongPress: (CustomerEntity) -> Unit,
         private val onAutoSend: (CustomerPackageEntity, Boolean) -> Unit,
+        private val wallet: (String) -> String?,
         private val categoryOf: (CustomerPackageEntity) -> String?
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(c: CustomerEntity, pkg: CustomerPackageEntity?) {
@@ -66,15 +70,21 @@ class CustomerAdapter(
             binding.switchAutoSend.isEnabled = pkg != null
             binding.switchAutoSend.isChecked = pkg?.auto_send == true
             binding.switchAutoSend.setOnCheckedChangeListener { _, on -> pkg?.let { onAutoSend(it, on) } }
+            // Exchange app: no bundles, so no package or auto-send on the card.
+            binding.switchAutoSend.visibility = android.view.View.GONE
+            binding.labelNotes.visibility = android.view.View.GONE
+            (binding.textService.parent as? android.view.View)?.visibility = android.view.View.GONE
             binding.btnCopySender.setOnClickListener { copyToClipboard(ctx, "Sender", c.phone) }
-            binding.btnCopyRecharge.setOnClickListener { copyToClipboard(ctx, "Recharge", c.recharge_number) }
+            binding.btnCopyRecharge.setOnClickListener { copyToClipboard(ctx, "Receive number", c.recharge_number) }
             binding.root.setOnClickListener { onClick(c) }
             binding.root.setOnLongClickListener { onLongPress(c); true }
-            // Balance (excess / waiting top-up) under the package line.
-            if (c.balance != 0.0) binding.textProvider.text = binding.textProvider.text.toString() +
-                (if (binding.textProvider.text.isNullOrBlank()) "" else " · ") +
-                (if (c.balance < 0) "Owes SLSH " else "Wallet: SLSH ") + "%,.0f".format(kotlin.math.abs(c.balance))
-            binding.textProvider.isVisible = !binding.textProvider.text.isNullOrBlank()
+            // Wallet under the sender number: money kept for them (below minimum / cancelled-keep) + old SLSH wallet.
+            val w = wallet(c.phone)?.let { e -> if (c.balance != 0.0) "$e · " + (if (c.balance < 0) "owes " else "") + "SLSH " + "%,.0f".format(kotlin.math.abs(c.balance)) else e }
+                ?: c.balance.takeIf { it != 0.0 }?.let { (if (it < 0) "Owes " else "") + "SLSH " + "%,.0f".format(kotlin.math.abs(it)) }
+            binding.textWallet.text = w?.let { "Wallet: $it" }.orEmpty()
+            binding.textWallet.isVisible = w != null
+            binding.textWallet.setTextColor(androidx.core.content.ContextCompat.getColor(ctx,
+                if (c.balance < 0) com.wareejiye.system.R.color.status_failed else com.wareejiye.system.R.color.status_success))
             // Tap the number → all transactions + SMS for this customer.
             binding.textSender.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, com.wareejiye.system.R.color.hage_primary))
             binding.textSender.setOnClickListener {

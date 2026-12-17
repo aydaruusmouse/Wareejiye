@@ -63,6 +63,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
+            runCatching { repo.backfillExchangeCustomers() }   // senders of earlier orders (incl. cancelled) become customers
             while (isActive) {
                 refresh()
                 delay(3000)
@@ -77,11 +78,9 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             status = c.status,
             rows = listOf(
                 DetailRow("Sender", c.phone, copyable = true),
-                DetailRow("Recharge", c.recharge_number, copyable = true),
-                DetailRow("Package category", adapter.packageFor(c.phone)?.let { adapter.categoryOf(it) ?: it.service } ?: "Not assigned"),
-                DetailRow("Provider", adapter.packageFor(c.phone)?.provider?.ifBlank { null } ?: "—"),
+                DetailRow("Receive number", c.recharge_number, copyable = true),
                 DetailRow("Status", c.status),
-                DetailRow("Wallet", when {
+                DetailRow("Wallet", adapter.wallets[c.phone]?.let { kept -> if (c.balance != 0.0) "$kept · SLSH " + "%,.0f".format(c.balance) else kept } ?: when {
                     c.balance > 0 -> "SLSH " + "%,.0f".format(c.balance)
                     c.balance < 0 -> "Owes SLSH " + "%,.0f".format(-c.balance)
                     else -> "SLSH 0"
@@ -90,7 +89,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 DetailRow("Date & Time", formatTime(c.created_at))
             ),
             // Customers can't be deleted from the app — only blocked (and unblocked from the Blocked tab).
-            actions = if (c.balance > 0) listOf("Block", "Edit", "Refund balance") else listOf("Block", "Edit"),
+            actions = if (c.balance > 0 || adapter.wallets[c.phone] != null) listOf("Block", "Edit", "Refund balance") else listOf("Block", "Edit"),
             destructive = setOf(0)
         ).apply {
             onAction = { which ->
@@ -118,24 +117,44 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         }.show(parentFragmentManager, "customer_detail")
     }
 
-    /** Refund the wallet with ZAAD from the Telesom SIM: *220*{phone}*{amount}# then the SIM's PIN. */
+    /**
+     * Refund everything held for the customer, from the receiving number with the send steps in Settings
+     * (normal number or merchant): money kept from exchange orders goes back through the order refund
+     * (waits for ZAAD's SMS), and the old Shilling wallet through WalletRefund.
+     */
     private fun confirmClearBalance(c: CustomerEntity) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle("Refund balance of ${c.phone}?")
-            .setMessage("Send SLSH " + "%,.0f".format(c.balance) + " back to ${c.phone} with ZAAD from the Telesom SIM " +
-                "(*220*${c.phone}*" + "%.0f".format(c.balance) + "#). The wallet becomes 0 when ZAAD confirms.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Refund balance") { _, _ ->
-                val app = requireActivity().application as com.wareejiye.system.HageApplication
-                val ctx = requireContext().applicationContext
-                android.widget.Toast.makeText(ctx, "Dialling ZAAD refund…", android.widget.Toast.LENGTH_SHORT).show()
-                viewLifecycleOwner.lifecycleScope.launch {
-                    val r = com.wareejiye.system.moduleB.WalletRefund.refund(ctx, app.db, c.phone)
-                    android.widget.Toast.makeText(ctx, if (r.ok) "✓ ${r.message}" else "Refund not done: ${r.message}", android.widget.Toast.LENGTH_LONG).show()
-                    if (isAdded) refresh()
-                }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val app = requireActivity().application as com.wareejiye.system.HageApplication
+            val ctx = requireContext().applicationContext
+            val kept = app.db.transactionDao().getByStatus("Pending").filter {
+                it.service == com.wareejiye.system.data.SERVICE_EXCHANGE && it.hold_reason == com.wareejiye.system.data.HOLD_BELOW_MIN &&
+                    it.sender == c.phone
             }
-            .show()
+            val ex = com.wareejiye.system.data.Exchange
+            val parts = kept.groupBy { it.currency }.map { (cur, l) -> ex.money(l.sumOf { it.price }, cur) } +
+                listOfNotNull(c.balance.takeIf { it > 0 }?.let { "SLSH " + "%,.0f".format(it) })
+            if (parts.isEmpty()) return@launch
+            val type = com.wareejiye.system.data.Wallets.receiveType(ctx)
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Refund balance of ${c.phone}?")
+                .setMessage("Send " + parts.joinToString(" + ") + " back to ${c.phone} from the receiving number " +
+                    "(${com.wareejiye.system.data.Wallets.label(type)}, using its send steps in Settings). " +
+                    "The balance becomes 0 when ZAAD's SMS confirms the refund.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Refund balance") { _, _ ->
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        kept.forEach { repo.cancelExchange(it.id, "refund") }   // the exchange engine sends these
+                        val msg = if (c.balance > 0) {
+                            android.widget.Toast.makeText(ctx, "Dialling ZAAD refund…", android.widget.Toast.LENGTH_SHORT).show()
+                            val r = com.wareejiye.system.moduleB.WalletRefund.refund(ctx, app.db, c.phone)
+                            if (r.ok) "✓ ${r.message}" else "Refund not done: ${r.message}"
+                        } else "Refund queued — sent from the receiving number"
+                        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+                        if (isAdded) refresh()
+                    }
+                }
+                .show()
+        }
     }
 
     private fun confirmDeactivate(c: CustomerEntity) {
@@ -212,7 +231,17 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         val ctx = requireContext()
         adapter.categoryOf = { p -> com.wareejiye.system.data.Categories.nameFor(ctx, prices, p.service, p.price) }
         adapter.packages = rows.mapNotNull { (c, p) -> p?.let { c.phone to it } }.toMap()
+        // Money kept for each sender: exchange orders held in their balance (below minimum, or cancelled → keep).
+        val db = (requireActivity().application as com.wareejiye.system.HageApplication).db
+        val newWallets = db.transactionDao().getByStatus("Pending")
+            .filter { it.service == com.wareejiye.system.data.SERVICE_EXCHANGE && it.hold_reason == com.wareejiye.system.data.HOLD_BELOW_MIN }
+            .groupBy { it.sender }
+            .mapValues { (_, txs) -> txs.groupBy { it.currency }.entries.sortedBy { if (it.key == "USD") 0 else 1 }
+                .joinToString(" · ") { (cur, l) -> com.wareejiye.system.data.Exchange.money(l.sumOf { it.price }, cur) } }
+        val changed = newWallets != adapter.wallets
+        adapter.wallets = newWallets
         adapter.submitList(rows.take(shown).map { it.first })
+        if (changed) adapter.notifyDataSetChanged()
         footer.update(minOf(shown, rows.size), rows.size)
     }
 

@@ -210,7 +210,7 @@ object FormDialogUi {
         hint.contains("price", true) || hint.contains("amount", true) || hint.contains("balance", true) -> "ex: 1"
         hint.contains("data", true) -> "ex: 1200"
         hint.contains("SIM", true) || hint.contains("phone", true) || hint.contains("sender", true) ||
-            hint.contains("recharge", true) -> "e.g. 61xxxxxxx"
+            hint.contains("recharge", true) || hint.contains("receive", true) -> "e.g. 63xxxxxxx"
         else -> hint
     }
 

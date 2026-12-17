@@ -76,12 +76,12 @@ object WalletBalanceCheck {
         val pin = SimPins.forRoute(ctx, route)
         if (pin.isBlank()) return "Set the PIN in Settings → Money PIN first"
         val type = Wallets.typeOf(ctx, route.id)   // normal number and merchant check the balance differently
-        val all = listOf("SLSH", "USD").associateWith { Exchange.balanceSteps(ctx, it, type) }.filterValues { it.isNotEmpty() }
-        if (all.isEmpty()) return "Set the ${Wallets.label(type)} balance steps in Settings → Exchange"
+        val all = listOf("SLSH", "USD").associateWith { Exchange.balanceSteps(ctx, it, type, route.network) }.filterValues { it.isNotEmpty() }
+        if (all.isEmpty()) return "Set the ${route.network} ${Wallets.label(type)} balance steps in Settings → Exchange"
         val pinDigits = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(pin)
         val found = linkedMapOf<String, Double>()
         for ((cur, steps) in all) {
-            val adminDigits = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(prefs.adminPin)
+            val adminDigits = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(SimPins.adminFor(ctx, route))
             val filled = steps.map { it.replace("{ADMINPIN}", adminDigits).replace("{PIN}", pinDigits) }
             val results = com.wareejiye.system.ussd.SendMoneyUssdInteractive.dialThenReplies(
                 ctx, com.wareejiye.system.ussd.UssdExecutor(ctx, route.subscription_id), filled[0], filled.drop(1))

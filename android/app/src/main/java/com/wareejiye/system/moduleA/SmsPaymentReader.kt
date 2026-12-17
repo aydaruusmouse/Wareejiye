@@ -131,6 +131,12 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
             Currency.ofChannel(sms.phone)?.let { p.copy(currency = it, channel = sms.phone.filter { c -> c.isDigit() }) } ?: p
         }
         if (parsed.senderNumber.isBlank() || parsed.amount <= 0) {
+            // "… ayaad u dirtay …" = money we sent: confirms a payout or refund that was waiting for it.
+            val used = runCatching {
+                com.wareejiye.system.moduleB.ExchangeEngine(db, com.wareejiye.system.HageApplication.instance)
+                    .confirmFromSms(sms.body, Currency.ofChannel(sms.phone))
+            }.getOrDefault(false)
+            if (used) { db.smsDao().markProcessed(sms.id); return null }
             Log.w(tag, "Not a payment SMS (from=${sms.phone}): payer='${parsed.senderNumber}' amount=${parsed.amount} — ignored")
             db.smsDao().markProcessed(sms.id)
             return null
@@ -147,6 +153,15 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         db.fingerprintDao().insert(SmsFingerprintEntity(fp, Instant.now().toString()))
 
         Log.i(tag, "Payment parsed: payer=${parsed.senderNumber} amount=${parsed.amount} txn=${parsed.transactionId}")
+        // A provider number topping up the main number: not a customer, no order, no payout.
+        val appCtx = com.wareejiye.system.HageApplication.instance
+        com.wareejiye.system.data.Providers.find(appCtx, parsed.senderNumber)?.let { p ->
+            com.wareejiye.system.data.Providers.recordTopUp(appCtx, com.wareejiye.system.data.Providers.TopUp(
+                Instant.now().toString(), p.phone, parsed.amount, parsed.currency, parsed.transactionId.orEmpty()))
+            Log.i(tag, "Top-up from provider ${p.phone} (${parsed.amount} ${parsed.currency}) — not a customer order")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
         val id = createFromPayment(parsed, fp)
         Log.i(tag, "Transaction created/updated id=$id")
         db.smsDao().markProcessed(sms.id)
@@ -184,7 +199,9 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         // Exchange mode: pay the sender back in the other currency at the saved rate — no bundle logic.
         if (com.wareejiye.system.data.Exchange.enabled(com.wareejiye.system.HageApplication.instance)) {
             val id = createExchangeTx(parsed, fp)
+            // Every sender is a customer: new ones are saved (receive number = their own number).
             if (customer != null) db.customerDao().upsert(customer.copy(transaction_count = customer.transaction_count + 1))
+            else com.wareejiye.system.data.HageRepository(db).ensureCustomer(parsed.senderNumber)
             return id
         }
 

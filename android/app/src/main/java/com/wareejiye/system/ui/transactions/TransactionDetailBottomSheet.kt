@@ -1,5 +1,6 @@
 package com.wareejiye.system.ui.transactions
 
+import com.wareejiye.system.data.isExchange
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Bundle
@@ -180,6 +181,25 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
     private fun askCancel() {
         lifecycleScope.launch {
             val tx = repo.transaction(txId) ?: return@launch
+            // Exchange order not paid out: refund it, keep it in the customer's balance, or just cancel.
+            if (tx.isExchange() && tx.status in listOf("Pending", "Unsuccessful") && tx.price > 0) {
+                val money = com.wareejiye.system.data.Exchange.money(tx.price, tx.currency)
+                val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout actually went through, don't refund." else ""
+                val opts = arrayOf("Refund $money to ${tx.sender}", "Keep $money in the customer's balance", "Cancel only (no money back)")
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Cancel order — $money not paid out$warn")
+                    .setItems(opts) { _, which ->
+                        lifecycleScope.launch {
+                            repo.cancelExchange(txId, listOf("refund", "keep", "cancel")[which]); load()
+                            android.widget.Toast.makeText(requireContext(), when (which) {
+                                0 -> "Refund queued — sent from the receiving number"
+                                1 -> "$money kept — paid with ${tx.sender}'s next payment"
+                                else -> "Order cancelled" }, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .setNegativeButton("Back", null).show()
+                return@launch
+            }
             val notSent = tx.status in listOf("Pending", "Invalid", "Unsuccessful") && tx.currency == "SLSH" && tx.price > 0
             if (!notSent) {
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())

@@ -46,6 +46,7 @@
       </nav>
       <div class="nav-label">Settings</div>
       <nav>
+        <button data-page="rates"><svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg>Exchange rates</button>
         <button data-page="plans"><svg viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>Plans</button>
         <button data-page="activity"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>Activity log</button>
       </nav>
@@ -194,6 +195,12 @@
             <input id="refSearch" placeholder="Search name or code..." style="max-width:240px"/></div>
             <div class="table-wrap"><table id="refTable"></table></div></div>
         </div>
+
+        <div id="page-rates" class="page hidden"><div class="card">
+          <div class="card-h"><div><b>Exchange rates (all businesses)</b><p class="muted small">Customer sends dollars, gets Shilling. Each dollar range has two rates: when the customer sends $ (we pay SLSH) and when the customer sends SLSH (we pay $). Leave one at 0 if you don't offer it. Each row covers a range of the dollar amount received (max 0 = no maximum). Every business's phone uses these from its next sync.</p></div></div>
+          <div class="table-wrap"><table id="ratesTable"></table></div>
+          <div class="card-h"><button class="btn ghost" id="rateAdd">+ Add rate</button><span class="muted small" id="ratesInfo"></span><button class="btn" id="rateSave">Save rates</button></div>
+        </div></div>
 
         <div id="page-plans" class="page hidden"><div class="card"><div class="table-wrap"><table id="planTable"></table></div></div></div>
 

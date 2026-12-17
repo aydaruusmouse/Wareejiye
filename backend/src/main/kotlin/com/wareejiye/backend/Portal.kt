@@ -314,6 +314,32 @@ object Portal {
         mapOf("ok" to "true", "message" to "Thanks — we will confirm your payment shortly")
     }
 
+    private val ratesJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    /** Exchange rates for every business (kept in Settings). */
+    fun rates(): RatesResponse = transaction {
+        RatesResponse(runCatching { ratesJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(RateDto.serializer()), setting("exchange_rates")) }.getOrDefault(emptyList()),
+            setting("exchange_rates_at"))
+    }
+
+    /** Admin sets the rates for all businesses; each phone picks them up at its next sync. */
+    fun saveRates(list: List<RateDto>, actor: String): RatesResponse = transaction {
+        val clean = list.map { it.copy(from = if (it.from.equals("SLSH", true)) "SLSH" else "USD") }
+        clean.forEach { r ->
+            require(r.rate > 0 || r.sell > 0) { "Enter at least one rate" }
+            require(r.min >= 0 && (r.max == 0.0 || r.max > r.min)) { "Check the amount range (max must be above min, or 0 for no max)" }
+        }
+        clean.forEachIndexed { i, a -> clean.drop(i + 1).forEach { b ->
+            val aMax = if (a.max == 0.0) Double.MAX_VALUE else a.max; val bMax = if (b.max == 0.0) Double.MAX_VALUE else b.max
+            require(a.from != b.from || a.min >= bMax || b.min >= aMax) { "Two ${a.from} ranges overlap" }
+        } }
+        val at = now()
+        Settings.upsert { it[key] = "exchange_rates"; it[value] = ratesJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(RateDto.serializer()), clean) }
+        Settings.upsert { it[key] = "exchange_rates_at"; it[value] = at }
+        audit(actor, "Set rates", null, clean.joinToString("; ") { "$${it.min}-${if (it.max == 0.0) "up" else it.max}: receive $ ${it.rate}, receive SLSH ${it.sell}" }.ifBlank { "cleared" })
+        RatesResponse(clean, at)
+    }
+
     fun account(businessId: String): AccountDto = transaction {
         val b = business(businessId)
         val allowed = b.state == "active" || b.state == "expiring" || b.state == "grace"
@@ -324,6 +350,7 @@ object Portal {
             yearlyPrice = b.yearlyPrice,
             maxDevices = Plans.selectAll().where { Plans.id eq b.planId }.firstOrNull()?.get(Plans.maxDevices) ?: 1,
             graceDays = graceDays(),
+            rates = rates().rates, ratesUpdatedAt = rates().updatedAt,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

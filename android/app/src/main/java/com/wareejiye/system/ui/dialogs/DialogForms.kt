@@ -41,13 +41,8 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Recharge number", "Auto send", "Provider (SIM)", "Package category"),
-            listOf("", "", "", "On", providers.firstOrNull().orEmpty(), ""),
-            dropdowns = buildMap {
-                put(3, listOf("On", "Off"))
-                if (providers.isNotEmpty()) put(4, providers)
-                if (packages.isNotEmpty()) put(5, packages.keys.toList())
-            }
+            listOf("Name", "Sender phone", "Receive number"),
+            listOf("", "", "")
         ).apply {
             onSave = { v ->
                 requireActivity().lifecycleScope.launch {
@@ -57,16 +52,15 @@ object DialogForms {
                             CustomerEntity(
                                 id = SeedData.newId(),
                                 phone = sender,
-                                recharge_number = v[2].trim(),
-                                preferred_service = "",
-                                preferred_provider = v[4],
+                                recharge_number = v[2].trim().ifBlank { sender },
+                                preferred_service = com.wareejiye.system.data.SERVICE_EXCHANGE,
+                                preferred_provider = "",
                                 name = v[0].ifBlank { null },
                                 created_at = Instant.now().toString(),
                                 transaction_count = 0,
                                 notes = ""
                             )
                         )
-                        repo.setCustomerPackageExact(sender, packages[v[5]], v[4], v[3] != "Off")
                     }
                     onDone()
                 }
@@ -86,14 +80,8 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Recharge number", "Auto send", "Provider (SIM)", "Package category", "Notes", "Referred by (phone)"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, if (currentAutoSend) "On" else "Off",
-                currentProvider.ifBlank { providers.firstOrNull().orEmpty() }, currentPackage, existing.notes, existing.referred_by),
-            dropdowns = buildMap {
-                put(2, listOf("On", "Off"))
-                if (providers.isNotEmpty()) put(3, providers)
-                if (packages.isNotEmpty()) put(4, packages.keys.toList())
-            }
+            listOf("Name", "Receive number", "Notes", "Referred by (phone)"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, existing.notes, existing.referred_by)
         ).apply {
             onSave = { v ->
                 requireActivity().lifecycleScope.launch {
@@ -101,16 +89,14 @@ object DialogForms {
                         repo.saveCustomer(
                             existing.copy(
                                 name = v[0].ifBlank { null },
-                                recharge_number = v[1].trim(),
-                                preferred_provider = v[3],
-                                notes = v.getOrElse(5) { "" },
+                                recharge_number = v[1].trim().ifBlank { existing.phone },
+                                notes = v.getOrElse(2) { "" },
                                 // A customer cannot refer themselves; changing the referrer after the bonus is paid is not allowed.
-                                referred_by = v.getOrElse(6) { "" }.filter(Char::isDigit).takeLast(9)
+                                referred_by = v.getOrElse(3) { "" }.filter(Char::isDigit).takeLast(9)
                                     .takeIf { it.length >= 7 && it != existing.phone.filter(Char::isDigit).takeLast(9) && !existing.referral_paid }
                                     ?: existing.referred_by.takeIf { existing.referral_paid }.orEmpty()
                             )
                         )
-                        repo.setCustomerPackageExact(existing.phone, packages[v[4]], v[3], v[2] != "Off")
                     }
                     onDone()
                 }
@@ -222,11 +208,15 @@ object DialogForms {
     private fun simForm(ctx: android.content.Context, repo: HageRepository, existing: SimRouteEntity?, onDone: () -> Unit): FormDialogFragment {
         val sims = com.wareejiye.system.ussd.PhoneSims.list(ctx)
         val current = existing?.let { com.wareejiye.system.ussd.PhoneSims.bySubscription(ctx, it.subscription_id)?.label }
-        val hints = mutableListOf("SIM number", "Account (phone SIM)", "SIM phone", "Service type")   // PINs: Settings → Security
+        val W = com.wareejiye.system.data.Wallets
+        // Service = the SIM's role (Receiver / Sender / Both); Type = Merchant or Normal number. Kept in step with Settings → Numbers.
+        val role = existing?.let { W.roleOf(ctx, it).takeIf { r -> r in W.ROLES } ?: W.ROLE_BOTH } ?: W.ROLE_BOTH
+        val typeNow = existing?.let { W.typeOf(ctx, it.id) } ?: W.MERCHANT
+        val hints = mutableListOf("SIM number", "Account (phone SIM)", "SIM phone", "Service", "Type")   // PINs: Settings → Security
         val defaults = mutableListOf(
             existing?.sim_no.orEmpty(), current.orEmpty(),
-            if (existing?.network.equals("Telesom", true)) "Telesom" else "Somtel",
-            existing?.service ?: "Bundle"
+            if (existing == null || existing.network.equals("Telesom", true) || !com.wareejiye.system.data.Exchange.SOMTEL_ENABLED) "Telesom" else "Somtel",
+            role, W.label(typeNow)
         )
         // Balance and min balance are not editable: balance comes from *999# / Somtel SMS.
         return FormDialogFragment.newInstance(
@@ -235,7 +225,9 @@ object DialogForms {
             dropdowns = mapOf(
                 1 to sims.map { it.label }.ifEmpty { listOf("No SIM detected — allow Phone permission") },
                 // Somtel = sends bundles; Telesom = receives ZAAD payments and sends wallet refunds.
-                2 to listOf("Somtel", "Telesom")
+                2 to if (com.wareejiye.system.data.Exchange.SOMTEL_ENABLED) listOf("Telesom", "Somtel") else listOf("Telesom"),
+                3 to listOf("Receiver", "Sender", "Both"),
+                4 to listOf("Merchant", "Normal number")
             )
         ).apply {
             onSave = { v ->
@@ -251,13 +243,14 @@ object DialogForms {
                                 sim_no = v[0].ifBlank { picked?.number.orEmpty() },
                                 account_no = picked?.let { "SIM ${it.slot + 1}" } ?: base.account_no,
                                 network = if (v[2].equals("Telesom", true)) "Telesom" else "Somtel",
-                                service = v[3],
+                                service = v[3].takeIf { it in listOf("Receiver", "Sender", "Both") } ?: "Both",
                                 sim_pin = "",
-                                subscription_id = picked?.subscriptionId ?: base.subscription_id,
-                                balance = v.getOrNull(5)?.toDoubleOrNull() ?: base.balance,
-                                min_balance = v.getOrNull(6)?.toDoubleOrNull() ?: base.min_balance
+                                subscription_id = picked?.subscriptionId ?: base.subscription_id
                             )
                         )
+                        // The SIM keeps its own type; receiving / sending numbers follow the SIM table (this SIM first).
+                        W.setType(ctx, base.id, if (v[4].startsWith("Merchant", true)) W.MERCHANT else W.NUMBER)
+                        W.syncFromSims(ctx, com.wareejiye.system.HageApplication.instance.db, prefer = base.id)
                     }
                     onDone()
                 }

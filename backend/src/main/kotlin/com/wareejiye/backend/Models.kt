@@ -38,8 +38,18 @@ data class AccountDto(
     @SerialName("yearly_price") val yearlyPrice: Double = 0.0,
     @SerialName("max_devices") val maxDevices: Int = 1,
     @SerialName("grace_days") val graceDays: Int = 3,
-    val renew: RenewInfo? = null
+    val renew: RenewInfo? = null,
+    val rates: List<RateDto> = emptyList(),
+    @SerialName("rates_updated_at") val ratesUpdatedAt: String = ""
 )
+
+/** One exchange rate: received [from] currency, amount range [min]..[max] (0 = no max), SLSH per $1. */
+@Serializable
+/** [rate] = SLSH per $1 when the customer sends $; [sell] = SLSH per $1 when the customer sends SLSH (0 = not offered). */
+data class RateDto(val from: String = "USD", val min: Double = 0.0, val max: Double = 0.0, val rate: Double = 0.0, val sell: Double = 0.0)
+
+@Serializable
+data class RatesResponse(val rates: List<RateDto>, @SerialName("updated_at") val updatedAt: String)
 
 @Serializable
 data class RenewOption(val label: String, val days: Int, val usd: Double, val slsh: Double)

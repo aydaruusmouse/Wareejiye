@@ -138,7 +138,7 @@ object SmsOut {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "No SEND_SMS permission"); return false
         }
-        val routes = db.simRouteDao().getAll().filter { it.enabled }
+        val routes = db.simRouteDao().getAll().filter { it.enabled && Exchange.usable(it.network) }
         // Chosen SIM, else the bundle SIM (Somtel) — the Telesom wallet SIM is only a fallback.
         val route = routes.firstOrNull { it.id == (simId ?: senderSimId(ctx)) }
             ?: routes.firstOrNull { !it.network.equals("Telesom", ignoreCase = true) } ?: routes.firstOrNull()

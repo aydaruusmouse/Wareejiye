@@ -317,6 +317,54 @@ class HageRepository(private val db: HageRoomDatabase) {
         return id
     }
 
+    /**
+     * New exchange order from the app: [sender] paid [amount] [currency]; the payout (at the rate in use) goes to
+     * [receive] (blank = the sender). Saves a new customer when the sender is unknown.
+     * [sendNow] = false → kept Pending until the operator taps "Send now".
+     */
+    suspend fun createExchangeOrder(
+        ctx: android.content.Context,
+        sender: String,
+        receive: String,
+        customerName: String,
+        amount: Double,
+        currency: String,
+        sendNow: Boolean
+    ): String {
+        val phone = sender.trim()
+        val to = receive.trim().ifBlank { phone }
+        if (db.customerDao().getByPhone(phone) == null) {
+            db.customerDao().upsert(
+                CustomerEntity(
+                    id = UUID.randomUUID().toString(), phone = phone, recharge_number = to,
+                    preferred_service = SERVICE_EXCHANGE, preferred_provider = "",
+                    name = customerName.trim().ifBlank { null }, created_at = Instant.now().toString(), transaction_count = 0
+                )
+            )
+        }
+        val q = Exchange.quote(ctx, currency, amount)
+        val id = UUID.randomUUID().toString()
+        val now = Instant.now().toString()
+        val received = Exchange.money(amount, currency)
+        val note = if (q != null) "Manual order: received $received → pays ${Exchange.money(q.amount, q.currency)} to $to at rate ${"%,.0f".format(q.rate)}"
+            else "No exchange rate covers $received — add one in Exchange rates; it is paid then"
+        db.transactionDao().upsert(
+            TransactionEntity(
+                id = id, business = OperatorPrefs.DEFAULT_BUSINESS, provider = "", service = SERVICE_EXCHANGE,
+                sender = phone, recharge = to, price = amount, currency = currency, data = 0.0, profit = 0.0,
+                channel = "Manual", account_no = "", sim_no = "", seller = "App", status = "Pending",
+                process_time = null, created_at = now, scheduled_at = null,
+                activity_json = JSONArray().put(jsonEvent(note, "status")).toString(),
+                audit_json = JSONArray().put(jsonAudit("create", "Manual exchange order")).toString(),
+                sms_fingerprint = null, failure_reason = if (q == null) note else null,
+                hold_reason = when { q == null -> HOLD_NO_RATE; !sendNow -> HOLD_AUTO_SEND_OFF; else -> null },
+                exchange_rate = q?.rate ?: 0.0, payout_amount = q?.amount ?: 0.0, payout_currency = q?.currency ?: ""
+            )
+        )
+        addActivity(id, if (sendNow) "New order → sending now" else "New order saved as Pending — tap Send now to process")
+        return id
+    }
+
     /** New pre-order from the form: saves a new customer (and package) like a new order, then schedules it. */
     suspend fun createNewPreOrder(sender: String, recharge: String, customerName: String, priceId: String, scheduledAt: String?): String {
         val pkg = db.priceDao().getAll().firstOrNull { it.id == priceId } ?: error("Choose a package")
@@ -369,6 +417,56 @@ class HageRepository(private val db: HageRoomDatabase) {
         db.transactionDao().upsert(tx.copy(status = "Pending", failure_reason = null, hold_reason = null))
         addActivity(id, "Operator requested reSend → Pending")
         addAudit(id, "resend", "Order re-queued")
+    }
+
+    /**
+     * Cancel an exchange order that was not paid out:
+     *  "refund" → refunded from the receiving number (ExchangeEngine, ends as Refunded);
+     *  "keep"   → kept in the customer's balance and paid together with their next payment (same as below-minimum);
+     *  else     → cancelled, no money back (e.g. an order entered by mistake).
+     */
+    /** Saves [phone] as a customer when it is not one yet (receive number = [receive], else the phone itself). */
+    suspend fun ensureCustomer(phone: String, receive: String = "") {
+        if (phone.isBlank() || db.customerDao().getByPhone(phone) != null) return
+        db.customerDao().upsert(CustomerEntity(
+            id = UUID.randomUUID().toString(), phone = phone, recharge_number = receive.ifBlank { phone },
+            preferred_service = SERVICE_EXCHANGE, preferred_provider = "", name = null,
+            created_at = Instant.now().toString(), transaction_count = 1
+        ))
+    }
+
+    /** Every sender of an exchange order (including cancelled ones) is a customer: saves the ones missing. */
+    suspend fun backfillExchangeCustomers() {
+        val known = db.customerDao().getAll().map { it.phone }.toHashSet()
+        db.transactionDao().getAll().filter { it.isExchange() && it.sender.isNotBlank() && it.sender !in known }
+            .groupBy { it.sender }.forEach { (phone, txs) ->
+                val first = txs.minByOrNull { it.created_at } ?: return@forEach
+                db.customerDao().upsert(CustomerEntity(
+                    id = UUID.randomUUID().toString(), phone = phone, recharge_number = first.recharge.ifBlank { phone },
+                    preferred_service = SERVICE_EXCHANGE, preferred_provider = "", name = null,
+                    created_at = first.created_at, transaction_count = txs.size
+                ))
+            }
+    }
+
+    suspend fun cancelExchange(id: String, mode: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        ensureCustomer(tx.sender, tx.recharge)   // a cancelled order's sender is still a customer
+        val money = Exchange.money(tx.price, tx.currency)
+        when (mode) {
+            "refund" -> {
+                db.transactionDao().upsert(tx.copy(status = "Pending", hold_reason = HOLD_REFUND, failure_reason = "Cancelled — refunding $money"))
+                addActivity(id, "Cancelled by operator → refund $money to ${tx.sender}")
+                addAudit(id, "cancel", "Cancelled, refund $money")
+            }
+            "keep" -> {
+                db.transactionDao().upsert(tx.copy(status = "Pending", hold_reason = HOLD_BELOW_MIN,
+                    failure_reason = "Cancelled — $money kept in the customer's balance; paid with their next payment"))
+                addActivity(id, "Cancelled by operator → $money kept in ${tx.sender}'s balance (paid with their next payment, or refund it)")
+                addAudit(id, "cancel", "Cancelled, $money kept as balance")
+            }
+            else -> cancel(id)
+        }
     }
 
     suspend fun cancel(id: String) {

@@ -56,9 +56,8 @@ class TransactionDetailActivity : AppCompatActivity() {
             StatusColors.applyChip(binding.textStatus, tx.status)
             binding.textDetails.text = buildString {
                 appendLine("Sender: ${tx.sender}")
-                appendLine("Recharge: ${tx.recharge}")
+                appendLine("Receive number: ${tx.recharge}")
                 appendLine("Service: ${tx.service}")
-                appendLine("Provider: ${tx.provider}")
                 appendLine("SIM: ${tx.sim_no}")
                 appendLine("Profit: $" + "%,.3f".format(com.wareejiye.system.data.Profit.orderProfit(this@TransactionDetailActivity, tx)))
                 tx.failure_reason?.let { appendLine("Failure: $it") }

@@ -11,8 +11,15 @@ import com.wareejiye.system.ussd.SecurePrefs
 object SimPins {
     fun forRoute(ctx: Context, route: SimRouteEntity): String {
         val p = SecurePrefs(ctx)
+        p.simPin(route.id).takeIf { it.isNotBlank() }?.let { return it }
         if (Wallets.twoNumbers(ctx) && route.id == Wallets.receiveSimId(ctx) && p.pin.isNotBlank()) return p.pin
         return p.moneyPin.ifBlank { route.sim_pin }
+    }
+
+    /** AdminPin for this SIM (merchant), falling back to the old shared AdminPin. */
+    fun adminFor(ctx: Context, route: SimRouteEntity): String {
+        val p = SecurePrefs(ctx)
+        return p.simAdminPin(route.id).ifBlank { p.adminPin }
     }
 
     /** One-time: move PINs typed on SIM cards into Settings and blank them on the SIMs. */

@@ -180,6 +180,7 @@ object BackendSync {
                 .putBoolean(KEY_MUST_CHANGE, r.optBoolean("must_change_password", false))
                 .remove(KEY_LAST_ERROR)
                 .apply()
+            runCatching { Exchange.applyAdminRates(ctx, r.getJSONObject("account")) }
             runCatching { SubscriptionNotice.check(ctx) }
             null
         } catch (e: Exception) {
@@ -244,7 +245,10 @@ object BackendSync {
                 error("Signed out by admin — log in again")
             }
             if (code !in 200..299) error("Server error $code")
-            JSONObject(text).optJSONObject("account")?.let { prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply() }
+            JSONObject(text).optJSONObject("account")?.let {
+                prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply()
+                runCatching { Exchange.applyAdminRates(ctx, it) }
+            }
             runCatching { SubscriptionNotice.check(ctx) }
             prefs(ctx).edit().putString(KEY_LAST_OK, Instant.now().toString()).remove(KEY_LAST_ERROR).apply()
             null

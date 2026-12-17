@@ -58,6 +58,7 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
 
         buildStatusTabs(initialStatus)
 
+        binding.fabAdd.visibility = View.GONE   // New order hidden for now (the dialog stays in the code)
         binding.fabAdd.setOnClickListener {
             NewOrderDialog().apply {
                 onDone = { this@TransactionsFragment.viewLifecycleOwner.lifecycleScope.launch { refresh() } }

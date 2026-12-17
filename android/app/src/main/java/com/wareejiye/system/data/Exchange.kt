@@ -18,12 +18,19 @@ object Exchange {
     private const val PREFS = "wareejiye_exchange"
 
     /** Received [from] currency, amount range [min]..[max] (max 0 = no maximum), SLSH per $1 [rate]. */
-    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double) {
+    /**
+     * A dollar range [min]..[max] (max 0 = no max) with two rates (SLSH per $1):
+     * [rate] when the customer sends $ (paid SLSH = $ × rate), [sell] when the customer sends SLSH
+     * (paid $ = SLSH ÷ sell; the SLSH is matched to the range by its dollar value). 0 = that way is not offered.
+     * Old rates with from = "SLSH" have their range in SLSH and use [rate].
+     */
+    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double, val sell: Double = 0.0) {
         fun covers(currency: String, amount: Double) =
             from.equals(currency, true) && amount >= min && (max <= 0 || amount <= max)
         fun label(): String {
             val unit = if (from == "USD") "$" else "SLSH "
             val range = if (max > 0) "$unit${fmt(min)} – $unit${fmt(max)}" else "$unit${fmt(min)} and above"
+            if (from == "USD") return "$range  →  receive $: ${"%,.0f".format(rate)} · receive SLSH: ${if (sell > 0) "%,.0f".format(sell) else "off"}"
             return "$range  →  1 $ = ${"%,.0f".format(rate)} SLSH"
         }
     }
@@ -44,8 +51,8 @@ object Exchange {
     fun rates(ctx: Context): List<Rate> = runCatching {
         val arr = JSONArray(prefs(ctx).getString("rates", "[]"))
         (0 until arr.length()).map { i ->
-            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0)) }
-        }.filter { it.rate > 0 }
+            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) }
+        }.filter { it.rate > 0 || it.sell > 0 }
     }.getOrDefault(emptyList())
 
     /** One rate change: when, what (Added / Changed / Deleted), the rate before and after, and who changed it. */
@@ -79,16 +86,43 @@ object Exchange {
     }
     fun deleteRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) - r); record(ctx, "Deleted", r, null) }
 
+    /** Rates the admin set for all businesses (from login/sync). Applied only when the admin saved new ones. */
+    fun applyAdminRates(ctx: Context, account: JSONObject) {
+        val at = account.optString("rates_updated_at")
+        if (at.isBlank() || at == prefs(ctx).getString("admin_rates_at", "")) return
+        val arr = account.optJSONArray("rates") ?: JSONArray()
+        val list = (0 until arr.length()).map { i -> arr.getJSONObject(i).let {
+            Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) } }
+            .filter { it.rate > 0 || it.sell > 0 }
+        val before = rates(ctx)
+        saveRates(ctx, list)
+        prefs(ctx).edit().putString("admin_rates_at", at).apply()
+        if (before != list.sortedWith(compareBy({ it.from }, { it.min }))) {
+            val arrH = JSONArray().put(JSONObject().put("at", java.time.Instant.now().toString()).put("action", "Set by admin")
+                .put("before", before.joinToString("; ") { it.label() }).put("after", list.joinToString("; ") { it.label() }).put("by", "Admin"))
+            val old = runCatching { JSONArray(prefs(ctx).getString("history", "[]")) }.getOrDefault(JSONArray())
+            for (i in 0 until minOf(old.length(), 999)) arrH.put(old.get(i))
+            prefs(ctx).edit().putString("history", arrH.toString()).apply()
+        }
+    }
+
     private fun saveRates(ctx: Context, list: List<Rate>) {
         val arr = JSONArray()
         list.sortedWith(compareBy({ it.from }, { it.min })).forEach {
-            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate))
+            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell))
         }
         prefs(ctx).edit().putString("rates", arr.toString()).apply()
     }
 
     // USSD steps per number type: a normal number (Wallets.NUMBER, the keys used before) or a merchant ("m_" keys).
     private fun key(type: String, k: String) = if (type == Wallets.MERCHANT) "m_$k" else k
+    /** Somtel SIMs have their own steps ("s_" keys); Telesom keeps the original keys and defaults. */
+    fun isSomtel(network: String) = network.equals("Somtel", true)
+    /** Somtel is switched off for now: its SIMs and steps are hidden and never used. Set true to bring it back. */
+    const val SOMTEL_ENABLED = false
+    /** True for a SIM the app shows and uses (Telesom, plus Somtel when enabled). */
+    fun usable(network: String) = SOMTEL_ENABLED || !isSomtel(network)
+    private fun nkey(network: String, type: String, k: String) = (if (isSomtel(network)) "s_" else "") + key(type, k)
 
     /** Step 1 (code dialled) for sending [currency] from a [type] number; step 2 is [reply]. */
     fun code(ctx: Context, currency: String, type: String = Wallets.NUMBER): String =
@@ -107,17 +141,18 @@ object Exchange {
      * the screen that follows (e.g. ["*220*{PHONE}*{AMOUNT}#", "{PIN}"] or ["*712#", "1", "{PHONE}", "{AMOUNT}", "{PIN}"]).
      * Empty = this currency is not sent from that number type.
      */
-    fun steps(ctx: Context, currency: String, type: String = Wallets.NUMBER): List<String> {
-        prefs(ctx).getString(key(type, "steps_$currency"), null)?.let { saved ->
+    fun steps(ctx: Context, currency: String, type: String = Wallets.NUMBER, network: String = "Telesom"): List<String> {
+        prefs(ctx).getString(nkey(network, type, "steps_$currency"), null)?.let { saved ->
             return runCatching { JSONArray(saved).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         }
+        if (isSomtel(network)) return emptyList()
         return DEFAULT_SEND[key(type, currency)].orEmpty()
     }
 
     // Telesom ZAAD defaults (normal number / merchant). Editable in Settings → Exchange → USSD steps.
     private val DEFAULT_SEND = mapOf(
         "SLSH" to listOf("*220*{PHONE}*{AMOUNT}#", "{PIN}"),
-        "m_SLSH" to listOf("*206*{PHONE}*{AMOUNT}*{ADMINPIN}", "{PIN}"),
+        "m_SLSH" to listOf("*206*{PHONE}*{AMOUNT}*{ADMINPIN}#", "{PIN}"),
     )
     private val DEFAULT_BALANCE = mapOf(
         "SLSH" to listOf("*222#", "{PIN}", "1"),
@@ -125,21 +160,22 @@ object Exchange {
         "m_SLSH" to listOf("*201#", "{PIN}"),
         "m_USD" to listOf("*801#", "{PIN}"),
     )
-    fun saveSteps(ctx: Context, currency: String, type: String, steps: List<String>) {
+    fun saveSteps(ctx: Context, currency: String, type: String, steps: List<String>, network: String = "Telesom") {
         val clean = steps.map { it.trim() }.filter { it.isNotEmpty() }
-        prefs(ctx).edit().putString(key(type, "steps_$currency"), JSONArray(clean).toString()).apply()
+        prefs(ctx).edit().putString(nkey(network, type, "steps_$currency"), JSONArray(clean).toString()).apply()
     }
 
     /** Balance steps: step 1 dialled, then the answers (e.g. ["*222#", "{PIN}"]). Empty = not checked. */
-    fun balanceSteps(ctx: Context, currency: String, type: String = Wallets.NUMBER): List<String> {
-        prefs(ctx).getString(key(type, "bsteps_$currency"), null)?.let { saved ->
+    fun balanceSteps(ctx: Context, currency: String, type: String = Wallets.NUMBER, network: String = "Telesom"): List<String> {
+        prefs(ctx).getString(nkey(network, type, "bsteps_$currency"), null)?.let { saved ->
             return runCatching { JSONArray(saved).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
         }
+        if (isSomtel(network)) return emptyList()
         return DEFAULT_BALANCE[key(type, currency)].orEmpty()
     }
-    fun saveBalanceSteps(ctx: Context, currency: String, type: String, steps: List<String>) {
+    fun saveBalanceSteps(ctx: Context, currency: String, type: String, steps: List<String>, network: String = "Telesom") {
         val clean = steps.map { it.trim() }.filter { it.isNotEmpty() }
-        prefs(ctx).edit().putString(key(type, "bsteps_$currency"), JSONArray(clean).toString()).apply()
+        prefs(ctx).edit().putString(nkey(network, type, "bsteps_$currency"), JSONArray(clean).toString()).apply()
     }
 
     fun reply(ctx: Context, type: String = Wallets.NUMBER): String =
@@ -166,9 +202,17 @@ object Exchange {
     fun quote(ctx: Context, currency: String, amount: Double): Quote? = quote(rates(ctx), currency, amount)
 
     fun quote(rates: List<Rate>, currency: String, amount: Double): Quote? {
-        val r = rates.filter { it.covers(currency, amount) }.maxByOrNull { it.min } ?: return null
-        return if (currency.equals("USD", true)) Quote(r.rate, floor(amount * r.rate + 1e-6), "SLSH")
-        else Quote(r.rate, floor(amount / r.rate * 100 + 1e-6) / 100, "USD")
+        val usd = rates.filter { it.from.equals("USD", true) }
+        if (currency.equals("USD", true)) {
+            val r = usd.filter { it.rate > 0 && it.covers("USD", amount) }.maxByOrNull { it.min } ?: return null
+            return Quote(r.rate, floor(amount * r.rate + 1e-6), "SLSH")
+        }
+        // SLSH received: the range is matched by the dollar value at that range's receive-SLSH rate.
+        usd.filter { it.sell > 0 && it.covers("USD", amount / it.sell) }.maxByOrNull { it.min }?.let { r ->
+            return Quote(r.sell, floor(amount / r.sell * 100 + 1e-6) / 100, "USD")
+        }
+        val r = rates.filter { it.from.equals("SLSH", true) && it.rate > 0 && it.covers("SLSH", amount) }.maxByOrNull { it.min } ?: return null
+        return Quote(r.rate, floor(amount / r.rate * 100 + 1e-6) / 100, "USD")
     }
 
     fun money(amount: Double, currency: String) =

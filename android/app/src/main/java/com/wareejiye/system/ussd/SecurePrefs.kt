@@ -36,6 +36,12 @@ class SecurePrefs(context: Context) {
         get() = prefs.getString("admin_pin", "") ?: ""
         set(v) = prefs.edit().putString("admin_pin", v).apply()
 
+    /** Per-SIM PINs (each SIM can have its own ServicePin / AdminPin). */
+    fun simPin(simId: String): String = prefs.getString("sim_pin_$simId", "").orEmpty()
+    fun setSimPin(simId: String, v: String) = prefs.edit().putString("sim_pin_$simId", v).apply()
+    fun simAdminPin(simId: String): String = prefs.getString("sim_admin_$simId", "").orEmpty()
+    fun setSimAdminPin(simId: String, v: String) = prefs.edit().putString("sim_admin_$simId", v).apply()
+
     var moneyPin: String
         get() = prefs.getString("money_pin", "").orEmpty()
         set(v) = prefs.edit().putString("money_pin", v).apply()

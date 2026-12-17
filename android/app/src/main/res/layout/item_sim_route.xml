@@ -38,35 +38,49 @@
                 android:layout_height="wrap_content" />
         </LinearLayout>
 
+        <!-- 2 x 2: Network | Service, then Balance (+ refresh) | Type. Right column a little inset. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:orientation="vertical">
+                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Network" />
+                <TextView android:id="@+id/textNetwork" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="16dp" android:orientation="vertical">
+                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Service" />
+                <TextView android:id="@+id/textService" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_sm"
             android:baselineAligned="false"
             android:orientation="horizontal">
-
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Network" />
-                <TextView android:id="@+id/textNetwork" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            </LinearLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Service" />
-                <TextView android:id="@+id/textService" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            </LinearLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2" android:orientation="vertical">
-                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Balance" />
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-                    <TextView android:id="@+id/textBalance" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:orientation="vertical">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Balance" />
                     <ImageButton
                         android:id="@+id/btnRefreshSim"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_marginStart="4dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="2dp"
+                        android:padding="6dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="Refresh this SIM's balance"
                         android:src="@drawable/ic_refresh"
                         app:tint="@color/hage_primary" />
                 </LinearLayout>
+                <TextView android:id="@+id/textBalance" style="@style/HageFieldValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:lineSpacingExtra="3dp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="16dp" android:paddingTop="8dp" android:orientation="vertical">
+                <TextView style="@style/HageFieldLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Type" />
+                <TextView android:id="@+id/textType" style="@style/HageFieldValue" android:layout_width="wrap_content" android:layout_height="wrap_content" />
             </LinearLayout>
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:visibility="gone" android:orientation="vertical">
                 <TextView android:id="@+id/textPin" android:layout_width="wrap_content" android:layout_height="wrap_content" />

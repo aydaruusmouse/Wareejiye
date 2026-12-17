@@ -79,12 +79,17 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             val r = binding.inputPin.text?.toString().orEmpty().trim()
             val m = binding.inputMoneyPin.text?.toString().orEmpty().trim()
             val a = binding.inputAdminPin.text?.toString().orEmpty().trim()
+            var simChanged = false
+            simPinFields.forEach { (id, pair) ->
+                pair.first.text?.toString().orEmpty().trim().takeIf { it.isNotEmpty() }?.let { prefs.setSimPin(id, it); simChanged = true }
+                pair.second?.text?.toString().orEmpty().trim().takeIf { it.isNotEmpty() }?.let { prefs.setSimAdminPin(id, it); simChanged = true }
+            }
             if (a.isNotEmpty()) prefs.adminPin = a
             if (r.isNotEmpty()) prefs.pin = r                 // empty = keep the saved PIN
             if (m.isNotEmpty()) prefs.moneyPin = m
             prefs.useAccessibilityUssdPin = true
             UssdPinBridge.applyRuntimeUssdTimings(prefs)
-            Toast.makeText(requireContext(), if (r.isEmpty() && m.isEmpty() && a.isEmpty()) "No change" else "PIN saved", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), if (r.isEmpty() && m.isEmpty() && a.isEmpty() && !simChanged) "No change" else "PIN saved", Toast.LENGTH_SHORT).show()
             setupSecurity(prefs)   // lock again
         }
 
@@ -132,7 +137,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val db = (requireActivity().application as HageApplication).db
         val out = com.wareejiye.system.data.SmsOut
         viewLifecycleOwner.lifecycleScope.launch {
-            val sims = db.simRouteDao().getAll().filter { it.enabled }
+            val sims = db.simRouteDao().getAll().filter { it.enabled && com.wareejiye.system.data.Exchange.usable(it.network) }
             val labels = sims.map { it.sim_no + " · " + (if (it.network.equals("Telesom", true)) "Telesom" else "Somtel") }
             binding.inputSmsSim.apply { keyListener = null; isCursorVisible = false; setOnClickListener { showDropDown() } }
             binding.inputSmsSim.setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, labels))
@@ -266,39 +271,51 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val types = listOf(W.NUMBER, W.MERCHANT)
         val typeLabels = types.map { W.label(it) }
 
-        // 1) Numbers: receiving and sending — the same SIM or two SIMs, each a normal number or a merchant.
-        box.addView(title("Numbers"))
-        box.addView(note("Receiving number gets the customers' money (refunds go from it). Sending number pays the exchange. Use the same SIM for both, or two."))
-        val recvSim = picker("Receiving SIM"); val recvType = picker("Type")
-        val sendSim = picker("Sending SIM"); val sendType = picker("Type")
+        // 1) Sending number: the SIM that pays the exchange. Receiving SIM and each SIM's type are set in SIMs (Service / Type).
+        box.addView(title("Sending number"))
+        box.addView(note("The SIM that pays customers. The receiving SIM and each SIM's type (Merchant / Normal number) are set in SIMs."))
+        var showStepsFor: (String) -> Unit = {}   // set by the USSD steps editor below
+        val sendSim = picker("Sending SIM")
+        sendSim.layoutParams = android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }
+        box.addView(sendSim)
         fun row(vararg v: View) = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL; v.forEach { addView(it) } }
-        box.addView(row(recvSim, recvType)); box.addView(row(sendSim, sendType))
         fun ac(t: com.google.android.material.textfield.TextInputLayout) = t.editText as android.widget.AutoCompleteTextView
-        listOf(recvType to W.receiveType(ctx), sendType to W.sendType(ctx)).forEach { (t, v) ->
-            ac(t).setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, typeLabels))
-            ac(t).setText(W.label(v), false)
-        }
         var sims: List<com.wareejiye.system.data.SimRouteEntity> = emptyList()
         viewLifecycleOwner.lifecycleScope.launch {
             val db = (requireActivity().application as HageApplication).db
-            sims = db.simRouteDao().getAll().filter { it.enabled }
+            sims = db.simRouteDao().getAll().filter { it.enabled && com.wareejiye.system.data.Exchange.usable(it.network) }
             val labels = sims.map { it.sim_no + " · " + it.network }
-            listOf(recvSim to W.receiveRoute(ctx, db), sendSim to W.sendRoute(ctx, db)).forEach { (t, r) ->
-                ac(t).setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, labels))
-                sims.indexOfFirst { it.id == r?.id }.takeIf { it >= 0 }?.let { ac(t).setText(labels[it], false) }
-            }
-            if (sims.isEmpty()) recvSim.helperText = "Add a SIM in SIMs first"
+            ac(sendSim).setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, labels))
+            val r = W.sendRoute(ctx, db)
+            sims.indexOfFirst { it.id == r?.id }.takeIf { it >= 0 }?.let { ac(sendSim).setText(labels[it], false) }
+            if (sims.isEmpty()) sendSim.helperText = "Add a SIM in SIMs first"
+            // The steps follow the sending SIM's type (from the SIMs table).
+            fun typeHint(id: String?) { id?.let { val t = W.typeOf(ctx, it); sendSim.helperText = "Type: ${W.label(t)} — its USSD steps are shown below"; showStepsFor(t) } }
+            typeHint(r?.id)
+            ac(sendSim).setOnItemClickListener { _, _, pos, _ -> typeHint(sims.getOrNull(pos)?.id) }
         }
         box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
-            text = "Save numbers"; isAllCaps = false
+            text = "Save sending number"; isAllCaps = false
             setOnClickListener {
-                fun simId(t: com.google.android.material.textfield.TextInputLayout) =
-                    sims.firstOrNull { (it.sim_no + " · " + it.network) == ac(t).text.toString() }?.id.orEmpty()
-                fun type(t: com.google.android.material.textfield.TextInputLayout) = types[typeLabels.indexOf(ac(t).text.toString()).coerceAtLeast(0)]
-                W.save(ctx, simId(recvSim), type(recvType), simId(sendSim), type(sendType))
-                binding.rowSecondPin.visibility = if (W.twoNumbers(ctx)) View.VISIBLE else View.GONE
-                Toast.makeText(ctx, if (W.twoNumbers(ctx)) "Saved — two numbers. Set the receiving number's PIN under Money PIN if it is different"
-                    else "Saved — one number receives and sends", Toast.LENGTH_LONG).show()
+                val id = sims.firstOrNull { (it.sim_no + " · " + it.network) == ac(sendSim).text.toString() }?.id.orEmpty()
+                if (id.isBlank()) { Toast.makeText(ctx, "Choose the sending SIM", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                // Only this SIM sends: it becomes Sender (or Both if it also receives); others stop sending.
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val db = (requireActivity().application as HageApplication).db
+                    db.simRouteDao().getAll().forEach { sim ->
+                        val role = W.roleOf(ctx, sim)
+                        val newRole = when {
+                            sim.id == id -> if (W.receives(role)) W.ROLE_BOTH else W.ROLE_SENDER
+                            role == W.ROLE_BOTH -> W.ROLE_RECEIVER
+                            role == W.ROLE_SENDER -> W.ROLE_NONE
+                            else -> role
+                        }
+                        if (newRole != sim.service) db.simRouteDao().update(sim.copy(service = newRole))
+                    }
+                    W.syncFromSims(ctx, db, prefer = id)
+                    binding.rowSecondPin.visibility = if (W.twoNumbers(ctx)) View.VISIBLE else View.GONE
+                    Toast.makeText(ctx, if (W.twoNumbers(ctx)) "Saved — this SIM pays, another receives" else "Saved — one SIM receives and pays", Toast.LENGTH_LONG).show()
+                }
             }
         })
 
@@ -348,15 +365,33 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val balUsd = StepList("Check Dollar balance")
         box.addView(balSlsh.box); box.addView(balUsd.box)
         box.addView(note("{PHONE} = customer's number · {AMOUNT} = amount sent · {PIN} = ServicePin · {ADMINPIN} = AdminPin. No steps = that currency is not sent."))
-        var editing = W.NUMBER
+        var editing = W.MERCHANT
+        var editingNet = "Telesom"
         fun t(f: com.google.android.material.textfield.TextInputLayout) = f.editText?.text?.toString().orEmpty()
-        fun show(type: String) {
-            editing = type
-            slshSteps.set(ex.steps(ctx, "SLSH", type)); usdSteps.set(ex.steps(ctx, "USD", type))
-            balSlsh.set(ex.balanceSteps(ctx, "SLSH", type)); balUsd.set(ex.balanceSteps(ctx, "USD", type))
+        fun show(type: String = editing, net: String = editingNet) {
+            editing = type; editingNet = net
+            slshSteps.set(ex.steps(ctx, "SLSH", type, net)); usdSteps.set(ex.steps(ctx, "USD", type, net))
+            balSlsh.set(ex.balanceSteps(ctx, "SLSH", type, net)); balUsd.set(ex.balanceSteps(ctx, "USD", type, net))
         }
-        tabBtns[0].isChecked = true; show(W.NUMBER)
-        tabs.setOnCheckedChangeListener { _, id -> show(types[tabBtns.indexOfFirst { it.id == id }.coerceAtLeast(0)]) }
+        // Network tabs: Telesom always; each other network appears once a SIM of it is added in SIMs.
+        val netGroup = android.widget.RadioGroup(ctx).apply { orientation = android.widget.RadioGroup.HORIZONTAL; visibility = View.GONE }
+        box.addView(netGroup, box.indexOfChild(tabs))
+        viewLifecycleOwner.lifecycleScope.launch {
+            val nets = listOf("Telesom") + com.wareejiye.system.HageApplication.instance.db.simRouteDao().getAll()
+                .map { if (ex.isSomtel(it.network)) "Somtel" else "Telesom" }.distinct().filter { it != "Telesom" && ex.usable(it) }
+            if (nets.size < 2) return@launch
+            nets.forEach { n ->
+                netGroup.addView(android.widget.RadioButton(ctx).apply {
+                    id = View.generateViewId(); text = "$n SIM"; isChecked = n == "Telesom"
+                    setOnClickListener { show(net = n) }
+                })
+            }
+            netGroup.visibility = View.VISIBLE
+        }
+        val startType = W.sendType(ctx)
+        tabBtns[types.indexOf(startType).coerceAtLeast(0)].isChecked = true; show(startType)
+        showStepsFor = { t -> tabBtns[types.indexOf(t).coerceAtLeast(0)].isChecked = true; show(t) }
+        tabs.setOnCheckedChangeListener { _, id -> show(type = types[tabBtns.indexOfFirst { it.id == id }.coerceAtLeast(0)]) }
         box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
             text = "Save USSD steps"; isAllCaps = false
             setOnClickListener {
@@ -367,12 +402,12 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 if (listOf(s, u).any { l -> l.isNotEmpty() && (l.none { it.contains("{PHONE}") } || l.none { it.contains("{AMOUNT}") }) }) {
                     Toast.makeText(ctx, "The steps must include {PHONE} and {AMOUNT}", Toast.LENGTH_LONG).show(); return@setOnClickListener
                 }
-                ex.saveSteps(ctx, "SLSH", editing, s); ex.saveSteps(ctx, "USD", editing, u)
+                ex.saveSteps(ctx, "SLSH", editing, s, editingNet); ex.saveSteps(ctx, "USD", editing, u, editingNet)
                 if (listOf(balSlsh.values(), balUsd.values()).any { it.isNotEmpty() && !it[0].startsWith("*") }) {
                     Toast.makeText(ctx, "Balance step 1 must be a USSD code starting with *", Toast.LENGTH_LONG).show(); return@setOnClickListener
                 }
-                ex.saveBalanceSteps(ctx, "SLSH", editing, balSlsh.values()); ex.saveBalanceSteps(ctx, "USD", editing, balUsd.values())
-                Toast.makeText(ctx, "${W.label(editing)} USSD steps saved", Toast.LENGTH_SHORT).show()
+                ex.saveBalanceSteps(ctx, "SLSH", editing, balSlsh.values(), editingNet); ex.saveBalanceSteps(ctx, "USD", editing, balUsd.values(), editingNet)
+                Toast.makeText(ctx, "$editingNet ${W.label(editing)} USSD steps saved", Toast.LENGTH_SHORT).show()
             }
         })
 
@@ -435,9 +470,59 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         if (res.resultCode == android.app.Activity.RESULT_OK) openSecurity()
     }
 
+    /** simId → (ServicePin field, AdminPin field if the SIM is a merchant). */
+    private val simPinFields = linkedMapOf<String, Pair<com.google.android.material.textfield.TextInputEditText, com.google.android.material.textfield.TextInputEditText?>>()
+
+    private fun pinField(hint: String, set: Boolean): Pair<View, com.google.android.material.textfield.TextInputEditText> {
+        val ctx = requireContext()
+        val til = com.google.android.material.textfield.TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle)
+        til.hint = hint
+        val e = com.google.android.material.textfield.TextInputEditText(til.context)
+        e.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        e.textSize = 14f; e.isEnabled = securityUnlocked
+        til.addView(e)
+        til.helperText = if (securityUnlocked) "Type new PIN, or leave empty to keep" else if (set) "Saved ••••" else "Not set"
+        return til to e
+    }
+
+    /** One ServicePin per SIM, plus an AdminPin for merchant SIMs. Adding a SIM adds its fields here. */
+    private fun buildSimPins(prefs: SecurePrefs) {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val db = (requireActivity().application as HageApplication).db
+            val sims = db.simRouteDao().getAll().filter { it.enabled && com.wareejiye.system.data.Exchange.usable(it.network) }
+            val box = binding.simPinsContainer
+            box.removeAllViews(); simPinFields.clear()
+            val globalRow = binding.inputMoneyPin.parent?.parent?.parent as? View
+            globalRow?.visibility = if (sims.isEmpty()) View.VISIBLE else View.GONE
+            binding.rowSecondPin.visibility = View.GONE
+            val dp = resources.displayMetrics.density
+            for (sim in sims) {
+                val type = com.wareejiye.system.data.Wallets.typeOf(ctx, sim.id)
+                val merchant = type == com.wareejiye.system.data.Wallets.MERCHANT
+                box.addView(android.widget.TextView(ctx).apply {
+                    text = "${sim.network} ${sim.sim_no} · ${com.wareejiye.system.data.Wallets.label(type)}"
+                    textSize = 13f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(0, (10 * dp).toInt(), 0, (4 * dp).toInt())
+                })
+                val row = android.widget.LinearLayout(ctx).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+                val (sv, se) = pinField("ServicePin", prefs.simPin(sim.id).isNotBlank())
+                row.addView(sv, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() })
+                var ae: com.google.android.material.textfield.TextInputEditText? = null
+                if (merchant) {
+                    val (av, e) = pinField("AdminPin", prefs.simAdminPin(sim.id).isNotBlank())
+                    row.addView(av, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (6 * dp).toInt() })
+                    ae = e
+                }
+                box.addView(row)
+                simPinFields[sim.id] = se to ae
+            }
+        }
+    }
+
     private fun setupSecurity(prefs: SecurePrefs) {
         securityUnlocked = false
-        binding.rowSecondPin.visibility = if (com.wareejiye.system.data.Wallets.twoNumbers(requireContext())) View.VISIBLE else View.GONE
+        buildSimPins(prefs)
         listOf(binding.inputPin to prefs.hasResellerPin, binding.inputMoneyPin to prefs.moneyPin.isNotBlank(), binding.inputAdminPin to prefs.adminPin.isNotBlank()).forEach { (e, set) ->
             e.setText(""); e.isEnabled = false
             (e.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = if (set) "Saved ••••" else "Not set"
@@ -455,7 +540,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
 
     private fun openSecurity() {
         securityUnlocked = true
-        listOf(binding.inputPin, binding.inputMoneyPin, binding.inputAdminPin).forEach {
+        (listOf(binding.inputPin, binding.inputMoneyPin, binding.inputAdminPin) + simPinFields.values.flatMap { listOfNotNull(it.first, it.second) }).forEach {
             it.isEnabled = true
             (it.parent?.parent as? com.google.android.material.textfield.TextInputLayout)?.helperText = "Type new PIN, or leave empty to keep"
         }
