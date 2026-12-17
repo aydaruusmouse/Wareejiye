@@ -363,7 +363,6 @@ async function loadSub() {
     const f = s.flow || {};
     const rateLine = [f.avg_buy_rate ? `avg $1 &rarr; ${num(Math.round(f.avg_buy_rate))}` : "", f.avg_sell_rate ? `avg ${num(Math.round(f.avg_sell_rate))} &rarr; $1` : ""].filter(Boolean).join(" · ");
     $("#sFlow").innerHTML = flowHtml(f, `<div class="mini">${rateLine ? `<div>Rates used<b>${rateLine}</b></div>` : ""}<div>Kept in customer wallets<b>${usd(f.usd_held)} · ${slsh(f.slsh_held)}</b></div><div>Refunded<b>${usd(f.usd_refunded)} · ${slsh(f.slsh_refunded)}</b></div></div>`);
-    $("#sSims").innerHTML = s.sims.map((x) => `<div><span>${esc(x.sim_no)} <small>${esc(x.service || "")}</small></span><b>${num(x.balance)}</b></div>`).join("") || `<p class="muted small">No SIMs synced yet</p>`;
     const c = (n) => (s.counts[n] || 0), a = (n) => ((s.status_amounts || {})[n] || 0);
     $("#sKpis").innerHTML = kpiCard("Volume", usd(s.sales), "transferred orders, value in $", "#1D4ED8", "money") + kpiCard("Customers", s.customers, `registered · ${s.active_customers ?? 0} exchanged in this period`, "#0B1F4B", "users") +
       kpiCard("Transferred", c("Transferred") + c("Successful"), usd(a("Transferred") + a("Successful")), "#059669", "ok") +

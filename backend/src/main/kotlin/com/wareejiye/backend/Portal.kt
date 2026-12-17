@@ -661,7 +661,7 @@ object Portal {
         val pays = payments()
         fun usd(p: PaymentRow) = if (p.currency == "SLSH") p.amount / SLSH_PER_USD else p.amount
         val today = LocalDate.now()
-        val allTx = Transactions.selectAll().map { it.toTx() }
+        val allTx = Transactions.selectAll().where { Transactions.service eq EXCHANGE }.map { it.toTx() }
         val todayTx = allTx.filter { localDate(it.createdAt) == today }
         val txToday = todayTx.map { it.status to it.createdAt }
         val done = todayTx.count { it.status in DONE || it.status in FAILED }
@@ -695,6 +695,8 @@ object Portal {
         this[Transactions.payoutCurrency], this[Transactions.payoutRef], this[Transactions.holdReason]
     )
 
+    /** Only exchange orders count; bundle-era records from the old system are ignored. */
+    const val EXCHANGE = "Exchange"
     // Exchange statuses (bundle-era names still count, for old records).
     private val DONE = setOf("Transferred", "Successful")
     private val FAILED = setOf("Unsuccessful", "TimedOut")
@@ -727,7 +729,7 @@ object Portal {
     }
 
     private fun txIn(businessId: String, from: LocalDate, to: LocalDate): List<TxDto> =
-        Transactions.selectAll().where { Transactions.businessId eq businessId }
+        Transactions.selectAll().where { (Transactions.businessId eq businessId) and (Transactions.service eq EXCHANGE) }
             .orderBy(Transactions.createdAt, SortOrder.DESC).map { it.toTx() }
             .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
 
@@ -800,7 +802,7 @@ object Portal {
 
     /** Customers with what they exchanged: orders, $ and SLSH received, money kept in their wallet. */
     fun customers(businessId: String): List<Map<String, String?>> = transaction {
-        val bySender = Transactions.selectAll().where { Transactions.businessId eq businessId }.map { it.toTx() }.groupBy { it.sender }
+        val bySender = Transactions.selectAll().where { (Transactions.businessId eq businessId) and (Transactions.service eq EXCHANGE) }.map { it.toTx() }.groupBy { it.sender }
         Customers.selectAll().where { Customers.businessId eq businessId }.orderBy(Customers.createdAt, SortOrder.DESC).map { c ->
             val l = bySender[c[Customers.phone]].orEmpty()
             val done = l.filter { it.status in DONE }

@@ -82,6 +82,7 @@ object Reports {
                 val d = day(r[Transactions.createdAt]) ?: return@mapNotNull null
                 if (d.isBefore(prevFrom) || d.isAfter(to)) return@mapNotNull null
                 if (businessId != null && r[Transactions.businessId] != businessId) return@mapNotNull null
+                if (r[Transactions.service] != Portal.EXCHANGE) return@mapNotNull null
                 Tx(r[Transactions.businessId], r[Transactions.sender], r[Transactions.service], r[Transactions.price], r[Transactions.status], d,
                     r[Transactions.currency], r[Transactions.exchangeRate], r[Transactions.payoutAmount], r[Transactions.payoutCurrency])
             }
