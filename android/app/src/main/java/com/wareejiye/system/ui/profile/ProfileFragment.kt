@@ -42,6 +42,11 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         b.btnChangePassword.setOnClickListener { askChangePassword() }
         b.btnRenew.setOnClickListener { startActivity(android.content.Intent(requireContext(), com.wareejiye.system.RenewActivity::class.java)) }
         b.btnLogout.visibility = View.GONE
+        // Fresh account from the portal every time the page opens (subscription, plan, contact…); cached copy shows meanwhile.
+        if (BackendSync.isSignedIn(requireContext())) viewLifecycleOwner.lifecycleScope.launch {
+            runCatching { BackendSync.sync(requireContext(), (requireActivity().application as HageApplication).db) }
+            if (_b != null) render()
+        }
     }
 
     private fun render() {
@@ -71,13 +76,19 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         b.statPhones.text = a?.maxDevices?.toString() ?: "—"
 
         fill(b.boxBusiness, listOf(
-            "Full name" to (a?.ownerName?.ifBlank { null } ?: a?.businessName ?: ""),
+            "Business" to (a?.businessName ?: ""),
+            "Owner" to (a?.ownerName ?: ""),
             "Contact phone" to (a?.phone ?: ""),
+            "Pays from" to (a?.payerPhones ?: ""),
             "App username" to (a?.username ?: ""),
         ))
         fill(b.boxSubscription, listOf(
+            "Status" to (a?.message ?: ""),
+            "Plan" to (a?.plan ?: ""),
             "Yearly price" to (a?.let { if (it.yearlyPrice > 0) "$" + "%,.2f".format(it.yearlyPrice) else "" } ?: ""),
+            "Phones allowed" to (a?.maxDevices?.toString() ?: ""),
             "Expires" to (a?.expiresAt?.let { fmtDate(it) } ?: ""),
+            "Grace after expiry" to (a?.let { "${it.graceDays} day(s)" } ?: ""),
         ))
         fill(b.boxSync, listOf(
             "Last sync" to (BackendSync.lastOk(ctx)?.let { com.wareejiye.system.ui.formatTime(it) } ?: "Not yet"),
