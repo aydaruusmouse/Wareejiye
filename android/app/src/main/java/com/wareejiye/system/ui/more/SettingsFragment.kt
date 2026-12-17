@@ -635,6 +635,11 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         // Minimum to receive sits below the PINs in the Security tab.
         val minHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Minimum to receive" }
         val secHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Security pins" }
+        // Admin can hide "Minimum to receive" for this business (portal → Edit business).
+        if (minHeader != null && !ctx.getSharedPreferences("wareejiye_exchange", android.content.Context.MODE_PRIVATE).getBoolean("min_show", true)) {
+            val minCard = root.getChildAt(root.indexOfChild(minHeader) + 1)
+            minHeader.tag = "tab:none"; minCard.tag = "tab:none"
+        }
         if (minHeader != null && secHeader != null) {
             val minCard = root.getChildAt(root.indexOfChild(minHeader) + 1)
             root.removeView(minCard); root.removeView(minHeader)

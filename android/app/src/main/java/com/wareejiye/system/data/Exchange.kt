@@ -163,7 +163,8 @@ object Exchange {
     /** USSD steps set in the portal (account.ussd_steps): saved for Telesom, both number types. Phones can't edit them. */
     fun applyPortalSteps(ctx: Context, account: JSONObject) {
         ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE).edit()
-            .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true)).apply()
+            .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
+            .putBoolean("min_show", account.optBoolean("min_show", true)).apply()
         val all = account.optJSONObject("ussd_steps") ?: return
         for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER)) {
             val m = all.optJSONObject(type) ?: continue

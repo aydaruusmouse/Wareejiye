@@ -44,7 +44,8 @@ data class AccountDto(
     /** USSD steps set in the portal, by number type ("merchant" / "number") then key (steps_SLSH, steps_USD, bsteps_SLSH, bsteps_USD). */
     @SerialName("ussd_steps") val ussdSteps: Map<String, Map<String, List<String>>> = emptyMap(),
     @SerialName("ussd_steps_at") val ussdStepsAt: String = "",
-    @SerialName("ussd_steps_show") val ussdStepsShow: Boolean = true
+    @SerialName("ussd_steps_show") val ussdStepsShow: Boolean = true,
+    @SerialName("min_show") val minShow: Boolean = true
 )
 
 @Serializable
@@ -205,7 +206,8 @@ data class BusinessRow(
     @SerialName("balance_usd") val balanceUsd: Double = 0.0,
     @SerialName("portal_access") val portalAccess: Boolean = false,
     @SerialName("bundle_mode") val bundleMode: String = "category",
-    @SerialName("steps_visible") val stepsVisible: Boolean = true
+    @SerialName("steps_visible") val stepsVisible: Boolean = true,
+    @SerialName("min_visible") val minVisible: Boolean = true
 )
 
 @Serializable
@@ -227,7 +229,9 @@ data class BusinessRequest(
     /** category | amount | both; blank = unchanged (category for a new business). */
     @SerialName("bundle_mode") val bundleMode: String = "",
     /** "show" | "hide"; blank = unchanged. */
-    @SerialName("steps_visible") val stepsVisible: String = ""
+    @SerialName("steps_visible") val stepsVisible: String = "",
+    /** "show" | "hide"; blank = unchanged. */
+    @SerialName("min_visible") val minVisible: String = ""
 )
 
 /** Shown once after create / reset. */

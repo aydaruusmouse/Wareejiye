@@ -145,7 +145,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -227,7 +227,10 @@ object Portal {
             it[planId] = r.planId; it[notes] = r.notes; it[email] = r.email.trim().lowercase()
             bundleModeOf(r.bundleMode)?.let { m -> it[bundleMode] = m }
             when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
+            when (r.minVisible) { "show" -> it[minVisible] = true; "hide" -> it[minVisible] = false }
         }
+        val minVis = when (r.minVisible) { "show" -> true; "hide" -> false; else -> null }
+        if (minVis != null && minVis != old.minVisible) audit(actor, "business.min_visible", id, if (minVis) "Minimum to receive shown" else "Minimum to receive hidden")
         val vis = when (r.stepsVisible) { "show" -> true; "hide" -> false; else -> null }
         if (vis != null && vis != old.stepsVisible) audit(actor, "business.steps_visible", id, if (vis) "USSD step details shown" else "USSD step details hidden")
         bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
@@ -406,7 +409,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

@@ -476,6 +476,8 @@ $("#bEdit").onclick = async () => {
     { name: "expires_on", label: "Expiry date and time (sending stops then)", type: "datetime-local", value: isoDayTime(b.expires_at) },
     { name: "steps_visible", label: "USSD step details in the app", value: b.steps_visible === false ? "hide" : "show",
       options: [{ value: "show", label: "Show the steps" }, { value: "hide", label: "Hide — Merchant / Normal number only" }] },
+    { name: "min_visible", label: "Minimum to receive in the app", value: b.min_visible === false ? "hide" : "show",
+      options: [{ value: "show", label: "Show" }, { value: "hide", label: "Hide" }] },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });

@@ -73,6 +73,8 @@ object Businesses : Table("businesses") {
     val bundleMode = varchar("bundle_mode", 16).default("category")
     /** The business sees its USSD step details in the app (off = Merchant / Normal number choice only). */
     val stepsVisible = bool("steps_visible").default(true)
+    /** The business sees "Minimum to receive" in the app settings. */
+    val minVisible = bool("min_visible").default(true)
     override val primaryKey = PrimaryKey(id)
 }
 
