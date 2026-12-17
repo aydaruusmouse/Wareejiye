@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_transactions -> Triple(TransactionsFragment(), "All Transactions", "Home / All")
                 R.id.nav_lookup -> Triple(CustomerLookupFragment.newInstance(), "Customer Lookup", "Home / Customer Lookup")
                 R.id.nav_customers -> Triple(CustomersHubFragment(), "Customers", "Home / Customers")
-                R.id.nav_devices -> Triple(DevicesHubFragment(), "SIMs", "SIMs")
+                R.id.nav_devices -> Triple(DevicesHubFragment(), "SIM Setting", "SIM Setting")
                 R.id.nav_messaging -> Triple(MessagingHubFragment(), "Messaging", "Home / Messaging")
                 R.id.nav_reports -> Triple(ReportsFragment(), "Reports", "Home / Reports")
                 R.id.nav_profile -> Triple(ProfileFragment(), "Profile", "Home / Profile")
@@ -154,7 +154,7 @@ class MainActivity : AppCompatActivity() {
         is DashboardFragment -> "Home"
         is TransactionsFragment -> "Transactions"
         is CustomersHubFragment -> "Customers"
-        is DevicesHubFragment -> "SIMs"
+        is DevicesHubFragment -> "SIM Setting"
         is com.wareejiye.system.ui.rates.ExchangeRatesFragment -> "Exchange rates"
         is InvoicesFragment -> "Invoices"
         is ReportsFragment -> "Reports"
@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun openDevices(tab: Int = 0) {
-        navigateTo(DevicesHubFragment.newInstance(tab), "SIMs", "SIMs")
+        navigateTo(DevicesHubFragment.newInstance(tab), "SIM Setting", "SIM Setting")
         binding.navView.setCheckedItem(R.id.nav_devices)
     }
 
