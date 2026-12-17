@@ -413,7 +413,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                 }
                 ex.saveBalanceSteps(ctx, "SLSH", editing, balSlsh.values(), editingNet); ex.saveBalanceSteps(ctx, "USD", editing, balUsd.values(), editingNet)
                 Toast.makeText(ctx, "$editingNet ${W.label(editing)} USSD steps saved — locked", Toast.LENGTH_SHORT).show()
-                ussdLocked = true; applyUssdLock()   // saving locks the steps again
+                applyUssdLock()
             }
         })
 
@@ -570,7 +570,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     }
 
     // ------------------------------------------------------------------ tabs
-    private val TABS = listOf("exchange" to "Exchange", "security" to "Security", "ussd" to "Steps", "sms" to "SMS")
+    private val TABS = listOf("exchange" to "Exchange", "security" to "Security", "sms" to "SMS")
 
     /** Groups the settings into tabs: each section (header + card) goes under one tab; only the chosen tab shows. */
     private fun buildTabs() {
@@ -582,7 +582,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val exHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Exchange" }
         if (exHeader != null) {
             val exBox = root.getChildAt(root.indexOfChild(exHeader) + 1) as android.view.ViewGroup
-            val partTab = mapOf("Sending number" to "exchange", "USSD steps" to "ussd", "Minimum to receive" to "exchange")
+            val partTab = mapOf("Sending number" to "exchange", "USSD steps" to "exchange", "Minimum to receive" to "security")
             var at = root.indexOfChild(exBox)
             root.removeView(exBox); root.removeView(exHeader); at -= 2   // next insert goes where the header was
             val kids = (0 until exBox.childCount).map { exBox.getChildAt(it) }; exBox.removeAllViews()
@@ -594,6 +594,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                         android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (16 * d).toInt() })
                     card = android.widget.LinearLayout(ctx, null, 0, com.wareejiye.system.R.style.ProfileCard).apply {
                         orientation = android.widget.LinearLayout.VERTICAL; setPadding(paddingLeft, (12 * d).toInt(), paddingRight, (12 * d).toInt()); tag = "tab:" + partTab[t] }
+                    if (t == "USSD steps") stepsCard = card
                     root.addView(card, ++at, android.widget.LinearLayout.LayoutParams(-1, -2).apply { leftMargin = (16 * d).toInt(); rightMargin = (16 * d).toInt() })
                     continue   // the section header replaces the bold title
                 }
@@ -611,6 +612,15 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         }
         val primary = ctx.getColor(com.wareejiye.system.R.color.hage_primary); val muted = ctx.getColor(com.wareejiye.system.R.color.hage_muted)
         // All five tabs fit across the screen: fixed width, small titles.
+        // Minimum to receive sits below the PINs in the Security tab.
+        val minHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Minimum to receive" }
+        val secHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Security pins" }
+        if (minHeader != null && secHeader != null) {
+            val minCard = root.getChildAt(root.indexOfChild(minHeader) + 1)
+            root.removeView(minCard); root.removeView(minHeader)
+            val at = root.indexOfChild(secHeader) + 2
+            root.addView(minHeader, at); root.addView(minCard, at + 1)
+        }
         // USSD accessibility (and cloud sync) sit at the bottom of the Exchange tab.
         val autoHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "USSD automation" }
         if (autoHeader != null) {
@@ -680,34 +690,27 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
     }
 
     // USSD steps are locked so they can't be changed or deleted by mistake; unlocking needs the phone's screen lock.
-    private var ussdLocked = true
+    private var stepsCard: android.view.View? = null
+    private val ussdLocked = true
     private var ussdLockBtn: com.google.android.material.button.MaterialButton? = null
     private var ussdCards: List<android.view.ViewGroup> = emptyList()
     private val ussdUnlockLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == android.app.Activity.RESULT_OK) { ussdLocked = false; applyUssdLock() }
+        applyUssdLock()
     }
 
     private fun setupUssdLock(root: android.widget.LinearLayout) {
         val ctx = requireContext(); val d = resources.displayMetrics.density
-        ussdCards = (0 until root.childCount).map { root.getChildAt(it) }.filter { it.tag == "tab:ussd" && it is android.widget.LinearLayout && it !is android.widget.TextView }
+        ussdCards = (0 until root.childCount).map { root.getChildAt(it) }.filter { it === stepsCard }
             .map { it as android.view.ViewGroup }
         val card = ussdCards.firstOrNull() ?: return
-        val btn = com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            tag = "lock"; isAllCaps = false; cornerRadius = (12 * d).toInt(); textSize = 13f
-            iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
-            setOnClickListener {
-                if (!ussdLocked) { ussdLocked = true; applyUssdLock(); return@setOnClickListener }
-                val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
-                @Suppress("DEPRECATION")
-                val i = if (km != null && km.isDeviceSecure) km.createConfirmDeviceCredentialIntent("Unlock USSD steps", "Confirm it's you to edit the USSD steps") else null
-                if (i != null) ussdUnlockLauncher.launch(i)
-                else com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx).setTitle("Edit USSD steps?")
-                    .setMessage("Wrong steps stop payouts. Unlock to edit?").setNegativeButton("Cancel", null)
-                    .setPositiveButton("Unlock") { _, _ -> ussdLocked = false; applyUssdLock() }.show()
-            }
-        }
-        card.addView(btn, 0, android.widget.LinearLayout.LayoutParams(-1, (44 * d).toInt()).apply { bottomMargin = (6 * d).toInt() })
-        ussdLockBtn = btn
+        // Steps are set in the portal and downloaded at sync: shown read-only, Merchant / Normal number to view.
+        card.addView(android.widget.TextView(ctx).apply {
+            text = "Set in the Wareejiye portal"; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
+            setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_lock_lock, 0, 0, 0); compoundDrawablePadding = (6 * d).toInt()
+            compoundDrawablesRelative[0]?.setTint(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }, 0, android.widget.LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (6 * d).toInt() })
         // Step rows are rebuilt when switching Merchant / Normal number: keep them locked.
         ussdCards.forEach { c -> c.viewTreeObserver.addOnGlobalLayoutListener { if (_binding != null) applyUssdLock(quiet = true) } }
         applyUssdLock()

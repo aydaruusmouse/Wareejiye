@@ -176,7 +176,7 @@ object BackendSync {
             prefs(ctx).edit()
                 .putString(KEY_URL, base)
                 .putString(KEY_TOKEN, r.getString("token"))
-                .putString(KEY_ACCOUNT, r.getJSONObject("account").toString())
+                .putString(KEY_ACCOUNT, r.getJSONObject("account").also { runCatching { Exchange.applyPortalSteps(ctx, it) } }.toString())
                 .putBoolean(KEY_MUST_CHANGE, r.optBoolean("must_change_password", false))
                 .remove(KEY_LAST_ERROR)
                 .apply()
@@ -251,6 +251,7 @@ object BackendSync {
             if (code !in 200..299) error("Server error $code")
             JSONObject(text).optJSONObject("account")?.let {
                 prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply()
+                runCatching { Exchange.applyPortalSteps(ctx, it) }
             }
             runCatching { SubscriptionNotice.check(ctx) }
             prefs(ctx).edit().putString(KEY_LAST_OK, Instant.now().toString()).remove(KEY_LAST_ERROR).apply()

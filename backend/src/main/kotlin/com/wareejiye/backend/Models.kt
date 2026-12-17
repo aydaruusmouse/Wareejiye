@@ -40,8 +40,14 @@ data class AccountDto(
     @SerialName("grace_days") val graceDays: Int = 3,
     @SerialName("slsh_per_usd") val slshPerUsd: Double = 8500.0,
     @SerialName("bundle_mode") val bundleMode: String = "category",
-    val renew: RenewInfo? = null
+    val renew: RenewInfo? = null,
+    /** USSD steps set in the portal, by number type ("merchant" / "number") then key (steps_SLSH, steps_USD, bsteps_SLSH, bsteps_USD). */
+    @SerialName("ussd_steps") val ussdSteps: Map<String, Map<String, List<String>>> = emptyMap(),
+    @SerialName("ussd_steps_at") val ussdStepsAt: String = ""
 )
+
+@Serializable
+data class UssdStepsDto(val steps: Map<String, Map<String, List<String>>>, @SerialName("updated_at") val updatedAt: String = "")
 
 @Serializable
 data class RenewOption(val label: String, val days: Int, val usd: Double, val slsh: Double)

@@ -55,6 +55,7 @@ object Staff {
         PermDef("config.rate", "Configuration", "Change the dollar rate"),
         PermDef("config.merchant", "Configuration", "Change ZAAD / eDahab merchant numbers"),
         PermDef("config.prices", "Configuration", "Change renewal prices, grace and reminders"),
+        PermDef("config.ussd", "Configuration", "Change the USSD steps of every business phone"),
         PermDef("plans.add", "Configuration", "Add a plan"),
         PermDef("plans.edit", "Configuration", "Edit a plan"),
         PermDef("expenses.view", "Company expenses", "See company expenses and monthly costs"),
@@ -173,6 +174,7 @@ object Staff {
             // Add vs edit (plans) and which settings changed (renew-settings) are checked again in the route.
             p == "/plans" -> if (get) null else listOf("plans.add", "plans.edit")
             p == "/renew-settings" -> if (get) null else listOf("config.rate", "config.merchant", "config.prices")
+            p == "/ussd-steps" -> if (get) null else listOf("config.ussd")
             p == "/roles" -> if (get) listOf("users.view") else listOf("roles.manage")
             p == "/users" -> if (get) listOf("users.view") else listOf("users.add")
             p.startsWith("/users/") -> when {

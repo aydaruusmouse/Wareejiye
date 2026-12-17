@@ -212,7 +212,13 @@
 
         <!-- Configuration -->
         <div id="page-config" class="page hidden">
-          <div class="tabbar" id="cfgTabs"><button data-ctab="general" class="active">General</button><button data-ctab="plans">Plans <span class="tb-count" id="ctPlans"></span></button></div>
+          <div class="tabbar" id="cfgTabs"><button data-ctab="general" class="active">General</button><button data-ctab="plans">Plans <span class="tb-count" id="ctPlans"></span></button><button data-ctab="ussd">USSD steps</button></div>
+          <div data-cpane="ussd" class="hidden">
+            <div class="ussd-head"><div><h3>USSD steps</h3><small class="muted" id="ussdWhen">Every business phone downloads these at its next sync</small></div>
+              <button class="btn" id="ussdSave">Save USSD steps</button></div>
+            <div class="ussd-grid" id="ussdGrid"></div>
+            <div class="ussd-keys"><code>{PHONE}</code> customer number <code>{AMOUNT}</code> amount <code>{PIN}</code> ServicePin <code>{ADMINPIN}</code> AdminPin</div>
+          </div>
           <div data-cpane="plans" class="hidden">
             <div class="card"><div class="card-h"><div><h3>Subscription plans</h3><small class="muted">Yearly price and how many phones each business on the plan may use</small></div>
               <button class="btn" id="addPlan">+ Add plan</button></div>

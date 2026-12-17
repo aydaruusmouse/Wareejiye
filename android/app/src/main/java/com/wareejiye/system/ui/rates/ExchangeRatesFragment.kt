@@ -89,7 +89,7 @@ class ExchangeRatesFragment : Fragment() {
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(tv(text, 16f, c(R.color.hage_on_surface), bold = true))
-            addView(tv(sub, 12f, c(R.color.hage_muted)))
+            if (sub.isNotBlank()) addView(tv(sub, 12f, c(R.color.hage_muted)))
         })
     }
 
@@ -148,7 +148,7 @@ class ExchangeRatesFragment : Fragment() {
             orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             background = rounded(c(R.color.hage_card), 16, c(R.color.hage_card_stroke))
             setPadding(0, 0, dp(6), 0)
-            addView(View(ctx).apply { background = rounded(accent, 3) }, LinearLayout.LayoutParams(dp(5), dp(64)).apply { leftMargin = dp(10); rightMargin = dp(12) })
+            addView(View(ctx).apply { background = rounded(accent, 3) }, LinearLayout.LayoutParams(dp(4), dp(56)).apply { leftMargin = dp(8); rightMargin = dp(10) })
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, dp(12))
                 addView(LinearLayout(ctx).apply {
@@ -164,7 +164,7 @@ class ExchangeRatesFragment : Fragment() {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.END
-                addView(tv(fmt0(rateValue), 20f, accent, bold = true).apply { gravity = android.view.Gravity.END })
+                addView(tv(fmt0(rateValue), 17f, accent, bold = true).apply { gravity = android.view.Gravity.END; maxLines = 1 })
                 addView(tv("SLSH / \$1", 10f, c(R.color.hage_muted)).apply { gravity = android.view.Gravity.END })
             })
             addView(iconButton(android.R.drawable.ic_menu_edit, "Change rate", R.color.hage_muted) { rateDialog(r) })
@@ -176,14 +176,14 @@ class ExchangeRatesFragment : Fragment() {
             background = rounded(c(R.color.hage_bg), 16, c(R.color.hage_card_stroke))
         }
 
-        content.addView(sectionTitle("Receive \$  →  Pay SLSH", "Customer sends dollars on 898, gets shillings on 222", green))
+        content.addView(sectionTitle("Receive \$  →  Pay SLSH", "", green))
         if (buy.isEmpty()) content.addView(emptyTier("No rate yet — dollars received wait for the operator"), lp(bottom = 8))
         buy.forEachIndexed { i, r ->
             content.addView(tier(r, r.rate, green, i > 0, "\$10 → SLSH ${fmt0(Math.floor(10 * r.rate))}"), lp(bottom = 8))
         }
         content.addView(addButton("+  Add dollar rate", green) { rateDialog(null, "USD") }, lp(bottom = 4))
 
-        content.addView(sectionTitle("Receive SLSH  →  Pay \$", "Customer sends shillings on 222, gets dollars on 898", blue))
+        content.addView(sectionTitle("Receive SLSH  →  Pay \$", "", blue))
         if (sell.isEmpty()) content.addView(emptyTier("No rate yet — shillings received wait for the operator"), lp(bottom = 8))
         sell.forEachIndexed { i, r ->
             content.addView(tier(r, r.rate, blue, i > 0, "SLSH 100,000 → \$${"%,.2f".format(Math.floor(100000 / r.rate * 100) / 100)}"), lp(bottom = 8))
@@ -287,7 +287,7 @@ class ExchangeRatesFragment : Fragment() {
         setImageResource(icon); contentDescription = desc; background = null
         setColorFilter(ContextCompat.getColor(context, color))
         setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        layoutParams = LinearLayout.LayoutParams(dp(36), dp(40))
     }
 
     private fun confirmDelete(r: Exchange.Rate) {

@@ -160,6 +160,19 @@ object Exchange {
         "m_SLSH" to listOf("*201#", "{PIN}"),
         "m_USD" to listOf("*801#", "{PIN}"),
     )
+    /** USSD steps set in the portal (account.ussd_steps): saved for Telesom, both number types. Phones can't edit them. */
+    fun applyPortalSteps(ctx: Context, account: JSONObject) {
+        val all = account.optJSONObject("ussd_steps") ?: return
+        for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER)) {
+            val m = all.optJSONObject(type) ?: continue
+            fun list(k: String) = m.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }
+            list("steps_SLSH")?.let { saveSteps(ctx, "SLSH", type, it) }
+            list("steps_USD")?.let { saveSteps(ctx, "USD", type, it) }
+            list("bsteps_SLSH")?.let { saveBalanceSteps(ctx, "SLSH", type, it) }
+            list("bsteps_USD")?.let { saveBalanceSteps(ctx, "USD", type, it) }
+        }
+    }
+
     fun saveSteps(ctx: Context, currency: String, type: String, steps: List<String>, network: String = "Telesom") {
         val clean = steps.map { it.trim() }.filter { it.isNotEmpty() }
         prefs(ctx).edit().putString(nkey(network, type, "steps_$currency"), JSONArray(clean).toString()).apply()

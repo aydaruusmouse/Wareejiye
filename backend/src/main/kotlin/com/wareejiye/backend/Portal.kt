@@ -317,6 +317,37 @@ object Portal {
         Settings.selectAll().where { Settings.key eq key }.firstOrNull()?.get(Settings.value) ?: RENEW_DEFAULTS[key].orEmpty()
     }
     fun graceDays(): Int = setting("renew_grace_days").toIntOrNull()?.coerceIn(0, 30) ?: 3
+    // ------------------------------------------------------------------ USSD steps (portal → every phone)
+    private val stepsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val stepsSer = kotlinx.serialization.serializer<Map<String, Map<String, List<String>>>>()
+    val STEP_TYPES = listOf("merchant", "number")
+    val STEP_KEYS = listOf("steps_SLSH", "steps_USD", "bsteps_SLSH", "bsteps_USD")
+    private val DEFAULT_STEPS = mapOf(
+        "merchant" to mapOf("steps_SLSH" to listOf("*206*{PHONE}*{AMOUNT}*{ADMINPIN}#", "{PIN}"), "steps_USD" to listOf("*806*{PHONE}*{AMOUNT}*{ADMINPIN}#", "{PIN}"),
+            "bsteps_SLSH" to listOf("*201#", "{PIN}"), "bsteps_USD" to listOf("*801#", "{PIN}")),
+        "number" to mapOf("steps_SLSH" to listOf("*220*{PHONE}*{AMOUNT}#", "{PIN}"), "steps_USD" to emptyList(),
+            "bsteps_SLSH" to listOf("*222#", "{PIN}", "1"), "bsteps_USD" to listOf("*888#", "{PIN}", "1")))
+
+    /** USSD steps every business phone uses (set here, downloaded at sync; phones can't edit them). */
+    fun ussdSteps(): UssdStepsDto = transaction {
+        val saved = runCatching { stepsJson.decodeFromString(stepsSer, setting("ussd_steps")) }.getOrNull()
+        UssdStepsDto(saved ?: DEFAULT_STEPS, setting("ussd_steps_at"))
+    }
+
+    fun saveUssdSteps(steps: Map<String, Map<String, List<String>>>, actor: String): UssdStepsDto = transaction {
+        val clean = STEP_TYPES.associateWith { t -> STEP_KEYS.associateWith { k -> steps[t]?.get(k).orEmpty().map { it.trim() }.filter { it.isNotEmpty() } } }
+        clean.forEach { (t, m) -> m.forEach { (k, l) ->
+            if (l.isNotEmpty() && !l[0].startsWith("*")) throw PortalError("${if (t == "merchant") "Merchant" else "Normal number"}: step 1 must be a USSD code starting with *")
+            if (k.startsWith("steps_") && l.isNotEmpty() && !(l.joinToString(" ").contains("{PHONE}") && l.joinToString(" ").contains("{AMOUNT}")))
+                throw PortalError("Send steps must include {PHONE} and {AMOUNT}")
+        } }
+        val at = now()
+        Settings.upsert { it[key] = "ussd_steps"; it[value] = stepsJson.encodeToString(stepsSer, clean) }
+        Settings.upsert { it[key] = "ussd_steps_at"; it[value] = at }
+        audit(actor, "config.ussd_steps", null, "USSD steps updated")
+        UssdStepsDto(clean, at)
+    }
+
     fun renewSettings(): Map<String, String> = transaction { RENEW_DEFAULTS.keys.associateWith { setting(it) } }
     fun saveRenewSettings(v: Map<String, String>, actor: String): Map<String, String> = transaction {
         v.filterKeys { it in RENEW_DEFAULTS }.forEach { (k, x) -> Settings.upsert { it[key] = k; it[value] = x.trim() } }
@@ -372,6 +403,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

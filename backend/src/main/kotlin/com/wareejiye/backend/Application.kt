@@ -219,6 +219,8 @@ fun Application.module(cfg: Config) {
 
                 get("/plans") { call.respond(Portal.plans()) }
                 get("/renew-settings") { call.respond(Portal.renewSettings()) }
+                get("/ussd-steps") { call.respond(Portal.ussdSteps()) }
+                put("/ussd-steps") { call.respond(Portal.saveUssdSteps(call.receive<UssdStepsDto>().steps, call.actor())) }
                 post("/renew-settings") {
                     // Only the settings that really change need their own permission (rate / merchant / prices).
                     val v = call.receive<Map<String, String>>(); val cur = Portal.renewSettings(); val have = Staff.permsOf(call.actor())

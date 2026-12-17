@@ -1333,7 +1333,7 @@ $("#ldMode").onclick = () => { TH.mode = document.documentElement.dataset.mode =
 S.ctab = "general";
 function cfgTabs() {
   if (!can(CFG_ANY)) S.ctab = "plans"; else if (!can(PLAN_ANY) && S.ctab === "plans") S.ctab = "general";
-  $$("[data-ctab]").forEach((b) => { b.classList.toggle("active", b.dataset.ctab === S.ctab); b.classList.toggle("hidden", !can(b.dataset.ctab === "plans" ? PLAN_ANY : CFG_ANY)); });
+  $$("[data-ctab]").forEach((b) => { b.classList.toggle("active", b.dataset.ctab === S.ctab); b.classList.toggle("hidden", !can(b.dataset.ctab === "plans" ? PLAN_ANY : b.dataset.ctab === "ussd" ? "config.ussd" : CFG_ANY)); });
   $$("[data-cpane]").forEach((p) => p.classList.toggle("hidden", p.dataset.cpane !== S.ctab));
 }
 $$("[data-ctab]").forEach((b) => (b.onclick = () => { S.ctab = b.dataset.ctab; cfgTabs(); load(); }));
@@ -1345,10 +1345,44 @@ const _loadCfg = loadConfig;
 loadConfig = async function () {
   cfgTabs();
   if (S.ctab === "plans") { await loadPlans(); $("#ctPlans").textContent = (S.plans || []).length || ""; return; }
+  if (S.ctab === "ussd") { await loadUssd(); return; }
   return _loadCfg();
 };
 
-const CFG_ANY = "config.rate|config.merchant|config.prices", PLAN_ANY = "plans.add|plans.edit";
+const CFG_ANY = "config.rate|config.merchant|config.prices|config.ussd", PLAN_ANY = "plans.add|plans.edit";
+
+// ---- USSD steps: set here for every business phone (phones download them and cannot edit them).
+const USSD_TYPES = [["merchant", "Merchant"], ["number", "Normal number"]];
+const USSD_KEYS = [["steps_SLSH", "Send Shilling (222)"], ["steps_USD", "Send Dollar (898)"], ["bsteps_SLSH", "Shilling balance"], ["bsteps_USD", "Dollar balance"]];
+async function loadUssd() {
+  const r = await api("/api/admin/ussd-steps"); S.ussd = r.steps || {};
+  $("#ussdWhen").textContent = r.updated_at ? "Every business phone downloads these at its next sync · updated " + when(r.updated_at) : "Every business phone downloads these at its next sync";
+  renderUssd();
+}
+function renderUssd() {
+  const edit = can("config.ussd");
+  $("#ussdGrid").innerHTML = USSD_TYPES.map(([t, tl]) => `<div class="card ussd-card"><div class="card-h"><h3>${tl}</h3></div><div class="card-b">` +
+    USSD_KEYS.map(([k, kl]) => {
+      const list = ((S.ussd[t] || {})[k] || []);
+      return `<div class="ussd-block"><div class="ussd-title">${kl}</div>` +
+        list.map((v, i) => `<div class="ussd-row"><span class="ussd-n">${i + 1}</span><input data-t="${t}" data-k="${k}" data-i="${i}" value="${esc(v)}" placeholder="${i === 0 ? "*code#" : "answer"}" ${edit ? "" : "disabled"}/>${edit ? `<button class="icon-btn ussd-del" title="Remove step" data-t="${t}" data-k="${k}" data-i="${i}">&times;</button>` : ""}</div>`).join("") +
+        (list.length ? "" : `<div class="muted small ussd-none">Not used</div>`) +
+        (edit ? `<button class="link ussd-add" data-t="${t}" data-k="${k}">+ Add step</button>` : "") + `</div>`;
+    }).join("") + `</div></div>`).join("");
+  const cell = (e) => (((S.ussd[e.dataset.t] ||= {})[e.dataset.k] ||= []));
+  $$("#ussdGrid input").forEach((e) => (e.oninput = () => { cell(e)[+e.dataset.i] = e.value; }));
+  $$("#ussdGrid .ussd-add").forEach((b) => (b.onclick = () => { cell(b).push(""); renderUssd(); }));
+  $$("#ussdGrid .ussd-del").forEach((b) => (b.onclick = async () => {
+    if (!(await ask({ title: "Remove this step?", message: esc(cell(b)[+b.dataset.i] || "Empty step") + " — save to apply it on every phone.", ok: "Remove", danger: true }))) return;
+    cell(b).splice(+b.dataset.i, 1); renderUssd();
+  }));
+  $("#ussdSave").classList.toggle("hidden", !edit);
+}
+$("#ussdSave").onclick = async () => {
+  if (!(await ask({ title: "Save USSD steps?", message: "Every business phone will use these steps after its next sync.", ok: "Save" }))) return;
+  try { const r = await api("/api/admin/ussd-steps", { method: "PUT", body: JSON.stringify({ steps: S.ussd }) }); S.ussd = r.steps; renderUssd(); notify("Saved", "Phones pick up the new steps at their next sync."); }
+  catch (e) { notify("Not saved", e.message || String(e)); }
+};
 PAGE_PERM.config = CFG_ANY + "|" + PLAN_ANY;
 // Hide any single action the user is not allowed to do (each action has its own Allow/Deny).
 function gateActions() {
