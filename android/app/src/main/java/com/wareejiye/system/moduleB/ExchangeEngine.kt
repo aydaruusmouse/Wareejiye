@@ -33,7 +33,7 @@ import java.time.Instant
 class ExchangeEngine(private val db: HageRoomDatabase, private val context: Context) {
     private val tag = "WareejiyeExchange"
 
-    private val AWAIT_MINUTES = 3
+    private val AWAIT_MINUTES = 8
     private val AWAIT_PAYOUT = "Awaiting ZAAD SMS (payout)"
     private val AWAIT_REFUND = "Awaiting ZAAD SMS (refund)"
     /** "Tix:16501979585, $ 0.5 ayaad u dirtay NAME(252636265990)" / "Tix: 1, SLSH 5,750 ayaad u dirtay NAME (2526…)". */
@@ -148,6 +148,19 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         val tx = tx0.copy(exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency)
         if (held.isNotEmpty()) addActivity(tx.id, "Includes the customer's balance: " +
             held.joinToString(" + ") { Exchange.money(it.price, it.currency) } + " → total ${Exchange.money(total, tx.currency)}")
+
+        // Never pay twice: if this order already went out once (it was awaiting ZAAD's SMS) and that
+        // confirmation is now in the inbox — a slow SMS that arrived after the timeout, then the order
+        // was resent — mark it Transferred from the SMS instead of dialling a second time.
+        if (tx0.payout_ref.orEmpty().startsWith("await:")) alreadyPaid(phone, q.amount, q.currency)?.let { tix ->
+            db.transactionDao().getById(tx.id)?.let {
+                db.transactionDao().upsert(it.copy(status = STATUS_TRANSFERRED, process_time = Instant.now().toString(),
+                    failure_reason = null, payout_ref = tix, exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency))
+            }
+            addActivity(tx.id, "Already paid — ZAAD Tix $tix (${Exchange.money(q.amount, q.currency)} to $phone) is already in the inbox; not dialled again to avoid a double payout")
+            Log.w(tag, "Resend blocked for ${tx.id.take(8)}: ZAAD Tix $tix already confirms this payout")
+            return true
+        }
 
         val type = Wallets.sendType(context)
         val d = dial(tx.id, Wallets.sendRoute(context, db), type, q.currency, phone, q.amount, "Paying") { route ->
@@ -280,6 +293,34 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         }
         Log.i(tag, "Sent SMS Tix $tix confirmed order ${tx.id.take(8)} (${if (isRefund) "refund" else "payout"})")
         return true
+    }
+
+    /**
+     * Looks in the recent inbox for ZAAD's "… ayaad u dirtay …" confirmation of THIS exact payout
+     * (same currency, amount and recipient) whose Tix no order has claimed yet, and returns that Tix.
+     * Guards a resend: if ZAAD already confirms the money went out, the order is marked done instead
+     * of being paid a second time. Each Tix is used once, so two genuine identical sends still work.
+     */
+    private suspend fun alreadyPaid(phone: String, amount: Double, currency: String): String? {
+        val to = phone.filter { it.isDigit() }.takeLast(9)
+        if (to.length < 9) return null
+        val usedTix = db.transactionDao().getAll().mapNotNull { it.payout_ref?.takeIf { r -> r.isNotBlank() } }.toHashSet()
+        val cutoff = Instant.now().minusSeconds(6L * 60 * 60)   // only confirmations from the last 6 hours
+        for (sms in db.smsDao().getAll()) {                     // newest first
+            if (runCatching { Instant.parse(sms.timestamp).isBefore(cutoff) }.getOrDefault(false)) break
+            val m = SENT_SMS.find(sms.body) ?: continue
+            val tix = m.groupValues[1]
+            if (tix.isBlank() || tix in usedTix) continue
+            val cur = when {
+                m.groupValues[2].contains("$") -> "USD"
+                m.groupValues[2].isNotBlank() -> "SLSH"
+                else -> when (sms.phone.filter { it.isDigit() }) { "898" -> "USD"; "222" -> "SLSH"; else -> continue }
+            }
+            val amt = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: continue
+            val smsTo = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
+            if (cur == currency && kotlin.math.abs(amt - amount) < 0.005 && smsTo == to) return tix
+        }
+        return null
     }
 
     private var lastCallSeen = 0L
