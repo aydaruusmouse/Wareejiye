@@ -3,12 +3,8 @@ package com.wareejiye.backend
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInList
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
-import org.jetbrains.exposed.sql.andWhere
-import org.jetbrains.exposed.sql.deleteAll
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
@@ -318,37 +314,11 @@ object Portal {
         CustomerPackages.deleteWhere { businessId eq id }
         Packages.deleteWhere { businessId eq id }
         Sims.deleteWhere { businessId eq id }
-        DailyStats.deleteWhere { businessId eq id }
         Payments.deleteWhere { businessId eq id }
         Devices.deleteWhere { businessId eq id }
         AppUsers.deleteWhere { businessId eq id }
         Businesses.deleteWhere { Businesses.id eq id }
         audit(actor, "business.delete", id, b.name)
-    }
-
-    /**
-     * One-time move to summary-only storage. Runs only when WAREEJIYE_PURGE_DETAIL=1 is set at startup.
-     * Rolls every existing order into DailyStats and sets the live gauges, then deletes all stored
-     * order/customer detail. Irreversible — intended to be run once after deploying the new build.
-     */
-    fun purgeDetailIfRequested() {
-        if (System.getenv("WAREEJIYE_PURGE_DETAIL") != "1") return
-        transaction {
-            val bizIds = Businesses.selectAll().map { it[Businesses.id] }
-            var rolled = 0
-            bizIds.forEach { bid ->
-                val txs = Transactions.selectAll().where { Transactions.businessId eq bid }.map { it.toTx() }
-                writeDailyStats(bid, aggregateByDay(txs))
-                val waiting = txs.count { it.service == EXCHANGE && it.status in WAITING }
-                val customers = Customers.selectAll().where { Customers.businessId eq bid }.count().toInt()
-                Businesses.update({ Businesses.id eq bid }) { it[liveWaiting] = waiting; it[liveCustomers] = customers }
-                rolled += txs.size
-            }
-            Transactions.deleteAll()
-            Customers.deleteAll()
-            CustomerPackages.deleteAll()
-            audit("system", "detail.purge", null, "Rolled $rolled orders into daily summaries, then deleted all order/customer detail")
-        }
     }
 
     // ------------------------------------------------------------------ phone login / sync
@@ -564,13 +534,26 @@ object Portal {
 
     fun sync(businessId: String, deviceId: String, req: SyncRequest): SyncResponse = transaction {
         if (req.slshPerUsd > 0) Businesses.update({ Businesses.id eq businessId }) { it[Businesses.slshPerUsd] = req.slshPerUsd }
-        // Summary-only storage: roll the orders the phone holds into per-day totals and keep live gauges.
-        // Individual orders and customers are NOT stored on the server.
-        val exTx = req.transactions.filter { it.service == EXCHANGE }
-        writeDailyStats(businessId, aggregateByDay(req.transactions))
-        Businesses.update({ Businesses.id eq businessId }) {
-            it[liveWaiting] = exTx.count { t -> t.status in WAITING }
-            it[liveCustomers] = req.customers.size
+        req.transactions.forEach { t ->
+            Transactions.upsert {
+                it[id] = t.id; it[Transactions.businessId] = businessId; it[sender] = t.sender; it[recharge] = t.recharge
+                it[service] = t.service; it[price] = t.price; it[data] = t.data; it[status] = t.status; it[provider] = t.provider
+                it[simNo] = t.simNo; it[failureReason] = t.failureReason; it[createdAt] = t.createdAt; it[processTime] = t.processTime
+                it[currency] = t.currency.ifBlank { "USD" }; it[exchangeRate] = t.exchangeRate; it[payoutAmount] = t.payoutAmount
+                it[payoutCurrency] = t.payoutCurrency; it[payoutRef] = t.payoutRef.take(64); it[holdReason] = t.holdReason.take(64)
+            }
+        }
+        req.customers.forEach { c ->
+            Customers.upsert {
+                it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
+                it[recharge] = c.recharge; it[status] = c.status; it[notes] = c.notes; it[createdAt] = c.createdAt
+            }
+        }
+        req.customerPackages.forEach { p ->
+            CustomerPackages.upsert {
+                it[id] = p.id; it[CustomerPackages.businessId] = businessId; it[sender] = p.sender; it[service] = p.service
+                it[provider] = p.provider; it[price] = p.price; it[dataCost] = p.dataCost; it[enabled] = p.enabled; it[autoSend] = p.autoSend
+            }
         }
         req.packages.forEach { p ->
             Packages.upsert {
@@ -590,6 +573,9 @@ object Portal {
         fun <T : org.jetbrains.exposed.sql.Table> T.mirror(bizCol: org.jetbrains.exposed.sql.Column<String>, idCol: org.jetbrains.exposed.sql.Column<String>, ids: List<String>) {
             if (ids.isNotEmpty()) deleteWhere { (bizCol eq businessId) and (idCol notInList ids) }
         }
+        Transactions.mirror(Transactions.businessId, Transactions.id, req.transactions.map { it.id })
+        Customers.mirror(Customers.businessId, Customers.id, req.customers.map { it.id })
+        CustomerPackages.mirror(CustomerPackages.businessId, CustomerPackages.id, req.customerPackages.map { it.id })
         Packages.mirror(Packages.businessId, Packages.id, req.packages.map { it.id })
         Sims.mirror(Sims.businessId, Sims.id, req.sims.map { it.id })
         Devices.update({ Devices.id eq deviceId }) { it[lastSync] = ts; it[appVersion] = req.appVersion }
@@ -728,11 +714,11 @@ object Portal {
         val pays = payments()
         fun usd(p: PaymentRow) = if (p.currency == "SLSH") p.amount / SLSH_PER_USD else p.amount
         val today = LocalDate.now()
-        val todayRows = statsIn(null, today, today)
-        val todaySuccess = todayRows.sumOf { it.successful }; val todayFail = todayRows.sumOf { it.unsuccessful }
-        val todayOrders = todayRows.sumOf { it.orders }
-        val flow = flowOf(todayRows)
-        val waitingNow = Businesses.selectAll().sumOf { it[Businesses.liveWaiting] }
+        val allTx = Transactions.selectAll().where { Transactions.service eq EXCHANGE }.map { it.toTx() }
+        val todayTx = allTx.filter { localDate(it.createdAt) == today }
+        val txToday = todayTx.map { it.status to it.createdAt }
+        val done = todayTx.count { it.status in DONE || it.status in FAILED }
+        val flow = flowOf(todayTx)
         Overview(
             businesses = list.size,
             active = list.count { it.state == "active" },
@@ -744,13 +730,13 @@ object Portal {
             incomeMonth = pays.filter { it.businessId != null && (localDate(it.paidAt) ?: today) >= month }.sumOf { usd(it) },
             incomeYear = pays.filter { it.businessId != null && (localDate(it.paidAt) ?: today) >= year }.sumOf { usd(it) },
             unassignedPayments = pays.count { it.businessId == null },
-            transfersToday = todayOrders,
-            successRateToday = (todaySuccess + todayFail).let { if (it == 0) 0 else todaySuccess * 100 / it },
+            transfersToday = txToday.size,
+            successRateToday = if (done == 0) 0 else todayTx.count { it.status in DONE } * 100 / done,
             expiringSoon = list.filter { it.state == "pending" || it.state == "expiring" || it.state == "grace" || it.state == "expired" }.sortedBy { it.daysLeft }.take(8),
             recentPayments = pays.take(8),
             collectorKey = Settings.selectAll().where { Settings.key eq "collector_key" }.firstOrNull()?.get(Settings.value).orEmpty(),
             usdInToday = flow.usdIn, slshInToday = flow.slshIn, usdOutToday = flow.usdOut, slshOutToday = flow.slshOut,
-            waitingNow = waitingNow
+            waitingNow = allTx.count { it.status in WAITING }
         )
     }
 
@@ -779,109 +765,63 @@ object Portal {
     }
     private fun TxDto.held() = status == "Pending" && holdReason == "below_minimum"
 
-    // ---------------------------------------------------------------- daily roll-ups
-    // The server keeps only per-day totals (DailyStats), not individual orders/customers.
-
-    private class DayAgg {
-        var orders = 0; var successful = 0; var unsuccessful = 0; var pending = 0
-        val senders = HashSet<String>()
-        var salesUsd = 0.0; var usdIn = 0.0; var slshIn = 0.0; var usdOut = 0.0; var slshOut = 0.0
-        var usdHeld = 0.0; var slshHeld = 0.0; var usdRefunded = 0.0; var slshRefunded = 0.0
-        var buyRateWsum = 0.0; var buyPriceSum = 0.0; var sellPriceSum = 0.0; var sellUsdSum = 0.0
-    }
-
-    /** Group a business's exchange orders into per-day roll-ups keyed by local day (yyyy-MM-dd). */
-    private fun aggregateByDay(txs: List<TxDto>): Map<String, DayAgg> {
-        val out = HashMap<String, DayAgg>()
-        txs.filter { it.service == EXCHANGE }.forEach { t ->
-            val d = localDate(t.createdAt)?.toString() ?: return@forEach
-            val a = out.getOrPut(d) { DayAgg() }
-            a.orders++
-            if (t.sender.isNotBlank()) a.senders.add(t.sender)
-            when { t.status in DONE -> a.successful++; t.status in FAILED -> a.unsuccessful++; t.status in WAITING -> a.pending++ }
-            if (t.status in DONE) {
-                a.salesUsd += t.usdValue(); a.usdIn += t.usdIn(); a.slshIn += t.slshIn()
-                if (t.payoutCurrency == "USD") a.usdOut += t.payoutAmount
-                if (t.payoutCurrency == "SLSH") a.slshOut += t.payoutAmount
-                if (t.currency != "SLSH" && t.exchangeRate > 0) { a.buyRateWsum += t.exchangeRate * t.price; a.buyPriceSum += t.price }
-                if (t.currency == "SLSH" && t.exchangeRate > 0) { a.sellPriceSum += t.price; a.sellUsdSum += t.price / t.exchangeRate }
-            }
-            if (t.held()) { a.usdHeld += t.usdIn(); a.slshHeld += t.slshIn() }
-            if (t.status == "Refunded") { a.usdRefunded += t.usdIn(); a.slshRefunded += t.slshIn() }
-        }
-        return out
-    }
-
-    /** Replace stored stats for the days present in [byDay]; days the phone no longer sends are left intact. */
-    private fun writeDailyStats(bid: String, byDay: Map<String, DayAgg>) {
-        byDay.forEach { (d, a) ->
-            DailyStats.upsert {
-                it[DailyStats.businessId] = bid; it[day] = d
-                it[orders] = a.orders; it[successful] = a.successful; it[unsuccessful] = a.unsuccessful; it[pending] = a.pending
-                it[activeSenders] = a.senders.size; it[salesUsd] = a.salesUsd
-                it[usdIn] = a.usdIn; it[slshIn] = a.slshIn; it[usdOut] = a.usdOut; it[slshOut] = a.slshOut
-                it[usdHeld] = a.usdHeld; it[slshHeld] = a.slshHeld; it[usdRefunded] = a.usdRefunded; it[slshRefunded] = a.slshRefunded
-                it[buyRateWsum] = a.buyRateWsum; it[buyPriceSum] = a.buyPriceSum; it[sellPriceSum] = a.sellPriceSum; it[sellUsdSum] = a.sellUsdSum
-            }
-        }
-    }
-
-    /** One day's stored totals (plus helpers to sum a period). */
-    private class StatRow(r: ResultRow) {
-        val day = r[DailyStats.day]
-        val orders = r[DailyStats.orders]; val successful = r[DailyStats.successful]
-        val unsuccessful = r[DailyStats.unsuccessful]; val pending = r[DailyStats.pending]
-        val activeSenders = r[DailyStats.activeSenders]; val salesUsd = r[DailyStats.salesUsd]
-        val usdIn = r[DailyStats.usdIn]; val slshIn = r[DailyStats.slshIn]
-        val usdOut = r[DailyStats.usdOut]; val slshOut = r[DailyStats.slshOut]
-        val usdHeld = r[DailyStats.usdHeld]; val slshHeld = r[DailyStats.slshHeld]
-        val usdRefunded = r[DailyStats.usdRefunded]; val slshRefunded = r[DailyStats.slshRefunded]
-        val buyRateWsum = r[DailyStats.buyRateWsum]; val buyPriceSum = r[DailyStats.buyPriceSum]
-        val sellPriceSum = r[DailyStats.sellPriceSum]; val sellUsdSum = r[DailyStats.sellUsdSum]
-    }
-
-    private fun statsIn(businessId: String?, from: LocalDate, to: LocalDate): List<StatRow> {
-        val fromS = from.toString(); val toS = to.toString()
-        val q = DailyStats.selectAll().where { (DailyStats.day greaterEq fromS) and (DailyStats.day lessEq toS) }
-        if (businessId != null) q.andWhere { DailyStats.businessId eq businessId }
-        return q.map { StatRow(it) }
-    }
-
-    private fun flowOf(rows: List<StatRow>): ExchangeFlow {
-        val buyPrice = rows.sumOf { it.buyPriceSum }; val sellUsd = rows.sumOf { it.sellUsdSum }
+    private fun flowOf(txs: List<TxDto>): ExchangeFlow {
+        val done = txs.filter { it.status in DONE }
+        val buy = done.filter { it.currency != "SLSH" && it.exchangeRate > 0 }
+        val sell = done.filter { it.currency == "SLSH" && it.exchangeRate > 0 }
         return ExchangeFlow(
-            usdIn = rows.sumOf { it.usdIn }, slshIn = rows.sumOf { it.slshIn },
-            usdOut = rows.sumOf { it.usdOut }, slshOut = rows.sumOf { it.slshOut },
-            usdHeld = rows.sumOf { it.usdHeld }, slshHeld = rows.sumOf { it.slshHeld },
-            usdRefunded = rows.sumOf { it.usdRefunded }, slshRefunded = rows.sumOf { it.slshRefunded },
-            avgBuyRate = if (buyPrice <= 0) 0.0 else rows.sumOf { it.buyRateWsum } / buyPrice,
-            avgSellRate = if (sellUsd <= 0) 0.0 else rows.sumOf { it.sellPriceSum } / sellUsd
+            usdIn = done.sumOf { it.usdIn() }, slshIn = done.sumOf { it.slshIn() },
+            usdOut = done.filter { it.payoutCurrency == "USD" }.sumOf { it.payoutAmount },
+            slshOut = done.filter { it.payoutCurrency == "SLSH" }.sumOf { it.payoutAmount },
+            usdHeld = txs.filter { it.held() }.sumOf { it.usdIn() }, slshHeld = txs.filter { it.held() }.sumOf { it.slshIn() },
+            usdRefunded = txs.filter { it.status == "Refunded" }.sumOf { it.usdIn() },
+            slshRefunded = txs.filter { it.status == "Refunded" }.sumOf { it.slshIn() },
+            avgBuyRate = if (buy.isEmpty()) 0.0 else buy.sumOf { it.exchangeRate * it.price } / buy.sumOf { it.price },
+            avgSellRate = if (sell.isEmpty()) 0.0 else sell.sumOf { it.price } / sell.sumOf { it.price / it.exchangeRate }
         )
     }
 
+    private fun txIn(businessId: String, from: LocalDate, to: LocalDate): List<TxDto> =
+        Transactions.selectAll().where { (Transactions.businessId eq businessId) and (Transactions.service eq EXCHANGE) }
+            .orderBy(Transactions.createdAt, SortOrder.DESC).map { it.toTx() }
+            .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
+
     fun summary(businessId: String, from: LocalDate, to: LocalDate): BusinessSummary = transaction {
-        val rows = statsIn(businessId, from, to)
+        val txs = txIn(businessId, from, to)
+        val paid = txs.filter { it.status in DONE }
         val sims = Sims.selectAll().where { Sims.businessId eq businessId }
             .map { SimDto(it[Sims.id], it[Sims.simNo], it[Sims.service], it[Sims.balance], it[Sims.enabled]) }
-        val liveCustomers = Businesses.selectAll().where { Businesses.id eq businessId }.firstOrNull()?.get(Businesses.liveCustomers) ?: 0
-        val successful = rows.sumOf { it.successful }; val unsuccessful = rows.sumOf { it.unsuccessful }; val pending = rows.sumOf { it.pending }
         BusinessSummary(
             from = from.toString(), to = to.toString(),
-            sales = rows.sumOf { it.salesUsd },
-            // Registered customers currently on the phone (gauge; per-customer detail is no longer stored).
-            customers = liveCustomers,
-            // Sum of each day's distinct senders (a sender active on several days counts once per day).
-            activeCustomers = rows.sumOf { it.activeSenders },
-            counts = mapOf("Successful" to successful, "Unsuccessful" to unsuccessful, "Pending" to pending).filterValues { it > 0 },
+            sales = paid.sumOf { it.usdValue() },
+            // Registered customers (same list as the Customers tab); senders in the period are reported separately.
+            customers = Customers.selectAll().where { Customers.businessId eq businessId }.count().toInt(),
+            activeCustomers = txs.map { it.sender }.distinct().size,
+            counts = txs.groupingBy { it.status }.eachCount(),
             resellerBalance = sims.filter { it.enabled }.sumOf { it.balance },
             sims = sims,
-            dailySales = rows.sortedBy { it.day }.map { DayAmount(it.day, it.salesUsd, it.orders) },
-            // Order-size breakdown needs individual orders, which are no longer stored.
-            topPackages = emptyList(),
-            statusAmounts = emptyMap(),
-            flow = flowOf(rows),
-            // Per-customer breakdown needs individual orders, which are no longer stored.
-            customerStats = emptyList()
+            dailySales = paid.groupBy { localDate(it.createdAt).toString() }.toSortedMap()
+                .map { (d, l) -> DayAmount(d, l.sumOf { it.usdValue() }, l.size) },
+            // Order sizes (in $) — which amounts customers exchange most.
+            topPackages = paid.groupBy { v -> val u = v.usdValue(); when { u < 10 -> "Under $10"; u < 50 -> "$10 – $49"; u < 100 -> "$50 – $99"; u < 200 -> "$100 – $199"; else -> "$200 and more" } }
+                .map { (s, l) -> DayAmount(s, l.sumOf { it.usdValue() }, l.size) }.sortedByDescending { it.count },
+            statusAmounts = txs.groupBy { it.status }.mapValues { (_, l) -> l.sumOf { it.usdValue() } },
+            flow = flowOf(txs),
+            customerStats = txs.groupBy { it.sender }.map { (sender, l) ->
+                CustomerStat(
+                    sender = sender,
+                    recharge = l.map { it.recharge }.filter { it.isNotBlank() }.distinct().joinToString(", "),
+                    bundles = "",
+                    count = l.size,
+                    total = l.filter { it.status in DONE }.sumOf { it.usdValue() },
+                    usdIn = l.filter { it.status in DONE }.sumOf { it.usdIn() },
+                    slshIn = l.filter { it.status in DONE }.sumOf { it.slshIn() },
+                    successful = l.count { it.status in DONE },
+                    unsuccessful = l.count { it.status in FAILED },
+                    pending = l.count { it.status in WAITING },
+                    lastAt = l.maxOf { it.createdAt }
+                )
+            }.sortedByDescending { it.total }
         )
     }
 
@@ -890,25 +830,48 @@ object Portal {
         val list = businesses()
         return transaction {
             list.map { b ->
-                val rows = statsIn(b.id, from, to)
+                val txs = txIn(b.id, from, to)
                 BusinessSales(
                     id = b.id, name = b.name, state = b.state,
-                    sales = rows.sumOf { it.salesUsd },
-                    transfers = rows.sumOf { it.orders },
-                    customers = rows.sumOf { it.activeSenders },
-                    usdIn = rows.sumOf { it.usdIn }, slshIn = rows.sumOf { it.slshIn },
-                    successful = rows.sumOf { it.successful },
-                    unsuccessful = rows.sumOf { it.unsuccessful },
-                    pending = rows.sumOf { it.pending }
+                    sales = txs.filter { it.status in DONE }.sumOf { it.usdValue() },
+                    transfers = txs.size,
+                    customers = txs.map { it.sender }.distinct().size,
+                    usdIn = txs.filter { it.status in DONE }.sumOf { it.usdIn() },
+                    slshIn = txs.filter { it.status in DONE }.sumOf { it.slshIn() },
+                    successful = txs.count { it.status in DONE },
+                    unsuccessful = txs.count { it.status in FAILED },
+                    pending = txs.count { it.status in WAITING }
                 )
             }.sortedByDescending { it.sales }
         }
     }
 
-    // Per-order and per-customer lists are no longer kept on the server (summary-only storage).
-    fun transactions(businessId: String, from: LocalDate, to: LocalDate, status: String?, q: String?): List<TxDto> = emptyList()
+    fun transactions(businessId: String, from: LocalDate, to: LocalDate, status: String?, q: String?): List<TxDto> = transaction {
+        txIn(businessId, from, to)
+            .filter { status.isNullOrBlank() || status == "All" || it.status == status }
+            .filter { t -> q.isNullOrBlank() || listOf(t.sender, t.recharge, t.payoutRef, t.failureReason.orEmpty()).any { it.contains(q, true) } }
+            .take(1000)
+    }
 
-    fun customers(businessId: String): List<Map<String, String?>> = emptyList()
+    /** Customers with what they exchanged: orders, $ and SLSH received, money kept in their wallet. */
+    fun customers(businessId: String): List<Map<String, String?>> = transaction {
+        val bySender = Transactions.selectAll().where { (Transactions.businessId eq businessId) and (Transactions.service eq EXCHANGE) }.map { it.toTx() }.groupBy { it.sender }
+        Customers.selectAll().where { Customers.businessId eq businessId }.orderBy(Customers.createdAt, SortOrder.DESC).map { c ->
+            val l = bySender[c[Customers.phone]].orEmpty()
+            val done = l.filter { it.status in DONE }
+            val held = l.filter { it.held() }
+            mapOf(
+                "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge],
+                "status" to c[Customers.status], "orders" to l.size.toString(),
+                "usd_in" to done.sumOf { it.usdIn() }.toString(), "slsh_in" to done.sumOf { it.slshIn() }.toString(),
+                "usd_held" to held.sumOf { it.usdIn() }.toString(), "slsh_held" to held.sumOf { it.slshIn() }.toString(),
+                "last_at" to l.maxOfOrNull { it.createdAt },
+                // Rate this business gave the customer on their latest transferred orders (each business sets its own rates).
+                "usd_rate" to done.filter { it.currency != "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(),
+                "slsh_rate" to done.filter { it.currency == "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(), "created_at" to c[Customers.createdAt]
+            )
+        }
+    }
 
     fun auditLog(businessId: String?): List<AuditRow> = transaction {
         val q = if (businessId != null) AuditLog.selectAll().where { AuditLog.businessId eq businessId } else AuditLog.selectAll()

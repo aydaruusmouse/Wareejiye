@@ -79,39 +79,7 @@ object Businesses : Table("businesses") {
     val minSlsh = double("min_slsh").default(0.0)
     val minUsd = double("min_usd").default(0.0)
     val minAt = varchar("min_at", 40).default("")
-    // Live gauges kept up to date by each sync (the server no longer stores per-order/customer detail).
-    val liveWaiting = integer("live_waiting").default(0)     // orders currently waiting on the phone
-    val liveCustomers = integer("live_customers").default(0) // registered customers on the phone
     override val primaryKey = PrimaryKey(id)
-}
-
-/**
- * Per-business, per-day roll-up of exchange orders. This replaces storing every order/customer row
- * on the server: the phone keeps the detail, the server keeps only these daily totals.
- * Weighted rate sums let the portal show average buy/sell rates without the underlying rows.
- */
-object DailyStats : Table("daily_stats") {
-    val businessId = varchar("business_id", 64)
-    val day = varchar("day", 10)                       // yyyy-MM-dd (local)
-    val orders = integer("orders").default(0)
-    val successful = integer("successful").default(0)
-    val unsuccessful = integer("unsuccessful").default(0)
-    val pending = integer("pending").default(0)
-    val activeSenders = integer("active_senders").default(0)
-    val salesUsd = double("sales_usd").default(0.0)
-    val usdIn = double("usd_in").default(0.0)
-    val slshIn = double("slsh_in").default(0.0)
-    val usdOut = double("usd_out").default(0.0)
-    val slshOut = double("slsh_out").default(0.0)
-    val usdHeld = double("usd_held").default(0.0)
-    val slshHeld = double("slsh_held").default(0.0)
-    val usdRefunded = double("usd_refunded").default(0.0)
-    val slshRefunded = double("slsh_refunded").default(0.0)
-    val buyRateWsum = double("buy_rate_wsum").default(0.0)   // sum(rate*price) for $ received
-    val buyPriceSum = double("buy_price_sum").default(0.0)   // sum(price)      for $ received
-    val sellPriceSum = double("sell_price_sum").default(0.0) // sum(price)      for SLSH received
-    val sellUsdSum = double("sell_usd_sum").default(0.0)     // sum(price/rate) for SLSH received
-    override val primaryKey = PrimaryKey(businessId, day)
 }
 
 /** App login for a business (one per business). */
@@ -258,12 +226,10 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts, DailyStats
+                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }
-        // One-time switch to summary-only storage (WAREEJIYE_PURGE_DETAIL=1): roll up then delete order/customer detail.
-        Portal.purgeDetailIfRequested()
         Books.init()
     }
 }
