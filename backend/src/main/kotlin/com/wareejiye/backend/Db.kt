@@ -79,6 +79,8 @@ object Businesses : Table("businesses") {
     val minSlsh = double("min_slsh").default(0.0)
     val minUsd = double("min_usd").default(0.0)
     val minAt = varchar("min_at", 40).default("")
+    /** Hold a received exchange order this many seconds before it is dialled (0 = send immediately). Set per business in the portal. */
+    val sendDelaySeconds = integer("send_delay_seconds").default(0)
     override val primaryKey = PrimaryKey(id)
 }
 

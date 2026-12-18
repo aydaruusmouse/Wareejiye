@@ -133,6 +133,15 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
     /** Returns false when nothing can be sent right now (the order stays Pending). */
     private suspend fun process(tx0: TransactionEntity): Boolean {
+        // Per-business send delay (portal): a freshly received order stays Pending this long before it is
+        // sent, giving the operator time to cancel. A resend is not delayed — its created_at is already past.
+        val delay = Exchange.sendDelaySeconds(context)
+        if (delay > 0) runCatching { Instant.parse(tx0.created_at).plusSeconds(delay.toLong()) }.getOrNull()?.let { due ->
+            if (Instant.now().isBefore(due)) {
+                addActivityOnce(tx0.id, "Holding ${delay}s before sending (portal setting) — sends automatically after the delay")
+                return true
+            }
+        }
         val phone = Exchange.dialNumber(tx0.recharge.ifBlank { tx0.sender })
         if (phone.length < 9) { fail(tx0, "Not sent: invalid number '$phone'"); return true }
 

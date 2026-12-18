@@ -164,7 +164,8 @@ object Exchange {
     fun applyPortalSteps(ctx: Context, account: JSONObject) {
         ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE).edit()
             .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
-            .putBoolean("min_show", account.optBoolean("min_show", true)).apply()
+            .putBoolean("min_show", account.optBoolean("min_show", true))
+            .putInt("send_delay_seconds", account.optInt("send_delay_seconds", 0)).apply()
         // Minimum set by admin in the portal: applied once per change (the business may change it after, when shown).
         val minAt = account.optString("min_at", "")
         if (minAt.isNotBlank() && minAt != prefs(ctx).getString("min_at_applied", "")) {
@@ -211,6 +212,9 @@ object Exchange {
     // Minimum received: a payment smaller than this (customer's total in that currency) is not exchanged. Default $5; Shilling none (0).
     const val BELOW_MIN_KEEP = "keep"      // kept in the customer's balance + reminder SMS; paid when they top up
     const val BELOW_MIN_REFUND = "refund"  // sent back to the customer from the receiving number
+
+    /** Seconds a received exchange order is held as Pending before it is sent (0 = immediate). Set per business in the portal. */
+    fun sendDelaySeconds(ctx: Context): Int = prefs(ctx).getInt("send_delay_seconds", 0).coerceIn(0, 600)
 
     fun minPayout(ctx: Context, currency: String): Double =
         prefs(ctx).getFloat("minrecv_$currency", 0f).toDouble()

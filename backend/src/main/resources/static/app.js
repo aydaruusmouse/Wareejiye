@@ -487,10 +487,15 @@ $("#bEdit").onclick = async () => {
           <div class="appctl-amt"><span class="cur slsh">SLSH</span><input name="min_slsh" type="number" step="any" min="0" value="${esc(b.min_slsh ?? 0)}"/></div>
           <div class="appctl-amt"><span class="cur usd">$</span><input name="min_usd" type="number" step="any" min="0" value="${esc(b.min_usd ?? 0)}"/></div>
         </div></div>
+      <div class="appctl-min"><div class="appctl-sub">Send delay after payment <small>The order stays Pending this long before it is sent — time to cancel</small></div>
+        <select name="send_delay_seconds" class="appctl-sel">
+          ${[[0,"Send immediately"],[30,"30 seconds"],[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"]].map(([v,t])=>`<option value="${v}" ${(+(b.send_delay_seconds||0))===v?"selected":""}>${t}</option>`).join("")}
+        </select></div>
     </div>` },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
     for (const k of ["min_slsh", "min_usd"]) d[k] = Math.max(0, parseFloat(d[k]) || 0);
+    d.send_delay_seconds = parseInt(d.send_delay_seconds, 10) || 0;
     d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };

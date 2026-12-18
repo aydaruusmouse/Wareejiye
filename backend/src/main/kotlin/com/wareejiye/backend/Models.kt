@@ -51,7 +51,9 @@ data class AccountDto(
     @SerialName("support_email") val supportEmail: String = "",
     @SerialName("min_slsh") val minSlsh: Double = 0.0,
     @SerialName("min_usd") val minUsd: Double = 0.0,
-    @SerialName("min_at") val minAt: String = ""
+    @SerialName("min_at") val minAt: String = "",
+    /** Hold a received exchange order this many seconds before sending (0 = immediate). */
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0
 )
 
 @Serializable
@@ -216,7 +218,8 @@ data class BusinessRow(
     @SerialName("min_visible") val minVisible: Boolean = true,
     @SerialName("min_slsh") val minSlsh: Double = 0.0,
     @SerialName("min_usd") val minUsd: Double = 0.0,
-    @SerialName("min_at") val minAt: String = ""
+    @SerialName("min_at") val minAt: String = "",
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0
 )
 
 @Serializable
@@ -243,7 +246,9 @@ data class BusinessRequest(
     @SerialName("min_visible") val minVisible: String = "",
     /** Minimum received (null = unchanged). */
     @SerialName("min_slsh") val minSlsh: Double? = null,
-    @SerialName("min_usd") val minUsd: Double? = null
+    @SerialName("min_usd") val minUsd: Double? = null,
+    /** Seconds to hold a received order before sending (null = unchanged). */
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int? = null
 )
 
 /** Shown once after create / reset. */
