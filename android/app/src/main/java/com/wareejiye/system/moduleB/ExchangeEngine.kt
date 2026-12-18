@@ -269,9 +269,13 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         val to = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
         if (db.transactionDao().getAll().any { it.payout_ref == tix }) return true   // already used
         val recent = Instant.now().minusSeconds(60L * 60)
-        val candidates = (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus("Unsuccessful")).filter { tx ->
+        val candidates = (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus("Unsuccessful") +
+            db.transactionDao().getByStatus(STATUS_TRANSFERRED)).filter { tx ->
             tx.isExchange() && (tx.status == "Processing" && tx.payout_ref.orEmpty().startsWith("await:") ||
                 tx.status == "Unsuccessful" && tx.failure_reason.orEmpty().contains("ZAAD") &&
+                    runCatching { Instant.parse(tx.created_at).isAfter(recent) }.getOrDefault(false) ||
+                // Already Transferred (confirmed from the USSD reply) but with no Tix yet: attach this SMS's Tix as the record.
+                tx.status == STATUS_TRANSFERRED && tx.payout_ref.isNullOrBlank() &&
                     runCatching { Instant.parse(tx.created_at).isAfter(recent) }.getOrDefault(false))
         }
         fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
@@ -292,7 +296,8 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
                 out.auto(context, db, out.AUTO_REFUND, tx.sender, out.template(context, out.AUTO_REFUND).replace("{amount}", Exchange.money(amount, cur)))
             }
         } else {
-            db.transactionDao().upsert(tx.copy(status = STATUS_TRANSFERRED, process_time = now, failure_reason = null, payout_ref = tix))
+            // Keep the original transfer time if the order was already Transferred (we are only attaching its Tix now).
+            db.transactionDao().upsert(tx.copy(status = STATUS_TRANSFERRED, process_time = tx.process_time ?: now, failure_reason = null, payout_ref = tix))
             addActivity(tx.id, "ZAAD SMS confirmed: transferred ${Exchange.money(amount, cur)} to $to (Tix $tix)")
             heldWith(tx).forEach { h ->
                 db.transactionDao().upsert(h.copy(status = STATUS_TRANSFERRED, payout_amount = 0.0, process_time = now,
