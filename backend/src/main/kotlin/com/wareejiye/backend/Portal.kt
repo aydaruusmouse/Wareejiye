@@ -573,8 +573,9 @@ object Portal {
         fun <T : org.jetbrains.exposed.sql.Table> T.mirror(bizCol: org.jetbrains.exposed.sql.Column<String>, idCol: org.jetbrains.exposed.sql.Column<String>, ids: List<String>) {
             if (ids.isNotEmpty()) deleteWhere { (bizCol eq businessId) and (idCol notInList ids) }
         }
-        Transactions.mirror(Transactions.businessId, Transactions.id, req.transactions.map { it.id })
-        Customers.mirror(Customers.businessId, Customers.id, req.customers.map { it.id })
+        // Orders and customers are the business's permanent record: the server keeps (upserts) them and NEVER
+        // deletes one just because the phone dropped it (2-day TimedOut cleanup, a reinstall, a wipe). They
+        // only ever change here when the phone sends a newer version of the same id. Config below still mirrors.
         CustomerPackages.mirror(CustomerPackages.businessId, CustomerPackages.id, req.customerPackages.map { it.id })
         Packages.mirror(Packages.businessId, Packages.id, req.packages.map { it.id })
         Sims.mirror(Sims.businessId, Sims.id, req.sims.map { it.id })
