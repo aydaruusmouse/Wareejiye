@@ -141,10 +141,11 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         }
         if (parsed.senderNumber.isBlank() || parsed.amount <= 0) {
             // "… ayaad u dirtay …" = money we sent: confirms a payout or refund that was waiting for it.
-            val used = runCatching {
-                com.wareejiye.system.moduleB.ExchangeEngine(db, com.wareejiye.system.HageApplication.instance)
-                    .confirmFromSms(sms.body, Currency.ofChannel(sms.phone))
-            }.getOrDefault(false)
+            // A late failure reply ("kuguma filna" / "ma laha ZAAD") instead marks it Unsuccessful with
+            // that exact cause, rather than letting it time out with the generic "no confirmation" note.
+            val engine = com.wareejiye.system.moduleB.ExchangeEngine(db, com.wareejiye.system.HageApplication.instance)
+            val used = runCatching { engine.confirmFromSms(sms.body, Currency.ofChannel(sms.phone)) }.getOrDefault(false) ||
+                runCatching { engine.failFromSms(sms.body) }.getOrDefault(false)
             if (used) { db.smsDao().markProcessed(sms.id); return null }
             Log.w(tag, "Not a payment SMS (from=${sms.phone}): payer='${parsed.senderNumber}' amount=${parsed.amount} — ignored")
             db.smsDao().markProcessed(sms.id)

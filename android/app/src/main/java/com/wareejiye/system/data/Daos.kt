@@ -192,6 +192,28 @@ interface DeviceDao {
 }
 
 @Dao
+interface PayoutLedgerDao {
+    @Query("SELECT * FROM payout_ledger ORDER BY sent_at DESC")
+    suspend fun getAll(): List<PayoutLedgerEntity>
+
+    @Query("SELECT * FROM payout_ledger WHERE sent_at >= :since ORDER BY sent_at DESC")
+    suspend fun getSince(since: String): List<PayoutLedgerEntity>
+
+    /** A payout's Tix is unique, so re-sweeping the same SMS never duplicates a row or loses its flag. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfNew(entry: PayoutLedgerEntity)
+
+    @Query("UPDATE payout_ledger SET order_id = :orderId WHERE tix = :tix")
+    suspend fun linkOrder(tix: String, orderId: String?)
+
+    @Query("UPDATE payout_ledger SET is_double = :flag WHERE tix = :tix")
+    suspend fun setDouble(tix: String, flag: Boolean)
+
+    @Query("DELETE FROM payout_ledger WHERE sent_at < :before")
+    suspend fun deleteOlderThan(before: String)
+}
+
+@Dao
 interface InvoiceDao {
     @Query("SELECT * FROM invoices ORDER BY created_at DESC")
     suspend fun getAll(): List<InvoiceEntity>

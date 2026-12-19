@@ -96,6 +96,8 @@ class HageMonitorService : Service() {
                 if (System.currentTimeMillis() - lastReplay > 60_000) {
                     lastReplay = System.currentTimeMillis()
                     runCatching { InboxReplay.replay(this, db, lookbackMs = 30 * 60_000L) }.onFailure { Log.e(TAG, "Inbox check failed", it) }
+                    // Keep the payout ledger current and re-flag doubles even when no order is pending.
+                    runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
                 }
                 smsReader.pollUnprocessed()
                 exchangeEngine.pollAndProcess {

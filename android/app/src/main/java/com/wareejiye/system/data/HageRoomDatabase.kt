@@ -19,8 +19,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomerPackageEntity::class,
         DeviceEntity::class,
         InvoiceEntity::class,
+        PayoutLedgerEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class HageRoomDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class HageRoomDatabase : RoomDatabase() {
     abstract fun customerPackageDao(): CustomerPackageDao
     abstract fun deviceDao(): DeviceDao
     abstract fun invoiceDao(): InvoiceDao
+    abstract fun payoutLedgerDao(): PayoutLedgerDao
 
     companion object {
         /** Customer status/notes, transaction hold_reason, and a package for every directory customer. */
@@ -105,6 +107,24 @@ abstract class HageRoomDatabase : RoomDatabase() {
             }
         }
 
+        /** Payout ledger: a record of every ZAAD payout SMS, for review and double-send detection. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS payout_ledger (" +
+                        "tix TEXT NOT NULL PRIMARY KEY, " +
+                        "recipient TEXT NOT NULL, " +
+                        "amount REAL NOT NULL, " +
+                        "currency TEXT NOT NULL, " +
+                        "sent_at TEXT NOT NULL, " +
+                        "sms_id TEXT NOT NULL, " +
+                        "order_id TEXT, " +
+                        "is_double INTEGER NOT NULL DEFAULT 0, " +
+                        "created_at TEXT NOT NULL)"
+                )
+            }
+        }
+
         @Volatile private var instance: HageRoomDatabase? = null
 
         fun get(context: Context): HageRoomDatabase =
@@ -114,7 +134,7 @@ abstract class HageRoomDatabase : RoomDatabase() {
                     HageRoomDatabase::class.java,
                     "hage_system.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .fallbackToDestructiveMigration()
                     .build().also { instance = it }
             }

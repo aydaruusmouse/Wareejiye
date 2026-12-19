@@ -182,3 +182,26 @@ data class InvoiceEntity(
     val due_date: String?,
     val paid_date: String?
 )
+
+/**
+ * Every outgoing ZAAD payout we see on the phone ("… ayaad u dirtay …"), one row per Tix.
+ * Built by sweeping the last 48 h of SMS ([PayoutLedger]): lets the operator review payouts and
+ * catches a double send — the same recipient paid the same amount, same currency, under two Tix.
+ */
+@Entity(tableName = "payout_ledger")
+data class PayoutLedgerEntity(
+    @PrimaryKey val tix: String,
+    /** Last 9 digits of the number that was paid. */
+    val recipient: String,
+    val amount: Double,
+    /** "USD" or "SLSH". */
+    val currency: String,
+    /** ISO-8601, taken from the SMS. */
+    val sent_at: String,
+    val sms_id: String,
+    /** The exchange order this payout settled, when its Tix is known. */
+    val order_id: String? = null,
+    /** Same recipient + amount + currency seen under 2+ Tix in the window — a likely double. */
+    @ColumnInfo(defaultValue = "0") val is_double: Boolean = false,
+    val created_at: String
+)

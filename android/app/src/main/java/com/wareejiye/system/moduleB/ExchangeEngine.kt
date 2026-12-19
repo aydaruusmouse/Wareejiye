@@ -55,7 +55,11 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             if (!refund(tx)) break
             afterEach()
         }
-        for (tx in db.transactionDao().getPendingExchange()) {
+        val pending = db.transactionDao().getPendingExchange()
+        // Refresh the payout ledger from the inbox right before paying, so the pre-dial double guard
+        // sees every payout ZAAD already confirmed (including ones with no order of their own).
+        if (pending.isNotEmpty()) runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }
+        for (tx in pending) {
             if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
             afterEach()
         }
@@ -135,8 +139,16 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     private fun notSent(d: Dial) = refused(d) || d.failed?.code == UssdResult.FAILURE_USSD_LAUNCH
     private fun tixOf(text: String) =
         Regex("""(?:Tix|Tixraac|Ref)\s*:?\s*(\d{6,})""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1).orEmpty()
-    private fun reasonOf(d: Dial) = if (notSent(d)) "Not sent: " + (d.failed?.message?.takeIf { it.isNotBlank() } ?: BundleUssdDispatcher.cleanCarrierText(d.text))
-        else "No ZAAD confirmation — check the ZAAD statement before resending" + (d.failed?.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+    private fun reasonOf(d: Dial): String {
+        val lc = (d.text + " " + d.failed?.message.orEmpty()).lowercase()
+        val clean = BundleUssdDispatcher.cleanCarrierText(d.failed?.message?.takeIf { it.isNotBlank() } ?: d.text).trim().take(90)
+        return when {
+            listOf("kuguma filna", "guma filna").any { lc.contains(it) } -> "Not sent — the balance is not enough. $clean"
+            listOf("ma laha", "waanu ka xunahay").any { lc.contains(it) } -> "Not sent — the recipient has no ZAAD account. $clean"
+            notSent(d) -> "Not sent: " + (d.failed?.message?.takeIf { it.isNotBlank() } ?: BundleUssdDispatcher.cleanCarrierText(d.text))
+            else -> "No ZAAD confirmation — check the ZAAD statement before resending" + (d.failed?.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+        }
+    }
 
     /** Returns false when nothing can be sent right now (the order stays Pending). */
     private suspend fun process(tx0: TransactionEntity): Boolean {
@@ -177,6 +189,10 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             Log.w(tag, "Resend blocked for ${tx.id.take(8)}: ZAAD Tix $tix already confirms this payout")
             return true
         }
+
+        // Stop a double send: if this exact payout (same recipient + amount + currency) was already paid
+        // moments ago, don't dial. Mark it Unsuccessful for the operator to check — no money leaves.
+        doubleGuard(tx, phone, q)?.let { reason -> fail(tx, reason); return true }
 
         val type = Wallets.sendType(context)
         val d = dial(tx.id, Wallets.sendRoute(context, db), type, q.currency, phone, q.amount, "Paying") { route ->
@@ -317,6 +333,40 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     }
 
     /**
+     * ZAAD failure replies that arrive as an SMS AFTER the dial ended (not on the dial screen):
+     *   "… kuguma filna …"                         the balance is not enough
+     *   "… ma laha ZAAD" / "waanu ka xunahay …"     the recipient has no ZAAD account
+     * Marks the awaiting payout/refund Unsuccessful at once with this exact cause, so the order's top
+     * note shows what really happened instead of the generic "no confirmation in $AWAIT_MINUTES min".
+     * USSD is sent one at a time and an order waits for its SMS right after dialling, so the newest
+     * awaiting order is the one this reply is about. Returns true when it settled an order.
+     */
+    suspend fun failFromSms(body: String): Boolean {
+        val snippet = BundleUssdDispatcher.cleanCarrierText(body).trim().take(90)
+        val reason = when {
+            listOf("kuguma filna", "guma filna").any { body.contains(it, true) } ->
+                "Not sent — the balance is not enough. $snippet"
+            listOf("ma laha", "waanu ka xunahay").any { body.contains(it, true) } ->
+                "Not sent — the recipient has no ZAAD account. $snippet"
+            else -> return false
+        }
+        val awaiting = db.transactionDao().getByStatus("Processing")
+            .filter { it.isExchange() && it.payout_ref.orEmpty().startsWith("await:") }
+            .maxByOrNull { it.payout_ref.orEmpty() }   // payout_ref = "await:<ISO time>" → newest first
+            ?: return false
+        db.transactionDao().upsert(awaiting.copy(status = "Unsuccessful", failure_reason = reason))
+        addActivity(awaiting.id, reason)
+        heldWith(awaiting).forEach { h ->
+            db.transactionDao().getById(h.id)?.let {
+                db.transactionDao().upsert(it.copy(status = "Unsuccessful",
+                    failure_reason = "Paid together with order ${awaiting.id.take(8)}: $reason"))
+            }
+        }
+        Log.w(tag, "ZAAD failure SMS → order ${awaiting.id.take(8)} unsuccessful: $reason")
+        return true
+    }
+
+    /**
      * Looks in the recent inbox for ZAAD's "… ayaad u dirtay …" confirmation of THIS exact payout
      * (same currency, amount and recipient) whose Tix no order has claimed yet, and returns that Tix.
      * Guards a resend: if ZAAD already confirms the money went out, the order is marked done instead
@@ -340,6 +390,51 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             val amt = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: continue
             val smsTo = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
             if (cur == currency && kotlin.math.abs(amt - amount) < 0.005 && smsTo == to) return tix
+        }
+        return null
+    }
+
+    /**
+     * Blocks a double payout before dialling. Returns a reason to refuse (order → Unsuccessful, no
+     * money sent) when this exact payout (same recipient + amount + currency) was already made in the
+     * last 2 hours, as seen from any of three angles, so a slow SMS or a racing sibling can't slip past:
+     *   (a) the payout ledger — a real ZAAD Tix, not this order's;
+     *   (b) another exchange order paying it right now (Processing);
+     *   (c) a sibling order that just completed it (Transferred).
+     * A genuine second send to the same number for the same amount is rare; the operator resends it.
+     */
+    private suspend fun doubleGuard(tx: TransactionEntity, phone: String, q: Exchange.Quote): String? {
+        val to = phone.filter { it.isDigit() }.takeLast(9)
+        if (to.length < 9) return null
+        val windowSec = 2L * 60 * 60
+        fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
+        val payout = Exchange.money(q.amount, q.currency)
+
+        // (a) already confirmed by ZAAD (a Tix in the ledger) and not tied to this order
+        com.wareejiye.system.data.PayoutLedger.alreadySent(db, to, q.amount, q.currency, windowSec)
+            ?.takeIf { it.order_id != tx.id }?.let { e ->
+                return "Possible double payout: $payout was already sent to $to (Tix ${e.tix}). Not sent " +
+                    "automatically — check ZAAD and resend only if this is a separate order."
+            }
+
+        // (b) another order is paying this exact payout right now
+        db.transactionDao().getByStatus("Processing").firstOrNull { o ->
+            o.id != tx.id && o.isExchange() && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
+                Exchange.dialNumber(o.recharge.ifBlank { o.sender }).takeLast(9) == to
+        }?.let {
+            return "Held — order ${it.id.take(8)} is already paying $payout to $to. Not sent twice; " +
+                "check ZAAD and resend only if this is a separate order."
+        }
+
+        // (c) a sibling order completed this exact payout in the last 2 hours
+        val recent = Instant.now().minusSeconds(windowSec)
+        db.transactionDao().getByStatus(STATUS_TRANSFERRED).firstOrNull { o ->
+            o.id != tx.id && o.isExchange() && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
+                Exchange.dialNumber(o.recharge.ifBlank { o.sender }).takeLast(9) == to &&
+                runCatching { Instant.parse(o.process_time ?: o.created_at).isAfter(recent) }.getOrDefault(false)
+        }?.let {
+            return "Possible double payout: order ${it.id.take(8)} already paid $payout to $to. Not sent " +
+                "automatically — check ZAAD and resend only if this is a separate order."
         }
         return null
     }
