@@ -790,6 +790,34 @@ object Portal {
             .orderBy(Transactions.createdAt, SortOrder.DESC).map { it.toTx() }
             .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
 
+    /**
+     * Suspected double-sends: paid orders in the range that sent the same payout (same recipient, received
+     * amount and payout amount) more than once — i.e. one incoming payment that was paid out twice or more.
+     * The money likely lost is every payout in a group after the first.
+     */
+    fun duplicates(businessId: String, from: LocalDate, to: LocalDate): List<DuplicateGroup> = transaction {
+        txIn(businessId, from, to).filter { it.status in DONE && it.payoutAmount > 0 }
+            .groupBy { t ->
+                listOf(
+                    (t.recharge.ifBlank { t.sender }).filter { c -> c.isDigit() }.takeLast(9),
+                    Math.round(t.payoutAmount), t.payoutCurrency, Math.round(t.price), t.currency
+                ).joinToString("|")
+            }
+            .values.filter { it.size >= 2 }
+            .map { g ->
+                val ordered = g.sortedBy { it.createdAt }
+                val first = ordered.first()
+                DuplicateGroup(
+                    sender = first.sender, recipient = first.recharge.ifBlank { first.sender },
+                    received = first.price, currency = first.currency,
+                    payoutAmount = first.payoutAmount, payoutCurrency = first.payoutCurrency,
+                    count = g.size, lostUsd = round2(ordered.drop(1).sumOf { it.usdValue() }),
+                    orders = ordered.map { DuplicateOrder(it.id, it.createdAt, it.status, it.payoutRef) }
+                )
+            }
+            .sortedByDescending { it.lostUsd }
+    }
+
     fun summary(businessId: String, from: LocalDate, to: LocalDate): BusinessSummary = transaction {
         val txs = txIn(businessId, from, to)
         val paid = txs.filter { it.status in DONE }

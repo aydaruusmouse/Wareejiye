@@ -263,6 +263,7 @@ fun Application.module(cfg: Config) {
                         call.respond(Portal.transactions(call.parameters["id"]!!, f, t, call.parameters["status"], call.parameters["q"]))
                     }
                     get("/customers") { call.respond(Portal.customers(call.parameters["id"]!!)) }
+                    get("/duplicates") { val (f, t) = call.period(); call.respond(Portal.duplicates(call.parameters["id"]!!, f, t)) }
                     get("/payments") { call.respond(Portal.payments(call.parameters["id"]!!)) }
                     get("/audit") { call.respond(Portal.auditLog(call.parameters["id"]!!)) }
                 }

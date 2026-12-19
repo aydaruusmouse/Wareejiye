@@ -338,7 +338,7 @@ async function loadBusiness() {
   $$("#subtabs button").forEach((x) => x.classList.toggle("active", x.dataset.sub === S.sub));
   $$(".sub").forEach((s) => s.classList.add("hidden"));
   $("#sub-" + S.sub).classList.remove("hidden");
-  $("#periodBar").classList.toggle("hidden", !["summary", "transactions"].includes(S.sub));
+  $("#periodBar").classList.toggle("hidden", !["summary", "transactions", "duplicates"].includes(S.sub));
   await loadSub();
 }
 $$("#subtabs button").forEach((b) => (b.onclick = () => { S.sub = b.dataset.sub; loadBusiness(); }));
@@ -386,6 +386,17 @@ async function loadSub() {
       (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td>
         <td class="num"><b>${amt(t.price, t.currency)}</b></td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td><td class="num">${t.payout_amount ? amt(t.payout_amount, t.payout_currency) : "—"}</td>
         <td>${tix(t.payout_ref)}</td><td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No orders</td></tr>`);
+  }
+  if (S.sub === "duplicates") {
+    const groups = await api(`${base}/duplicates?${range()}`);
+    const amt = (v, cur) => (cur === "SLSH" ? slsh(v) : usd(v));
+    const lost = groups.reduce((s, g) => s + (g.lost_usd || 0), 0);
+    $("#dupTotal").innerHTML = groups.length ? `<b style="color:#DC2626">${usd(lost)}</b> likely lost · ${groups.length} group(s)` : "";
+    $("#dupTable").innerHTML = `<tr><th>Sender</th><th>Receive number</th><th class="num">Received</th><th class="num">Paid out (each)</th><th class="num">Times</th><th class="num">Lost</th><th>Payouts (Tix @ time)</th></tr>` +
+      (groups.map((g) => `<tr><td>${esc(g.sender)}</td><td>${esc(g.recipient) || "—"}</td>
+        <td class="num">${amt(g.received, g.currency)}</td><td class="num"><b>${amt(g.payout_amount, g.payout_currency)}</b></td>
+        <td class="num">${g.count}&times;</td><td class="num"><b style="color:#DC2626">${usd(g.lost_usd)}</b></td>
+        <td class="muted">${g.orders.map((o) => `${o.payout_ref && !o.payout_ref.startsWith("await:") ? esc(o.payout_ref) : "—"} @ ${when(o.created_at)}`).join("<br>")}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No suspected double-sends in this period</td></tr>`);
   }
   if (S.sub === "customers") {
     const rows = await api(`${base}/customers`); S.custRows = rows; S.custShow = 10;

@@ -104,6 +104,29 @@ data class TxDto(
     @SerialName("hold_reason") val holdReason: String = ""
 )
 
+/** A set of paid orders that look like the same payout sent more than once (possible double-send). */
+@Serializable
+data class DuplicateGroup(
+    val sender: String = "",
+    val recipient: String = "",
+    val received: Double = 0.0,
+    val currency: String = "USD",
+    @SerialName("payout_amount") val payoutAmount: Double = 0.0,
+    @SerialName("payout_currency") val payoutCurrency: String = "",
+    val count: Int = 0,
+    /** Money likely lost = every payout in the group after the first, in USD. */
+    @SerialName("lost_usd") val lostUsd: Double = 0.0,
+    val orders: List<DuplicateOrder> = emptyList()
+)
+
+@Serializable
+data class DuplicateOrder(
+    val id: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    val status: String = "",
+    @SerialName("payout_ref") val payoutRef: String = ""
+)
+
 @Serializable
 data class CustomerDto(
     val id: String,
