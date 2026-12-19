@@ -145,7 +145,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -217,6 +217,7 @@ object Portal {
     }
 
     private fun bundleModeOf(v: String): String? = v.trim().lowercase().takeIf { it in setOf("category", "amount", "both") }
+    private fun rateModeLabel(v: String) = when (v) { "usd" -> "Dollar only"; "slsh" -> "Shilling only"; else -> "Both" }
 
     fun updateBusiness(id: String, r: BusinessRequest, actor: String): BusinessRow = transaction {
         val old = business(id)
@@ -237,9 +238,12 @@ object Portal {
             when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
             when (r.minVisible) { "show" -> it[minVisible] = true; "hide" -> it[minVisible] = false }
             r.sendDelaySeconds?.let { d -> it[sendDelaySeconds] = d.coerceIn(0, 600) }
+            r.exchangeRates?.takeIf { v -> v in listOf("both", "usd", "slsh") }?.let { v -> it[exchangeRates] = v }
         }
         r.sendDelaySeconds?.coerceIn(0, 600)?.takeIf { it != old.sendDelaySeconds }
             ?.let { audit(actor, "business.send_delay", id, "Send delay after payment: ${it}s (was ${old.sendDelaySeconds}s)") }
+        r.exchangeRates?.takeIf { it in listOf("both", "usd", "slsh") && it != old.exchangeRates }
+            ?.let { audit(actor, "business.exchange_rates", id, "Rates the app can set: ${rateModeLabel(it)} (was ${rateModeLabel(old.exchangeRates)})") }
         val ns = r.minSlsh?.coerceAtLeast(0.0) ?: old.minSlsh; val nu = r.minUsd?.coerceAtLeast(0.0) ?: old.minUsd
         if (ns != old.minSlsh || nu != old.minUsd) {
             Businesses.update({ Businesses.id eq id }) { it[minSlsh] = ns; it[minUsd] = nu; it[minAt] = now() }
@@ -427,7 +431,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

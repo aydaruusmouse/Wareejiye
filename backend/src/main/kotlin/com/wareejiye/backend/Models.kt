@@ -53,7 +53,9 @@ data class AccountDto(
     @SerialName("min_usd") val minUsd: Double = 0.0,
     @SerialName("min_at") val minAt: String = "",
     /** Hold a received exchange order this many seconds before sending (0 = immediate). */
-    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0,
+    /** Which exchange rates the app may set: "both" | "usd" (dollar) | "slsh" (shilling). */
+    @SerialName("exchange_rates") val exchangeRates: String = "both"
 )
 
 @Serializable
@@ -242,7 +244,8 @@ data class BusinessRow(
     @SerialName("min_slsh") val minSlsh: Double = 0.0,
     @SerialName("min_usd") val minUsd: Double = 0.0,
     @SerialName("min_at") val minAt: String = "",
-    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int = 0,
+    @SerialName("exchange_rates") val exchangeRates: String = "both"
 )
 
 @Serializable
@@ -271,7 +274,9 @@ data class BusinessRequest(
     @SerialName("min_slsh") val minSlsh: Double? = null,
     @SerialName("min_usd") val minUsd: Double? = null,
     /** Seconds to hold a received order before sending (null = unchanged). */
-    @SerialName("send_delay_seconds") val sendDelaySeconds: Int? = null
+    @SerialName("send_delay_seconds") val sendDelaySeconds: Int? = null,
+    /** Which exchange rates the app may set: "both" | "usd" | "slsh"; blank/null = unchanged. */
+    @SerialName("exchange_rates") val exchangeRates: String? = null
 )
 
 /** Shown once after create / reset. */

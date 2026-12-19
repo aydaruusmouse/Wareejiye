@@ -502,11 +502,16 @@ $("#bEdit").onclick = async () => {
         <select name="send_delay_seconds" class="appctl-sel">
           ${[[0,"Send immediately"],[30,"30 seconds"],[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"]].map(([v,t])=>`<option value="${v}" ${(+(b.send_delay_seconds||0))===v?"selected":""}>${t}</option>`).join("")}
         </select></div>
+      <div class="appctl-min"><div class="appctl-sub">Rates the app can set <small>Which exchange the business can offer and configure in its app</small></div>
+        <select name="exchange_rates" class="appctl-sel">
+          ${[["both","Both dollar and shilling"],["usd","Dollar only (receive $ → pay SLSH)"],["slsh","Shilling only (receive SLSH → pay $)"]].map(([v,t])=>`<option value="${v}" ${((b.exchange_rates||"both")===v)?"selected":""}>${t}</option>`).join("")}
+        </select></div>
     </div>` },
     { name: "notes", label: "Notes", value: b.notes },
   ], async (d) => { if (d.expires_on) d.expires_on = new Date(d.expires_on).toISOString();
     for (const k of ["min_slsh", "min_usd"]) d[k] = Math.max(0, parseFloat(d[k]) || 0);
     d.send_delay_seconds = parseInt(d.send_delay_seconds, 10) || 0;
+    if (!["both","usd","slsh"].includes(d.exchange_rates)) d.exchange_rates = "both";
     d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };

@@ -81,6 +81,8 @@ object Businesses : Table("businesses") {
     val minAt = varchar("min_at", 40).default("")
     /** Hold a received exchange order this many seconds before it is dialled (0 = send immediately). Set per business in the portal. */
     val sendDelaySeconds = integer("send_delay_seconds").default(0)
+    /** Which exchange rates the app may set: "both" | "usd" (dollar: receive $ → pay SLSH) | "slsh" (shilling: receive SLSH → pay $). */
+    val exchangeRates = varchar("exchange_rates", 8).default("both")
     override val primaryKey = PrimaryKey(id)
 }
 
