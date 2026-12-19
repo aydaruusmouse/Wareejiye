@@ -85,6 +85,14 @@ object SmsPaymentParser {
         if (!txnId.isNullOrBlank()) return "txn:$txnId"
         return "sha:$sender:$amount:${timestamp.take(16)}"
     }
+
+    /**
+     * True when the body is a ZAAD "received money" message (same- or cross-network, e.g. a Soltelco
+     * customer paying in — those arrive from a "ZAAD SERVICES" sender, not the 222/898 short code).
+     * Used so such a payment is captured even though its sender id is not a known short code.
+     */
+    fun isReceivedPayment(body: String): Boolean =
+        listOf(zaadReceived, zaadReceivedOther, zaadReceivedEn).any { it.matcher(body).find() }
 }
 
 /**
@@ -127,8 +135,10 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
                 Currency.ofChannel(sms.phone))
         }
 
-        if (!isPaymentSender(sms.phone)) {
-            Log.w(tag, "SMS from ${sms.phone} is not a payment short code $PAYMENT_SENDERS — ignored")
+        // Accept the 222/898 short codes, and also any ZAAD "received money" SMS from another sender id
+        // (cross-network pay-ins such as Soltelco arrive from "ZAAD SERVICES", not 222/898).
+        if (!isPaymentSender(sms.phone) && !SmsPaymentParser.isReceivedPayment(sms.body)) {
+            Log.w(tag, "SMS from ${sms.phone} is not a payment short code $PAYMENT_SENDERS and not a ZAAD payment — ignored")
             db.smsDao().markProcessed(sms.id)
             return null
         }
