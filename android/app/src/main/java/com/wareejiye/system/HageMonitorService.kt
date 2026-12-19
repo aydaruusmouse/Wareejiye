@@ -89,6 +89,7 @@ class HageMonitorService : Service() {
         }
 
         var lastReplay = System.currentTimeMillis()
+        var lastBatchSync = 0L
         while (scope.isActive) {
             try {
                 // Every minute: payment SMS in the inbox from the last 30 minutes that the live receiver missed.
@@ -97,7 +98,16 @@ class HageMonitorService : Service() {
                     runCatching { InboxReplay.replay(this, db, lookbackMs = 30 * 60_000L) }.onFailure { Log.e(TAG, "Inbox check failed", it) }
                 }
                 smsReader.pollUnprocessed()
-                exchangeEngine.pollAndProcess()
+                exchangeEngine.pollAndProcess {
+                    // After each payout: turn any just-arrived SMS into orders and push progress to the
+                    // portal (throttled) so a burst of orders appears one-by-one, not all at the batch's end.
+                    smsReader.pollUnprocessed()
+                    val nowMs = System.currentTimeMillis()
+                    if (com.wareejiye.system.data.BackendSync.isSignedIn(this@HageMonitorService) && nowMs - lastBatchSync > 8000L) {
+                        lastBatchSync = nowMs
+                        runCatching { com.wareejiye.system.data.BackendSync.sync(this@HageMonitorService, db) }
+                    }
+                }
                 HageRepository(db).cleanupPreOrders()
                 com.wareejiye.system.data.BackendSync.syncIfDue(this, db)
                 runCatching { com.wareejiye.system.data.SubscriptionNotice.check(this) }   // also offline: expiry passes on the phone

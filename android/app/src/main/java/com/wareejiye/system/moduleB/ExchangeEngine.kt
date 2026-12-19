@@ -42,15 +42,19 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "failed", "incorrect", "invalid", "error",
         "ma guulaysan", "lama", "insufficient", "not registered", "ma diiwaan", "not sent", "unsuccessful")
 
-    suspend fun pollAndProcess() {
+    /** [afterEach] runs after every order is handled (not just after the whole batch), so a burst of
+     *  payments can be captured and shown one-by-one while the queue is still draining. */
+    suspend fun pollAndProcess(afterEach: suspend () -> Unit = {}) {
         expireAwaiting()
         if (!com.wareejiye.system.data.SendSwitch.isOn(context)) return
         releaseWhenRateAdded()
         for (tx in db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_REFUND }) {
             if (!refund(tx)) break
+            afterEach()
         }
         for (tx in db.transactionDao().getPendingExchange()) {
             if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
+            afterEach()
         }
     }
 
