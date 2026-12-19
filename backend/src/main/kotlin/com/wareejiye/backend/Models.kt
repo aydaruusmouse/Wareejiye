@@ -109,7 +109,7 @@ data class TxDto(
 
 /** One ZAAD payout from the app's payout ledger (every "… ayaad u dirtay …" SMS), one per Tix. */
 @Serializable
-data class PayoutDto(
+data class AppPayoutDto(
     val tix: String = "",
     val recipient: String = "",
     val amount: Double = 0.0,
@@ -199,7 +199,7 @@ data class SimDto(
 data class SyncRequest(
     @SerialName("app_version") val appVersion: String = "",
     val transactions: List<TxDto> = emptyList(),
-    val payouts: List<PayoutDto> = emptyList(),
+    val payouts: List<AppPayoutDto> = emptyList(),
     val customers: List<CustomerDto> = emptyList(),
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),
