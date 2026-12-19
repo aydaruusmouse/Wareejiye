@@ -394,47 +394,56 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         return null
     }
 
+    /** Minutes a no-id (e.g. Soltelco) pay-in is matched against a recent payout — the only fallback window. */
+    private val FALLBACK_DOUBLE_MINUTES = 10L
+
+    /** The received-money SMS's own transaction id, kept on the order as "txn:<Tix>"; null when the pay-in had none. */
+    private fun payInRef(tx: TransactionEntity): String? =
+        tx.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.removePrefix("txn:")?.trim()?.takeIf { it.isNotEmpty() }
+
     /**
-     * Blocks a double payout before dialling. Returns a reason to refuse (order → Unsuccessful, no
-     * money sent) when this exact payout (same recipient + amount + currency) was already made in the
-     * last 2 hours, as seen from any of three angles, so a slow SMS or a racing sibling can't slip past:
-     *   (a) the payout ledger — a real ZAAD Tix, not this order's;
-     *   (b) another exchange order paying it right now (Processing);
-     *   (c) a sibling order that just completed it (Transferred).
-     * A genuine second send to the same number for the same amount is rare; the operator resends it.
+     * Blocks a double payout before dialling (order → Unsuccessful, no money sent). The rule is one
+     * payout per incoming payment: a payment is identified by the Tix/Tixraac on its received-money SMS.
+     *
+     *  - Pay-in has a Tix (the normal case): refuse only if another order for the SAME pay-in Tix was
+     *    already paid or is being paid. A different pay-in Tix — even same number and amount — is new
+     *    money and is paid normally, with no time window, so genuine repeats are never blocked.
+     *  - Pay-in has no Tix (some Soltelco pay-ins): nothing to match on, so fall back to a short
+     *    number + amount + currency window against other no-id orders only.
      */
     private suspend fun doubleGuard(tx: TransactionEntity, phone: String, q: Exchange.Quote): String? {
         val to = phone.filter { it.isDigit() }.takeLast(9)
         if (to.length < 9) return null
-        val windowSec = 2L * 60 * 60
-        fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
         val payout = Exchange.money(q.amount, q.currency)
+        fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
+        fun inFlight(o: TransactionEntity) = o.status == "Processing" && o.payout_ref.orEmpty().startsWith("await:")
 
-        // (a) already confirmed by ZAAD (a Tix in the ledger) and not tied to this order
-        com.wareejiye.system.data.PayoutLedger.alreadySent(db, to, q.amount, q.currency, windowSec)
-            ?.takeIf { it.order_id != tx.id }?.let { e ->
-                return "Possible double payout: $payout was already sent to $to (Tix ${e.tix}). Not sent " +
-                    "automatically — check ZAAD and resend only if this is a separate order."
+        val myRef = payInRef(tx)
+        if (myRef != null) {
+            val sibling = (db.transactionDao().getByStatus(STATUS_TRANSFERRED) +
+                db.transactionDao().getByStatus(STATUS_REFUNDED) +
+                db.transactionDao().getByStatus("Processing")).firstOrNull { o ->
+                    o.id != tx.id && o.isExchange() && payInRef(o) == myRef &&
+                        (o.status != "Processing" || inFlight(o))
+                }
+            sibling?.let {
+                return "Possible double payout: this ${Exchange.money(tx.price, tx.currency)} (Tix $myRef) was already " +
+                    "paid by order ${it.id.take(8)}. The same payment is paid once — not sent again; check ZAAD."
             }
-
-        // (b) another order is paying this exact payout right now
-        db.transactionDao().getByStatus("Processing").firstOrNull { o ->
-            o.id != tx.id && o.isExchange() && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
-                Exchange.dialNumber(o.recharge.ifBlank { o.sender }).takeLast(9) == to
-        }?.let {
-            return "Held — order ${it.id.take(8)} is already paying $payout to $to. Not sent twice; " +
-                "check ZAAD and resend only if this is a separate order."
+            return null   // new money (its own pay-in Tix) — pay it
         }
 
-        // (c) a sibling order completed this exact payout in the last 2 hours
-        val recent = Instant.now().minusSeconds(windowSec)
-        db.transactionDao().getByStatus(STATUS_TRANSFERRED).firstOrNull { o ->
-            o.id != tx.id && o.isExchange() && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
+        // No pay-in Tix: compare only against other no-id orders within a short window.
+        val recent = Instant.now().minusSeconds(FALLBACK_DOUBLE_MINUTES * 60)
+        (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus(STATUS_TRANSFERRED)).firstOrNull { o ->
+            o.id != tx.id && o.isExchange() && payInRef(o) == null && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
                 Exchange.dialNumber(o.recharge.ifBlank { o.sender }).takeLast(9) == to &&
-                runCatching { Instant.parse(o.process_time ?: o.created_at).isAfter(recent) }.getOrDefault(false)
+                (inFlight(o) || o.status == STATUS_TRANSFERRED &&
+                    runCatching { Instant.parse(o.process_time ?: o.created_at).isAfter(recent) }.getOrDefault(false))
         }?.let {
-            return "Possible double payout: order ${it.id.take(8)} already paid $payout to $to. Not sent " +
-                "automatically — check ZAAD and resend only if this is a separate order."
+            return "Possible double payout: order ${it.id.take(8)} already paid $payout to $to in the last " +
+                "$FALLBACK_DOUBLE_MINUTES min, and this payment has no transaction id to tell them apart. " +
+                "Not sent automatically — check ZAAD and resend only if this is a separate order."
         }
         return null
     }
