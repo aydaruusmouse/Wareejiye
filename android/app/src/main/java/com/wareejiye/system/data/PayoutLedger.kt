@@ -4,24 +4,29 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Payout ledger + double-send flag.
  *
- * [sweep] loops the last 48 h of SMS for ZAAD "… ayaad u dirtay …" payout confirmations and records
- * one row per Tix in `payout_ledger`. It links each payout to the exchange order that carries its Tix
- * ([TransactionEntity.payout_ref]) and flags a double send — the same recipient paid the same amount in
- * the same currency under two or more different Tix — on the ledger and, once, on every matched order
- * (which then syncs to the portal through `activity_json`).
+ * [sweep] loops the SMS from [WINDOW_START] onward for ZAAD "… ayaad u dirtay …" payout confirmations
+ * and records one row per Tix in `payout_ledger`. It links each payout to the exchange order that
+ * carries its Tix ([TransactionEntity.payout_ref]) and flags a double send — the same recipient paid
+ * the same amount in the same currency under two or more different Tix — on the ledger and, once, on
+ * every matched order (which then syncs to the portal through `activity_json`).
  *
- * This only records and flags. The money block lives in ExchangeEngine's pre-dial guard, which reads
- * this ledger plus the live orders so nothing is paid out twice.
+ * This only records and flags; the money block lives in ExchangeEngine's pre-dial guard (keyed on the
+ * incoming payment's Tix), independent of this sweep.
  */
 object PayoutLedger {
     private const val TAG = "WareejiyePayout"
-    /** How far back to sweep SMS and look for doubles — "the last two days". */
-    const val WINDOW_HOURS = 48L
-    /** Ledger rows are kept this long for review, past the detection window. */
+    /**
+     * Sweep from the start of 18 Dec 2026 (local) onward, so 18 and 19 Dec are covered in full (the
+     * days of khadar's losses) along with every day after. Change this date to move the window.
+     */
+    private val WINDOW_START: Instant = LocalDate.of(2026, 12, 18).atStartOfDay(ZoneId.systemDefault()).toInstant()
+    /** Ledger rows are kept this long for review. */
     private const val RETAIN_DAYS = 30L
 
     // Mirrors ExchangeEngine.SENT_SMS — the "money sent" confirmation ZAAD returns.
@@ -52,12 +57,12 @@ object PayoutLedger {
     }
 
     /**
-     * Records the last 48 h of payouts and re-flags doubles. Idempotent and cheap to call often; each
-     * Tix is stored once. Returns how many payouts are currently flagged as possible doubles.
+     * Records payouts from [WINDOW_START] onward and re-flags doubles. Idempotent and cheap to call
+     * often; each Tix is stored once. Returns how many payouts are currently flagged as possible doubles.
      */
     suspend fun sweep(db: HageRoomDatabase): Int {
         val now = Instant.now()
-        val since = now.minusSeconds(WINDOW_HOURS * 3600)
+        val since = WINDOW_START
         // Orders that already carry a ZAAD Tix in payout_ref → the payout they settled.
         val tixToOrder = db.transactionDao().getAll()
             .mapNotNull { o -> o.payout_ref?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }?.let { it to o.id } }
@@ -93,7 +98,7 @@ object PayoutLedger {
                     }
                 }
             }
-        if (flagged > 0) Log.w(TAG, "Payout ledger: $flagged payouts flagged as possible doubles in the last ${WINDOW_HOURS}h")
+        if (flagged > 0) Log.w(TAG, "Payout ledger: $flagged payouts flagged as possible doubles since $WINDOW_START")
 
         // Trim rows past the retention window so the table stays small.
         runCatching { db.payoutLedgerDao().deleteOlderThan(now.minusSeconds(RETAIN_DAYS * 24 * 3600).toString()) }

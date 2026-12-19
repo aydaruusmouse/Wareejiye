@@ -56,8 +56,8 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             afterEach()
         }
         val pending = db.transactionDao().getPendingExchange()
-        // Refresh the payout ledger from the inbox right before paying, so the pre-dial double guard
-        // sees every payout ZAAD already confirmed (including ones with no order of their own).
+        // Keep the review ledger fresh around a payout burst (the money block is the pre-dial Tix guard,
+        // which does not read the ledger — this only records payouts and flags doubles for review).
         if (pending.isNotEmpty()) runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }
         for (tx in pending) {
             if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
