@@ -171,6 +171,22 @@ object Transactions : Table("transactions") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/**
+ * Every ZAAD payout seen on a phone ("… ayaad u dirtay …"), one row per Tix, synced from the app's
+ * payout ledger. Lets the portal catch a double even when the second payout never became an order.
+ */
+object Payouts : Table("payouts") {
+    val tix = varchar("tix", 64)
+    val businessId = varchar("business_id", 64).index()
+    val recipient = varchar("recipient", 16)
+    val amount = double("amount")
+    val currency = varchar("currency", 8)
+    val sentAt = varchar("sent_at", 40)
+    /** The exchange order this payout settled, when known; blank = orphan (payout with no order). */
+    val orderId = varchar("order_id", 64).default("")
+    override val primaryKey = PrimaryKey(tix)
+}
+
 object Customers : Table("customers") {
     val id = varchar("id", 64)
     val businessId = varchar("business_id", 64).index()
@@ -232,7 +248,7 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Payouts, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }

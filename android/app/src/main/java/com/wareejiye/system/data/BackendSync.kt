@@ -341,6 +341,12 @@ object BackendSync {
                     // two genuine payments apart from the same payment paid twice. Blank when the pay-in had none.
                     .put("pay_in_ref", t.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.removePrefix("txn:").orEmpty())
             }))
+            // Every ZAAD payout seen on this phone (payout ledger) — lets the portal catch a double even
+            // when the second payout never became an order (an orphan payout).
+            .put("payouts", JSONArray(db.payoutLedgerDao().getAll().map { p ->
+                JSONObject().put("tix", p.tix).put("recipient", p.recipient).put("amount", p.amount)
+                    .put("currency", p.currency).put("sent_at", p.sent_at).put("order_id", p.order_id.orEmpty())
+            }))
             .put("customers", JSONArray(db.customerDao().getAll().map { c ->
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)
                     .put("recharge_number", c.recharge_number).put("status", c.status).put("notes", c.notes)

@@ -551,6 +551,12 @@ object Portal {
                 it[payInRef] = t.payInRef.take(64)
             }
         }
+        req.payouts.forEach { p ->
+            if (p.tix.isNotBlank()) Payouts.upsert {
+                it[tix] = p.tix.take(64); it[Payouts.businessId] = businessId; it[recipient] = p.recipient.take(16)
+                it[amount] = p.amount; it[currency] = p.currency.take(8); it[sentAt] = p.sentAt.take(40); it[orderId] = p.orderId.take(64)
+            }
+        }
         req.customers.forEach { c ->
             Customers.upsert {
                 it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
@@ -796,35 +802,58 @@ object Portal {
             .orderBy(Transactions.createdAt, SortOrder.DESC).map { it.toTx() }
             .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
 
+    /** One ZAAD payout: its Tix, who was paid, how much, when, and the order it settled (null = orphan). */
+    private data class PayEvent(val tix: String, val recipient: String, val amount: Double, val currency: String,
+                                val at: String, val order: TxDto?)
+
     /**
-     * Suspected double-sends: the same incoming payment paid out more than once. Orders are grouped by
-     * recipient + received amount + payout, then — within a group — the real loss is the extra payouts
-     * of the SAME pay-in (same Tix on the received-money SMS). Two payouts with different pay-in Tix are
-     * two genuine payments and are not counted. Payments with no Tix at all keep the old any-repeat rule,
-     * since there is no id to tell them apart. The money likely lost is every extra same-payment payout.
+     * Suspected double-sends: the same payment paid out more than once. Payouts come from two sources,
+     * merged by Tix: completed exchange orders, and the app's payout ledger (every "… ayaad u dirtay …"
+     * SMS) — so a payout that never became an order (an orphan, the dangerous case) is still caught.
+     * Payouts are grouped by recipient + amount + currency; within a group each distinct pay-in Tix is a
+     * genuine separate payment and the rest are the loss. The money likely lost is every extra payout.
      */
     fun duplicates(businessId: String, from: LocalDate, to: LocalDate): List<DuplicateGroup> = transaction {
-        txIn(businessId, from, to).filter { it.status in DONE && it.payoutAmount > 0 }
-            .groupBy { t ->
-                listOf(
-                    (t.recharge.ifBlank { t.sender }).filter { c -> c.isDigit() }.takeLast(9),
-                    Math.round(t.payoutAmount), t.payoutCurrency, Math.round(t.price), t.currency
-                ).joinToString("|")
-            }
+        // All exchange orders for the business, by id — to resolve a payout's pay-in Tix, sender and $ value.
+        val orderById = Transactions.selectAll()
+            .where { (Transactions.businessId eq businessId) and (Transactions.service eq EXCHANGE) }
+            .map { it.toTx() }.associateBy { it.id }
+
+        val fromOrders = orderById.values
+            .filter { it.status in DONE && it.payoutAmount > 0 && it.payoutRef.isNotBlank() && it.payoutRef.all(Char::isDigit) }
+            .map { o -> PayEvent(o.payoutRef, (o.recharge.ifBlank { o.sender }).filter { c -> c.isDigit() }.takeLast(9),
+                o.payoutAmount, o.payoutCurrency, o.processTime ?: o.createdAt, o) }
+
+        val fromLedger = Payouts.selectAll().where { Payouts.businessId eq businessId }.map { r ->
+            PayEvent(r[Payouts.tix], r[Payouts.recipient], r[Payouts.amount], r[Payouts.currency],
+                r[Payouts.sentAt], orderById[r[Payouts.orderId]])
+        }
+
+        // Merge by Tix (the order-derived event wins); then keep only payouts inside the date range.
+        val events = (fromLedger + fromOrders).associateBy { it.tix }.values
+            .filter { e -> localDate(e.at)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
+
+        events.groupBy { listOf(it.recipient, Math.round(it.amount), it.currency).joinToString("|") }
             .values.mapNotNull { g ->
-                val ordered = g.sortedBy { it.createdAt }
-                // Extra payouts that repeat the same pay-in are the losses; a distinct Tix is new money.
-                val extras = ordered.groupBy { it.payInRef.trim() }.values
-                    .filter { it.size >= 2 }
-                    .flatMap { it.sortedBy { o -> o.createdAt }.drop(1) }
-                if (extras.isEmpty()) return@mapNotNull null
-                val first = ordered.first()
+                if (g.size < 2) return@mapNotNull null
+                val ordered = g.sortedBy { it.at }
+                val genuine = maxOf(ordered.mapNotNull { it.order?.payInRef?.ifBlank { null } }.distinct().size, 1)
+                val lostCount = ordered.size - genuine
+                if (lostCount < 1) return@mapNotNull null
+                val linked = ordered.firstNotNullOfOrNull { it.order }
+                val perUsd = linked?.usdValue() ?: ordered.first().let { if (it.currency == "USD") it.amount else it.amount / SLSH_PER_USD }
                 DuplicateGroup(
-                    sender = first.sender, recipient = first.recharge.ifBlank { first.sender },
-                    received = first.price, currency = first.currency,
-                    payoutAmount = first.payoutAmount, payoutCurrency = first.payoutCurrency,
-                    count = ordered.size, lostUsd = round2(extras.sumOf { it.usdValue() }),
-                    orders = ordered.map { DuplicateOrder(it.id, it.createdAt, it.status, it.payoutRef) }
+                    sender = linked?.sender ?: ordered.first().recipient,
+                    recipient = ordered.first().recipient,
+                    received = round2(linked?.price ?: perUsd), currency = linked?.currency ?: "USD",
+                    payoutAmount = ordered.first().amount, payoutCurrency = ordered.first().currency,
+                    count = ordered.size, lostUsd = round2(lostCount * perUsd),
+                    orders = ordered.map { e -> DuplicateOrder(
+                        id = e.order?.id ?: "", createdAt = e.at, status = e.order?.status ?: "No order",
+                        payoutRef = e.tix, payInRef = e.order?.payInRef ?: "",
+                        received = e.order?.price ?: 0.0, receivedCurrency = e.order?.currency ?: "",
+                        payoutAmount = e.amount, payoutCurrency = e.currency
+                    ) }
                 )
             }
             .sortedByDescending { it.lostUsd }

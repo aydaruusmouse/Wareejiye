@@ -107,6 +107,17 @@ data class TxDto(
     @SerialName("pay_in_ref") val payInRef: String = ""
 )
 
+/** One ZAAD payout from the app's payout ledger (every "… ayaad u dirtay …" SMS), one per Tix. */
+@Serializable
+data class PayoutDto(
+    val tix: String = "",
+    val recipient: String = "",
+    val amount: Double = 0.0,
+    val currency: String = "",
+    @SerialName("sent_at") val sentAt: String = "",
+    @SerialName("order_id") val orderId: String = ""
+)
+
 /** A set of paid orders that look like the same payout sent more than once (possible double-send). */
 @Serializable
 data class DuplicateGroup(
@@ -125,9 +136,18 @@ data class DuplicateGroup(
 @Serializable
 data class DuplicateOrder(
     val id: String = "",
+    /** The payout time. */
     @SerialName("created_at") val createdAt: String = "",
     val status: String = "",
-    @SerialName("payout_ref") val payoutRef: String = ""
+    /** The payout (shilling-side) Tix. */
+    @SerialName("payout_ref") val payoutRef: String = "",
+    /** The received (dollar-side) Tix: same value on two payouts = the same payment paid twice; blank = orphan. */
+    @SerialName("pay_in_ref") val payInRef: String = "",
+    /** The money received for this payout (0 = orphan: a payout with no matching pay-in). */
+    val received: Double = 0.0,
+    @SerialName("received_currency") val receivedCurrency: String = "",
+    @SerialName("payout_amount") val payoutAmount: Double = 0.0,
+    @SerialName("payout_currency") val payoutCurrency: String = ""
 )
 
 @Serializable
@@ -179,6 +199,7 @@ data class SimDto(
 data class SyncRequest(
     @SerialName("app_version") val appVersion: String = "",
     val transactions: List<TxDto> = emptyList(),
+    val payouts: List<PayoutDto> = emptyList(),
     val customers: List<CustomerDto> = emptyList(),
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),
