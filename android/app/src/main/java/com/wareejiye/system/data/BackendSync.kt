@@ -337,6 +337,9 @@ object BackendSync {
                     .put("created_at", t.created_at).put("process_time", t.process_time)
                     .put("currency", t.currency).put("exchange_rate", t.exchange_rate).put("payout_amount", t.payout_amount)
                     .put("payout_currency", t.payout_currency).put("payout_ref", t.payout_ref).put("hold_reason", t.hold_reason.orEmpty())
+                    // Pay-in reference: the received-money SMS's own Tix ("txn:<Tix>"), so the portal can tell
+                    // two genuine payments apart from the same payment paid twice. Blank when the pay-in had none.
+                    .put("pay_in_ref", t.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.removePrefix("txn:").orEmpty())
             }))
             .put("customers", JSONArray(db.customerDao().getAll().map { c ->
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)

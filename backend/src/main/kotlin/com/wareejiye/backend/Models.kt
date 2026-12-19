@@ -103,7 +103,8 @@ data class TxDto(
     @SerialName("payout_amount") val payoutAmount: Double = 0.0,
     @SerialName("payout_currency") val payoutCurrency: String = "",
     @SerialName("payout_ref") val payoutRef: String = "",
-    @SerialName("hold_reason") val holdReason: String = ""
+    @SerialName("hold_reason") val holdReason: String = "",
+    @SerialName("pay_in_ref") val payInRef: String = ""
 )
 
 /** A set of paid orders that look like the same payout sent more than once (possible double-send). */

@@ -548,6 +548,7 @@ object Portal {
                 it[simNo] = t.simNo; it[failureReason] = t.failureReason; it[createdAt] = t.createdAt; it[processTime] = t.processTime
                 it[currency] = t.currency.ifBlank { "USD" }; it[exchangeRate] = t.exchangeRate; it[payoutAmount] = t.payoutAmount
                 it[payoutCurrency] = t.payoutCurrency; it[payoutRef] = t.payoutRef.take(64); it[holdReason] = t.holdReason.take(64)
+                it[payInRef] = t.payInRef.take(64)
             }
         }
         req.customers.forEach { c ->
@@ -753,7 +754,8 @@ object Portal {
         this[Transactions.price], this[Transactions.data], this[Transactions.status], this[Transactions.provider],
         this[Transactions.simNo], this[Transactions.failureReason], this[Transactions.createdAt], this[Transactions.processTime],
         this[Transactions.currency], this[Transactions.exchangeRate], this[Transactions.payoutAmount],
-        this[Transactions.payoutCurrency], this[Transactions.payoutRef], this[Transactions.holdReason]
+        this[Transactions.payoutCurrency], this[Transactions.payoutRef], this[Transactions.holdReason],
+        this[Transactions.payInRef]
     )
 
     /** Only exchange orders count; bundle-era records from the old system are ignored. */
@@ -795,9 +797,11 @@ object Portal {
             .filter { t -> localDate(t.createdAt)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false }
 
     /**
-     * Suspected double-sends: paid orders in the range that sent the same payout (same recipient, received
-     * amount and payout amount) more than once — i.e. one incoming payment that was paid out twice or more.
-     * The money likely lost is every payout in a group after the first.
+     * Suspected double-sends: the same incoming payment paid out more than once. Orders are grouped by
+     * recipient + received amount + payout, then — within a group — the real loss is the extra payouts
+     * of the SAME pay-in (same Tix on the received-money SMS). Two payouts with different pay-in Tix are
+     * two genuine payments and are not counted. Payments with no Tix at all keep the old any-repeat rule,
+     * since there is no id to tell them apart. The money likely lost is every extra same-payment payout.
      */
     fun duplicates(businessId: String, from: LocalDate, to: LocalDate): List<DuplicateGroup> = transaction {
         txIn(businessId, from, to).filter { it.status in DONE && it.payoutAmount > 0 }
@@ -807,15 +811,19 @@ object Portal {
                     Math.round(t.payoutAmount), t.payoutCurrency, Math.round(t.price), t.currency
                 ).joinToString("|")
             }
-            .values.filter { it.size >= 2 }
-            .map { g ->
+            .values.mapNotNull { g ->
                 val ordered = g.sortedBy { it.createdAt }
+                // Extra payouts that repeat the same pay-in are the losses; a distinct Tix is new money.
+                val extras = ordered.groupBy { it.payInRef.trim() }.values
+                    .filter { it.size >= 2 }
+                    .flatMap { it.sortedBy { o -> o.createdAt }.drop(1) }
+                if (extras.isEmpty()) return@mapNotNull null
                 val first = ordered.first()
                 DuplicateGroup(
                     sender = first.sender, recipient = first.recharge.ifBlank { first.sender },
                     received = first.price, currency = first.currency,
                     payoutAmount = first.payoutAmount, payoutCurrency = first.payoutCurrency,
-                    count = g.size, lostUsd = round2(ordered.drop(1).sumOf { it.usdValue() }),
+                    count = ordered.size, lostUsd = round2(extras.sumOf { it.usdValue() }),
                     orders = ordered.map { DuplicateOrder(it.id, it.createdAt, it.status, it.payoutRef) }
                 )
             }

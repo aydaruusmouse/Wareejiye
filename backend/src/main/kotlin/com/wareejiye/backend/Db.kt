@@ -166,6 +166,8 @@ object Transactions : Table("transactions") {
     val payoutCurrency = varchar("payout_currency", 8).default("")
     val payoutRef = varchar("payout_ref", 64).default("")
     val holdReason = varchar("hold_reason", 64).default("")
+    /** Pay-in reference: the received-money SMS's own Tix; two orders sharing it are the same payment. Blank = none. */
+    val payInRef = varchar("pay_in_ref", 64).default("")
     override val primaryKey = PrimaryKey(id)
 }
 
