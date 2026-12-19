@@ -165,7 +165,9 @@ object Exchange {
         ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE).edit()
             .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
             .putBoolean("min_show", account.optBoolean("min_show", true))
-            .putInt("send_delay_seconds", account.optInt("send_delay_seconds", 0)).apply()
+            .putInt("send_delay_seconds", account.optInt("send_delay_seconds", 0))
+            .putString("exchange_rates", account.optString("exchange_rates", "both").let { if (it in listOf("both", "usd", "slsh")) it else "both" })
+            .apply()
         // Minimum set by admin in the portal: applied once per change (the business may change it after, when shown).
         val minAt = account.optString("min_at", "")
         if (minAt.isNotBlank() && minAt != prefs(ctx).getString("min_at_applied", "")) {
@@ -216,6 +218,13 @@ object Exchange {
     /** Seconds a received exchange order is held as Pending before it is sent (0 = immediate). Set per business in the portal. */
     fun sendDelaySeconds(ctx: Context): Int = prefs(ctx).getInt("send_delay_seconds", 0).coerceIn(0, 600)
 
+    /** Which exchange rates this business may set and offer (portal): "both" | "usd" | "slsh". */
+    fun ratesAllowed(ctx: Context): String = prefs(ctx).getString("exchange_rates", "both")?.takeIf { it in listOf("both", "usd", "slsh") } ?: "both"
+    /** Dollar rate = the customer sends $ (receive $ → pay SLSH). */
+    fun usdRateAllowed(ctx: Context) = ratesAllowed(ctx) != "slsh"
+    /** Shilling rate = the customer sends SLSH (receive SLSH → pay $). */
+    fun slshRateAllowed(ctx: Context) = ratesAllowed(ctx) != "usd"
+
     fun minPayout(ctx: Context, currency: String): Double =
         prefs(ctx).getFloat("minrecv_$currency", 0f).toDouble()
     fun belowMinAction(ctx: Context): String = prefs(ctx).getString("below_min", BELOW_MIN_KEEP) ?: BELOW_MIN_KEEP
@@ -226,7 +235,12 @@ object Exchange {
      * What the sender gets back: dollars received × rate in SLSH (whole shillings, rounded down),
      * or shillings received ÷ rate in dollars (cents, rounded down). Null when no rate covers the amount.
      */
-    fun quote(ctx: Context, currency: String, amount: Double): Quote? = quote(rates(ctx), currency, amount)
+    fun quote(ctx: Context, currency: String, amount: Double): Quote? {
+        // A direction the portal turned off is not paid automatically — the order waits for the operator.
+        if (currency.equals("USD", true) && !usdRateAllowed(ctx)) return null
+        if (currency.equals("SLSH", true) && !slshRateAllowed(ctx)) return null
+        return quote(rates(ctx), currency, amount)
+    }
 
     fun quote(rates: List<Rate>, currency: String, amount: Double): Quote? {
         val usd = rates.filter { it.from.equals("USD", true) }

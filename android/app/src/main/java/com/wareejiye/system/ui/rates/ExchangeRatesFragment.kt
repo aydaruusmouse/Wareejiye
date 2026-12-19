@@ -105,6 +105,9 @@ class ExchangeRatesFragment : Fragment() {
         val rates = Exchange.rates(ctx)
         val buy = rates.filter { it.from == "USD" && it.rate > 0 }.sortedBy { it.min }
         val sell = rates.filter { it.from == "SLSH" && it.rate > 0 }.sortedBy { it.min }
+        // The portal can limit a business to one direction (dollar only / shilling only).
+        val allowUsd = Exchange.usdRateAllowed(ctx)
+        val allowSlsh = Exchange.slshRateAllowed(ctx)
         val history = Exchange.history(ctx)
         val green = c(R.color.status_success)
         val blue = 0xFF2563EB.toInt()
@@ -132,13 +135,12 @@ class ExchangeRatesFragment : Fragment() {
             }
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
-                addView(side("Receive $ → pay SLSH", "SLSH per \$1", buy.firstOrNull()?.rate), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(View(ctx).apply { setBackgroundColor(c(R.color.hero_pill)) }, LinearLayout.LayoutParams(dp(1), dp(64)).apply { rightMargin = dp(16) })
-                val s = sell.firstOrNull()?.rate
-                addView(side("Receive SLSH → pay $", "SLSH per \$1", s), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (allowUsd) addView(side("Receive $ → pay SLSH", "SLSH per \$1", buy.firstOrNull()?.rate), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (allowUsd && allowSlsh) addView(View(ctx).apply { setBackgroundColor(c(R.color.hero_pill)) }, LinearLayout.LayoutParams(dp(1), dp(64)).apply { rightMargin = dp(16) })
+                if (allowSlsh) addView(side("Receive SLSH → pay $", "SLSH per \$1", sell.firstOrNull()?.rate), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
             val b0 = buy.firstOrNull()?.rate; val s0 = sell.firstOrNull()?.rate
-            if (b0 != null && s0 != null) addView(tv("Margin  ${fmt0(s0 - b0)} SLSH per \$1", 12f, android.graphics.Color.WHITE, bold = true).apply {
+            if (allowUsd && allowSlsh && b0 != null && s0 != null) addView(tv("Margin  ${fmt0(s0 - b0)} SLSH per \$1", 12f, android.graphics.Color.WHITE, bold = true).apply {
                 background = rounded(c(R.color.hero_pill), 20); setPadding(dp(12), dp(6), dp(12), dp(6))
             }, lp(ViewGroup.LayoutParams.WRAP_CONTENT, top = 14))
         }, lp(bottom = 4))
@@ -176,19 +178,30 @@ class ExchangeRatesFragment : Fragment() {
             background = rounded(c(R.color.hage_bg), 16, c(R.color.hage_card_stroke))
         }
 
-        content.addView(sectionTitle("Receive \$  →  Pay SLSH", "", green))
-        if (buy.isEmpty()) content.addView(emptyTier("No rate yet — dollars received wait for the operator"), lp(bottom = 8))
-        buy.forEachIndexed { i, r ->
-            content.addView(tier(r, r.rate, green, i > 0, "\$10 → SLSH ${fmt0(Math.floor(10 * r.rate))}"), lp(bottom = 8))
+        if (allowUsd) {
+            content.addView(sectionTitle("Receive \$  →  Pay SLSH", "", green))
+            if (buy.isEmpty()) content.addView(emptyTier("No rate yet — dollars received wait for the operator"), lp(bottom = 8))
+            buy.forEachIndexed { i, r ->
+                content.addView(tier(r, r.rate, green, i > 0, "\$10 → SLSH ${fmt0(Math.floor(10 * r.rate))}"), lp(bottom = 8))
+            }
+            content.addView(addButton("+  Add dollar rate", green) { rateDialog(null, "USD") }, lp(bottom = 4))
         }
-        content.addView(addButton("+  Add dollar rate", green) { rateDialog(null, "USD") }, lp(bottom = 4))
 
-        content.addView(sectionTitle("Receive SLSH  →  Pay \$", "", blue))
-        if (sell.isEmpty()) content.addView(emptyTier("No rate yet — shillings received wait for the operator"), lp(bottom = 8))
-        sell.forEachIndexed { i, r ->
-            content.addView(tier(r, r.rate, blue, i > 0, "SLSH 100,000 → \$${"%,.2f".format(Math.floor(100000 / r.rate * 100) / 100)}"), lp(bottom = 8))
+        if (allowSlsh) {
+            content.addView(sectionTitle("Receive SLSH  →  Pay \$", "", blue))
+            if (sell.isEmpty()) content.addView(emptyTier("No rate yet — shillings received wait for the operator"), lp(bottom = 8))
+            sell.forEachIndexed { i, r ->
+                content.addView(tier(r, r.rate, blue, i > 0, "SLSH 100,000 → \$${"%,.2f".format(Math.floor(100000 / r.rate * 100) / 100)}"), lp(bottom = 8))
+            }
+            content.addView(addButton("+  Add shilling rate", blue) { rateDialog(null, "SLSH") }, lp(bottom = 4))
         }
-        content.addView(addButton("+  Add shilling rate", blue) { rateDialog(null, "SLSH") }, lp(bottom = 4))
+
+        // When the portal limits this business to one direction, say so instead of leaving a blank space.
+        if (!allowUsd || !allowSlsh) content.addView(tv(
+            "Only the ${if (allowUsd) "dollar" else "shilling"} rate is enabled for your account. " +
+                "Contact support to change this.", 12f, c(R.color.hage_muted)).apply {
+            setPadding(dp(4), dp(14), dp(4), dp(4))
+        }, lp(bottom = 4))
     }
 
     /** Change history tab: filter by kind of change and period, newest first, as a timeline. */
