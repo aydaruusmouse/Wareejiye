@@ -39,8 +39,10 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     /** "Tix:16501979585, $ 0.5 ayaad u dirtay NAME(252636265990)" / "Tix: 1, SLSH 5,750 ayaad u dirtay NAME (2526…)". */
     private val SENT_SMS = Regex("""Tix\s*:?\s*(\d+)\s*,?\s*(\$|SLSH|SLS|SH)?\s*([\d][\d,]*(?:\.\d+)?)\s*(?:SLSH|SLS)?\s*ayaad\s+u\s+dirtay[^(]*\(\s*(\+?\d{6,})\s*\)""", RegexOption.IGNORE_CASE)
     private val SUCCESS = listOf("u dirtay", "u wareejisay", "waxaad dirtay", "la diray", "success", "guul", "sent", "transferred")
-    // "kuguma filna" / "guma filna" = ZAAD's "your balance is not enough" (seen as "Hadhaagaagu kuguma filna").
-    private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "kuguma filna", "guma filna", "failed", "incorrect", "invalid", "error",
+    // "kuguma filna" / "guma filna" = balance not enough; "ma laha ZAAD" / "waanu ka xunahay" = the
+    // recipient has no ZAAD account. Both are failed sends seen on ZAAD's reply screen.
+    private val FAILURE = listOf("khalad", "ma haysid", "kuma filna", "ku filna", "kuguma filna", "guma filna",
+        "ma laha", "waanu ka xunahay", "failed", "incorrect", "invalid", "error",
         "ma guulaysan", "lama", "insufficient", "not registered", "ma diiwaan", "not sent", "unsuccessful")
 
     /** [afterEach] runs after every order is handled (not just after the whole batch), so a burst of
