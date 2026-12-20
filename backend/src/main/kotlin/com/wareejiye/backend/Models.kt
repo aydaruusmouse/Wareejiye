@@ -213,6 +213,8 @@ data class SyncRequest(
     val transactions: List<TxDto> = emptyList(),
     val payouts: List<AppPayoutDto> = emptyList(),
     val receipts: List<AppReceiptDto> = emptyList(),
+    /** Top-up provider numbers — excluded from double-send detection. */
+    val providers: List<String> = emptyList(),
     val customers: List<CustomerDto> = emptyList(),
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),

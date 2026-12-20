@@ -206,6 +206,14 @@ object Receipts : Table("receipts") {
     override val primaryKey = PrimaryKey(ref)
 }
 
+/** Top-up provider numbers synced from a phone: their payments/payouts are never counted as customer orders. */
+object AppProviders : Table("app_providers") {
+    val businessId = varchar("business_id", 64).index()
+    /** Last 9 digits of the provider's number. */
+    val phone = varchar("phone", 16)
+    override val primaryKey = PrimaryKey(businessId, phone)
+}
+
 object Customers : Table("customers") {
     val id = varchar("id", 64)
     val businessId = varchar("business_id", 64).index()
@@ -267,7 +275,7 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Payouts, Receipts, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Payouts, Receipts, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }

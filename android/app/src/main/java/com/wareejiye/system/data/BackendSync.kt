@@ -353,6 +353,8 @@ object BackendSync {
                 JSONObject().put("ref", r.ref).put("tix", r.tix).put("sender", r.sender).put("amount", r.amount)
                     .put("currency", r.currency).put("received_at", r.received_at).put("order_id", r.order_id.orEmpty())
             }))
+            // Top-up provider numbers — so the portal excludes them from double-send detection.
+            .put("providers", JSONArray(Providers.all(ctx).map { it.phone }))
             .put("customers", JSONArray(db.customerDao().getAll().map { c ->
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)
                     .put("recharge_number", c.recharge_number).put("status", c.status).put("notes", c.notes)

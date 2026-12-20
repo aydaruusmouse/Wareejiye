@@ -563,6 +563,10 @@ object Portal {
                 it[amount] = r.amount; it[currency] = r.currency.take(8); it[receivedAt] = r.receivedAt.take(40); it[orderId] = r.orderId.take(64)
             }
         }
+        // Provider numbers are authoritative from the phone: replace the business's list each sync.
+        val providerKeys = req.providers.map { it.filter(Char::isDigit).takeLast(9) }.filter { it.length >= 7 }.distinct()
+        AppProviders.deleteWhere { AppProviders.businessId eq businessId }
+        providerKeys.forEach { p -> AppProviders.insert { it[AppProviders.businessId] = businessId; it[phone] = p.take(16) } }
         req.customers.forEach { c ->
             Customers.upsert {
                 it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
@@ -841,7 +845,13 @@ object Portal {
         fun usd(amount: Double, currency: String) = if (currency.equals("USD", true)) amount else if (rate > 0) amount / rate else amount / SLSH_PER_USD
         fun inRange(at: String) = localDate(at)?.let { !it.isBefore(from) && !it.isAfter(to) } ?: false
         fun cust(n: String) = n.filter { it.isDigit() }.takeLast(9)
-        fun key(customer: String, amount: Double, currency: String) = cust(customer) + "|" + Math.round(usd(amount, currency))
+        // Match a payment to a payout by dollar value within this tolerance (absorbs rate rounding, e.g.
+        // $12.5 received vs SLSH 148,125 ≈ $12.48 paid), rather than brittle whole-dollar buckets.
+        fun tol(pu: Double) = maxOf(0.5, pu * 0.05)
+        fun amtKey(e: PayEvent) = e.currency.uppercase() + ":" + Math.round(e.amount)
+        // Provider (top-up) numbers are not customers — their payments and payouts are excluded.
+        val providerKeys = AppProviders.selectAll().where { AppProviders.businessId eq businessId }
+            .map { it[AppProviders.phone] }.toSet()
 
         // Payouts OUT: the ledger is the record; fall back to completed orders only if the ledger is empty.
         val ledger = Payouts.selectAll().where { Payouts.businessId eq businessId }.map { r ->
@@ -851,43 +861,56 @@ object Portal {
         val payouts = (ledger.ifEmpty {
             orderById.values.filter { it.status in DONE && it.payoutAmount > 0 && it.payoutRef.isNotBlank() && it.payoutRef.all(Char::isDigit) }
                 .map { o -> PayEvent(o.payoutRef, cust(o.recharge.ifBlank { o.sender }), o.payoutAmount, o.payoutCurrency, o.processTime ?: o.createdAt, o) }
-        }).filter { inRange(it.at) }
+        }).filter { inRange(it.at) }.filterNot { cust(it.recipient) in providerKeys }
 
         // Payments IN: the receipt ledger. No receipts at all → no evidence to judge by, so flag nothing.
         val receipts = Receipts.selectAll().where { Receipts.businessId eq businessId }.map { r ->
             RcptEvent(r[Receipts.ref], r[Receipts.tix], r[Receipts.sender], r[Receipts.amount], r[Receipts.currency], r[Receipts.receivedAt])
-        }.filter { inRange(it.at) }
+        }.filter { inRange(it.at) }.filterNot { cust(it.sender) in providerKeys }
         if (receipts.isEmpty()) return@transaction emptyList()
 
-        val receiptsByKey = receipts.groupBy { key(it.sender, it.amount, it.currency) }
+        val receiptsByCust = receipts.groupBy { cust(it.sender) }
 
-        payouts.groupBy { key(it.recipient, it.amount, it.currency) }
-            .mapNotNull { (k, group) ->
-                val outs = group.sortedBy { it.at }
-                val ins = (receiptsByKey[k] ?: emptyList()).sortedBy { it.at }
-                val lostCount = outs.size - ins.size
-                if (lostCount < 1) return@mapNotNull null
-                // Pair each payout, in time order, with a received payment; leftover payouts are the loss.
-                val lines = outs.mapIndexed { i, e ->
-                    val r = ins.getOrNull(i)
-                    DuplicateOrder(
-                        id = e.order?.id ?: "", createdAt = e.at,
-                        status = if (r != null) (e.order?.status ?: "Matched") else "No $ received",
-                        payoutRef = e.tix, payInRef = r?.tix ?: (e.order?.payInRef ?: ""),
-                        received = r?.amount ?: (e.order?.price ?: 0.0), receivedCurrency = r?.currency ?: (e.order?.currency ?: ""),
-                        payoutAmount = e.amount, payoutCurrency = e.currency
+        payouts.groupBy { cust(it.recipient) }.flatMap { (customer, custOuts) ->
+            // This customer's payments, consumed as payouts are matched to them (closest value first).
+            val pool = (receiptsByCust[customer] ?: emptyList()).toMutableList()
+            // Group this customer's payouts by exact amount; match the bigger values first.
+            custOuts.groupBy { amtKey(it) }.entries.sortedByDescending { it.value.first().amount }
+                .mapNotNull inner@{ (_, g) ->
+                    // A double-send is the SAME amount paid 2+ times; a single payout is a normal exchange.
+                    if (g.size < 2) return@inner null
+                    val outs = g.sortedBy { it.at }
+                    val pu = outs.firstNotNullOfOrNull { it.order?.usdValue() } ?: usd(outs.first().amount, outs.first().currency)
+                    // Match this customer's payments whose dollar value is within tolerance of this payout.
+                    val matched = ArrayList<RcptEvent>()
+                    repeat(outs.size) {
+                        val cand = pool.filter { kotlin.math.abs(usd(it.amount, it.currency) - pu) <= tol(pu) }
+                            .minByOrNull { kotlin.math.abs(usd(it.amount, it.currency) - pu) } ?: return@repeat
+                        pool.remove(cand); matched.add(cand)
+                    }
+                    val lostCount = outs.size - matched.size
+                    if (lostCount < 1) return@inner null   // every payout had a payment behind it — a genuine repeat
+                    val ins = matched.sortedBy { it.at }
+                    val lines = outs.mapIndexed { i, e ->
+                        val r = ins.getOrNull(i)
+                        DuplicateOrder(
+                            id = e.order?.id ?: "", createdAt = e.at,
+                            status = if (r != null) (e.order?.status ?: "Matched") else "No $ received",
+                            payoutRef = e.tix, payInRef = r?.tix ?: "",
+                            received = r?.amount ?: 0.0, receivedCurrency = r?.currency ?: "",
+                            payoutAmount = e.amount, payoutCurrency = e.currency
+                        )
+                    }
+                    DuplicateGroup(
+                        sender = outs.firstNotNullOfOrNull { it.order?.sender } ?: outs.first().recipient,
+                        recipient = outs.first().recipient,
+                        received = round2(ins.firstOrNull()?.let { usd(it.amount, it.currency) } ?: pu), currency = "USD",
+                        payoutAmount = outs.first().amount, payoutCurrency = outs.first().currency,
+                        count = outs.size, lostUsd = round2(lostCount * pu),
+                        orders = lines
                     )
                 }
-                val perUsd = outs.firstNotNullOfOrNull { it.order?.usdValue() } ?: usd(outs.first().amount, outs.first().currency)
-                DuplicateGroup(
-                    sender = outs.firstNotNullOfOrNull { it.order?.sender } ?: outs.first().recipient,
-                    recipient = outs.first().recipient,
-                    received = round2(perUsd), currency = "USD",
-                    payoutAmount = outs.first().amount, payoutCurrency = outs.first().currency,
-                    count = outs.size, lostUsd = round2(lostCount * perUsd),
-                    orders = lines
-                )
-            }
+        }
             .sortedByDescending { it.lostUsd }
     }
 
