@@ -347,6 +347,12 @@ object BackendSync {
                 JSONObject().put("tix", p.tix).put("recipient", p.recipient).put("amount", p.amount)
                     .put("currency", p.currency).put("sent_at", p.sent_at).put("order_id", p.order_id.orEmpty())
             }))
+            // Every incoming payment seen on this phone (receipt ledger) — so the portal can count a
+            // customer's payments IN against their payouts OUT and catch "shilling paid twice, dollar once".
+            .put("receipts", JSONArray(db.receiptLedgerDao().getAll().map { r ->
+                JSONObject().put("ref", r.ref).put("tix", r.tix).put("sender", r.sender).put("amount", r.amount)
+                    .put("currency", r.currency).put("received_at", r.received_at).put("order_id", r.order_id.orEmpty())
+            }))
             .put("customers", JSONArray(db.customerDao().getAll().map { c ->
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)
                     .put("recharge_number", c.recharge_number).put("status", c.status).put("notes", c.notes)

@@ -118,6 +118,18 @@ data class AppPayoutDto(
     @SerialName("order_id") val orderId: String = ""
 )
 
+/** One incoming payment from the app's receipt ledger (every "… ka heshay …" SMS), one per payment. */
+@Serializable
+data class AppReceiptDto(
+    val ref: String = "",
+    val tix: String = "",
+    val sender: String = "",
+    val amount: Double = 0.0,
+    val currency: String = "",
+    @SerialName("received_at") val receivedAt: String = "",
+    @SerialName("order_id") val orderId: String = ""
+)
+
 /** A set of paid orders that look like the same payout sent more than once (possible double-send). */
 @Serializable
 data class DuplicateGroup(
@@ -200,6 +212,7 @@ data class SyncRequest(
     @SerialName("app_version") val appVersion: String = "",
     val transactions: List<TxDto> = emptyList(),
     val payouts: List<AppPayoutDto> = emptyList(),
+    val receipts: List<AppReceiptDto> = emptyList(),
     val customers: List<CustomerDto> = emptyList(),
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),

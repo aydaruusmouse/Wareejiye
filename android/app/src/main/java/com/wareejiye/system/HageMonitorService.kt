@@ -88,6 +88,12 @@ class HageMonitorService : Service() {
             Log.e(TAG, "Inbox replay failed", e)
         }
 
+        // One-time, analysis-only: import this phone's payment SMS back to 18 Dec so the ledgers can
+        // rebuild the days of khadar's losses, then sweep both ledgers straight away so the data is ready.
+        runCatching { com.wareejiye.system.data.HistoryImport.runOnce(this, db) }.onFailure { Log.e(TAG, "History import failed", it) }
+        runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
+        runCatching { com.wareejiye.system.data.ReceiptLedger.sweep(db) }.onFailure { Log.e(TAG, "Receipt ledger sweep failed", it) }
+
         var lastReplay = System.currentTimeMillis()
         var lastBatchSync = 0L
         while (scope.isActive) {
@@ -96,8 +102,9 @@ class HageMonitorService : Service() {
                 if (System.currentTimeMillis() - lastReplay > 60_000) {
                     lastReplay = System.currentTimeMillis()
                     runCatching { InboxReplay.replay(this, db, lookbackMs = 30 * 60_000L) }.onFailure { Log.e(TAG, "Inbox check failed", it) }
-                    // Keep the payout ledger current and re-flag doubles even when no order is pending.
+                    // Keep both ledgers current and re-flag doubles even when no order is pending.
                     runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
+                    runCatching { com.wareejiye.system.data.ReceiptLedger.sweep(db) }.onFailure { Log.e(TAG, "Receipt ledger sweep failed", it) }
                 }
                 smsReader.pollUnprocessed()
                 exchangeEngine.pollAndProcess {

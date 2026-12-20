@@ -214,6 +214,25 @@ interface PayoutLedgerDao {
 }
 
 @Dao
+interface ReceiptLedgerDao {
+    @Query("SELECT * FROM receipt_ledger ORDER BY received_at DESC")
+    suspend fun getAll(): List<ReceiptLedgerEntity>
+
+    @Query("SELECT * FROM receipt_ledger WHERE received_at >= :since ORDER BY received_at DESC")
+    suspend fun getSince(since: String): List<ReceiptLedgerEntity>
+
+    /** A payment's ref is unique, so re-sweeping the same SMS never duplicates a row. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfNew(entry: ReceiptLedgerEntity)
+
+    @Query("UPDATE receipt_ledger SET order_id = :orderId WHERE ref = :ref")
+    suspend fun linkOrder(ref: String, orderId: String?)
+
+    @Query("DELETE FROM receipt_ledger WHERE received_at < :before")
+    suspend fun deleteOlderThan(before: String)
+}
+
+@Dao
 interface InvoiceDao {
     @Query("SELECT * FROM invoices ORDER BY created_at DESC")
     suspend fun getAll(): List<InvoiceEntity>

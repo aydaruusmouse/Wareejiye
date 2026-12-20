@@ -187,6 +187,25 @@ object Payouts : Table("payouts") {
     override val primaryKey = PrimaryKey(tix)
 }
 
+/**
+ * Every incoming payment seen on a phone ("… ka heshay …" / EVC dollar received), one row per payment,
+ * synced from the app's receipt ledger. Counted against [Payouts] to catch a shilling paid out more
+ * times than the dollar came in (a double-send loss).
+ */
+object Receipts : Table("receipts") {
+    /** The payment's fingerprint ("txn:<Tix>" or "sha:…") — the same key the order stores. */
+    val ref = varchar("ref", 80)
+    val businessId = varchar("business_id", 64).index()
+    val tix = varchar("tix", 64).default("")
+    val sender = varchar("sender", 16)
+    val amount = double("amount")
+    val currency = varchar("currency", 8)
+    val receivedAt = varchar("received_at", 40)
+    /** The exchange order this payment created, when matched; blank = not matched to an order. */
+    val orderId = varchar("order_id", 64).default("")
+    override val primaryKey = PrimaryKey(ref)
+}
+
 object Customers : Table("customers") {
     val id = varchar("id", 64)
     val businessId = varchar("business_id", 64).index()
@@ -248,7 +267,7 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Payouts, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Payouts, Receipts, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }

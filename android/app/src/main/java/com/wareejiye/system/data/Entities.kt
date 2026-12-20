@@ -205,3 +205,30 @@ data class PayoutLedgerEntity(
     @ColumnInfo(defaultValue = "0") val is_double: Boolean = false,
     val created_at: String
 )
+
+/**
+ * Every incoming payment SMS we see on the phone ("… ka heshay …" / EVC dollar received), one row per
+ * payment. Built by [ReceiptLedger] from the same SMS the orders come from, but independent of them, so
+ * the portal can count how many real payments a customer made and compare it to how many payouts went
+ * out — the shilling sent twice while the dollar came in once is the loss.
+ *
+ * [ref] is the payment's own fingerprint ("txn:<Tix>" when the SMS carries a Tix, else "sha:…"), the
+ * same key the order stores in `sms_fingerprint`, so a receipt links straight to its order.
+ */
+@Entity(tableName = "receipt_ledger")
+data class ReceiptLedgerEntity(
+    @PrimaryKey val ref: String,
+    /** The incoming Tix, or "" when the SMS had none (e.g. a cross-network Soltelco transfer). */
+    val tix: String,
+    /** Last 9 digits of the number that paid. */
+    val sender: String,
+    val amount: Double,
+    /** "USD" (898) or "SLSH" (222). */
+    val currency: String,
+    /** ISO-8601, taken from the SMS. */
+    val received_at: String,
+    val sms_id: String,
+    /** The exchange order this payment created, once matched. */
+    val order_id: String? = null,
+    val created_at: String
+)
