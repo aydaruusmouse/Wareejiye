@@ -563,10 +563,13 @@ object Portal {
                 it[amount] = r.amount; it[currency] = r.currency.take(8); it[receivedAt] = r.receivedAt.take(40); it[orderId] = r.orderId.take(64)
             }
         }
-        // Provider numbers are authoritative from the phone: replace the business's list each sync.
+        // Provider numbers are authoritative from the phone: replace the business's list each sync — but an
+        // EMPTY list is ignored, so a freshly reinstalled phone (providers not re-added yet) never wipes them.
         val providerKeys = req.providers.map { it.filter(Char::isDigit).takeLast(9) }.filter { it.length >= 7 }.distinct()
-        AppProviders.deleteWhere { AppProviders.businessId eq businessId }
-        providerKeys.forEach { p -> AppProviders.insert { it[AppProviders.businessId] = businessId; it[phone] = p.take(16) } }
+        if (providerKeys.isNotEmpty()) {
+            AppProviders.deleteWhere { AppProviders.businessId eq businessId }
+            providerKeys.forEach { p -> AppProviders.insert { it[AppProviders.businessId] = businessId; it[phone] = p.take(16) } }
+        }
         req.customers.forEach { c ->
             Customers.upsert {
                 it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
