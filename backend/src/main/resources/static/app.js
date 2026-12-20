@@ -391,19 +391,24 @@ async function loadSub() {
     const groups = await api(`${base}/duplicates?${range()}`);
     const amt = (v, cur) => (cur === "SLSH" ? slsh(v) : usd(v));
     const lost = groups.reduce((s, g) => s + (g.lost_usd || 0), 0);
-    $("#dupTotal").innerHTML = groups.length ? `<b style="color:#DC2626">${usd(lost)}</b> likely lost · ${groups.length} group(s)` : "";
+    const recovered = groups.reduce((s, g) => s + (g.recovered_usd || 0), 0);
+    $("#dupTotal").innerHTML = groups.length
+      ? `<b style="color:#DC2626">${usd(lost)}</b> likely lost${recovered > 0 ? ` · <b style="color:#059669">${usd(recovered)}</b> returned` : ""} · ${groups.length} group(s)`
+      : "";
     const payLine = (o) => {
       const payTix = o.payout_ref && !o.payout_ref.startsWith("await:") ? esc(o.payout_ref) : "—";
       const inSide = o.received > 0
         ? `${amt(o.received, o.received_currency)}${o.pay_in_ref ? ` <span style="opacity:.65">Tix ${esc(o.pay_in_ref)}</span>` : ""}`
-        : `<span style="color:#DC2626">no $ received</span>`;
+        : (o.returned
+            ? `<span style="color:#059669">&#8617; returned${o.return_ref ? ` Tix ${esc(o.return_ref)}` : ""}</span>`
+            : `<span style="color:#DC2626">no $ received</span>`);
       const outSide = `${amt(o.payout_amount, o.payout_currency)} <span style="opacity:.65">Tix ${payTix}</span>`;
       return `${inSide} &rarr; ${outSide} <span style="opacity:.55">@ ${when(o.created_at)}</span>`;
     };
     $("#dupTable").innerHTML = `<tr><th>Sender</th><th>Receive number</th><th class="num">Received</th><th class="num">Paid out (each)</th><th class="num">Times</th><th class="num">Lost</th><th>Each payout — $ received (Tix) &rarr; SLSH paid (Tix) @ time</th></tr>` +
       (groups.map((g) => `<tr><td>${esc(g.sender)}</td><td>${esc(g.recipient) || "—"}</td>
         <td class="num">${amt(g.received, g.currency)}</td><td class="num"><b>${amt(g.payout_amount, g.payout_currency)}</b></td>
-        <td class="num">${g.count}&times;</td><td class="num"><b style="color:#DC2626">${usd(g.lost_usd)}</b></td>
+        <td class="num">${g.count}&times;</td><td class="num">${g.lost_usd > 0 ? `<b style="color:#DC2626">${usd(g.lost_usd)}</b>${g.recovered_usd > 0 ? `<div class="muted" style="font-size:.8em;color:#059669">+${usd(g.recovered_usd)} back</div>` : ""}` : `<span style="color:#059669">$0 &middot; returned</span>`}</td>
         <td class="muted">${g.orders.map(payLine).join("<br>")}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No suspected double-sends in this period</td></tr>`);
   }
   if (S.sub === "customers") {

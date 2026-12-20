@@ -108,6 +108,14 @@ fun Application.module(cfg: Config) {
             call.respond(Portal.sync(businessId, deviceId, call.receive()))
         }
 
+        // A reinstalled phone restores its own order history (completed records; never re-dialled).
+        get("/api/app/orders") {
+            val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
+            val (businessId, _) = Portal.deviceBusiness(bearer)
+                ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+            call.respond(Portal.ordersForApp(businessId))
+        }
+
         post("/api/app/change-password") {
             val bearer = call.request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
             val (businessId, _) = Portal.deviceBusiness(bearer)

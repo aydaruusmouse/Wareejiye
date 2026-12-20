@@ -105,6 +105,8 @@ class HageMonitorService : Service() {
                     // Keep both ledgers current and re-flag doubles even when no order is pending.
                     runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
                     runCatching { com.wareejiye.system.data.ReceiptLedger.sweep(db) }.onFailure { Log.e(TAG, "Receipt ledger sweep failed", it) }
+                    // One-time: restore this phone's order history from the server after a reinstall.
+                    runCatching { com.wareejiye.system.data.BackendSync.restoreOrdersOnce(this, db) }.onFailure { Log.e(TAG, "Order restore failed", it) }
                 }
                 smsReader.pollUnprocessed()
                 exchangeEngine.pollAndProcess {

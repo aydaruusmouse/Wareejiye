@@ -140,8 +140,10 @@ data class DuplicateGroup(
     @SerialName("payout_amount") val payoutAmount: Double = 0.0,
     @SerialName("payout_currency") val payoutCurrency: String = "",
     val count: Int = 0,
-    /** Money likely lost = every payout in the group after the first, in USD. */
+    /** Money likely lost = extra payouts that were never paid for and not returned, in USD. */
     @SerialName("lost_usd") val lostUsd: Double = 0.0,
+    /** Money recovered = extra payouts the customer sent back, in USD. */
+    @SerialName("recovered_usd") val recoveredUsd: Double = 0.0,
     val orders: List<DuplicateOrder> = emptyList()
 )
 
@@ -155,6 +157,10 @@ data class DuplicateOrder(
     @SerialName("payout_ref") val payoutRef: String = "",
     /** The received (dollar-side) Tix: same value on two payouts = the same payment paid twice; blank = orphan. */
     @SerialName("pay_in_ref") val payInRef: String = "",
+    /** This extra payout was sent back by the customer (recovered, not lost). */
+    val returned: Boolean = false,
+    /** The Tix of the return SMS that brought this payout back; blank unless returned. */
+    @SerialName("return_ref") val returnRef: String = "",
     /** The money received for this payout (0 = orphan: a payout with no matching pay-in). */
     val received: Double = 0.0,
     @SerialName("received_currency") val receivedCurrency: String = "",

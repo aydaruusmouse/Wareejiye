@@ -54,6 +54,7 @@ object BackendSync {
     private const val KEY_COLLECTOR_ON = "collector_on"
     private const val KEY_COLLECTOR_KEY = "collector_key"
     private const val KEY_COLLECTOR_QUEUE = "collector_queue"
+    private const val KEY_ORDERS_RESTORED = "orders_restored_v1"
     private const val MIN_INTERVAL_MS = 20_000L
 
     private var lastRun = 0L
@@ -171,6 +172,69 @@ object BackendSync {
             if (code in 200..299) JSONObject(text) to null
             else null to (runCatching { JSONObject(text).optString("error") }.getOrNull()?.ifBlank { null } ?: "Request failed ($code)")
         } catch (e: Exception) { null to "Server not reachable" }
+    }
+
+    /**
+     * One-time restore of this business's orders from the server after a reinstall, so the phone can show
+     * and search its 18/19 (and all) history again. Restored orders are COMPLETED records: any still-in-flight
+     * status (Pending/Processing/Scheduled/PreOrder) is skipped, so the engine can never re-dial or re-pay.
+     * A local order of the same id is kept (never overwritten). Self-gated; retries each loop until it succeeds.
+     */
+    suspend fun restoreOrdersOnce(ctx: Context, db: HageRoomDatabase) = withContext(Dispatchers.IO) {
+        val p = prefs(ctx)
+        if (p.getBoolean(KEY_ORDERS_RESTORED, false)) return@withContext
+        val token = p.getString(KEY_TOKEN, null) ?: return@withContext   // not signed in yet — try again next loop
+        try {
+            val conn = (URL("${serverUrl(ctx)}/api/app/orders").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000; readTimeout = 30_000; setRequestProperty("Authorization", "Bearer $token") }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
+            conn.disconnect()
+            if (code !in 200..299) { Log.w(TAG, "Order restore failed ($code) — will retry"); return@withContext }
+            val arr = JSONArray(text)
+            val skip = setOf("Pending", "Processing", "Scheduled", "PreOrder")   // never restore work-in-progress
+            var n = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("id"); if (id.isBlank()) continue
+                val status = o.optString("status")
+                if (status in skip) continue
+                if (db.transactionDao().getById(id) != null) continue       // keep any local copy
+                val payIn = o.optString("pay_in_ref").trim()
+                db.transactionDao().upsert(TransactionEntity(
+                    id = id,
+                    business = com.wareejiye.system.ussd.OperatorPrefs.DEFAULT_BUSINESS,
+                    provider = o.optString("provider"),
+                    service = o.optString("service").ifBlank { "Exchange" },
+                    sender = o.optString("sender"),
+                    recharge = o.optString("recharge"),
+                    price = o.optDouble("price", 0.0),
+                    data = o.optDouble("data", 0.0),
+                    profit = 0.0,
+                    channel = "",
+                    account_no = "",
+                    sim_no = o.optString("sim_no"),
+                    seller = "Restored",
+                    status = status,
+                    process_time = o.optString("process_time").ifBlank { null },
+                    created_at = o.optString("created_at"),
+                    scheduled_at = null,
+                    activity_json = "[]",
+                    audit_json = "[]",
+                    sms_fingerprint = if (payIn.isNotEmpty()) "txn:$payIn" else null,
+                    failure_reason = o.optString("failure_reason").ifBlank { null },
+                    hold_reason = o.optString("hold_reason").ifBlank { null },
+                    currency = o.optString("currency").ifBlank { "USD" },
+                    exchange_rate = o.optDouble("exchange_rate", 0.0),
+                    payout_amount = o.optDouble("payout_amount", 0.0),
+                    payout_currency = o.optString("payout_currency"),
+                    payout_ref = o.optString("payout_ref")
+                ))
+                n++
+            }
+            p.edit().putBoolean(KEY_ORDERS_RESTORED, true).apply()
+            Log.i(TAG, "Order restore: inserted $n orders from server")
+        } catch (e: Exception) { Log.w(TAG, "Order restore error — will retry", e) }
     }
 
     /** Ask for the whole referral wallet to be sent to this ZAAD / eDahab number. */
