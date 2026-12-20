@@ -915,7 +915,13 @@ object Portal {
                     if (extras.isEmpty()) return@inner null                 // every payout had a real payment = a repeat
                     val lostCount = extras.count { it.ret == null }
                     val returnedCount = extras.count { it.ret != null }
-                    val pu = g.firstNotNullOfOrNull { it.e.order?.usdValue() } ?: usd(g.first().e.amount, g.first().e.currency)
+                    // Value each payout in USD at the REAL payment behind the double, not a shilling amount
+                    // back-converted at the average rate — so a $5 double shows $5 lost, not $4.97.
+                    val head = g.first().e
+                    val pu = if (head.currency.equals("USD", true)) head.amount
+                        else g.firstNotNullOfOrNull { c -> c.payment?.takeIf { it.currency.equals("USD", true) }?.amount }
+                            ?: g.firstNotNullOfOrNull { it.e.order?.usdValue() }
+                            ?: usd(head.amount, head.currency)
                     val lines = g.sortedBy { it.e.at }.map { c ->
                         DuplicateOrder(
                             id = c.e.order?.id ?: "", createdAt = c.e.at,
@@ -929,7 +935,7 @@ object Portal {
                     DuplicateGroup(
                         sender = g.firstNotNullOfOrNull { it.e.order?.sender } ?: g.first().e.recipient,
                         recipient = g.first().e.recipient,
-                        received = round2(g.firstNotNullOfOrNull { it.payment?.let { r -> usd(r.amount, r.currency) } } ?: pu), currency = "USD",
+                        received = round2(pu), currency = "USD",
                         payoutAmount = g.first().e.amount, payoutCurrency = g.first().e.currency,
                         count = g.size, lostUsd = round2(lostCount * pu), recoveredUsd = round2(returnedCount * pu),
                         orders = lines
