@@ -329,6 +329,23 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                         text = "Fix payout number / pay as merchant"; isAllCaps = false
                         setOnClickListener { showPayoutFix(tx) }
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    // Operator paid this order by hand (worked manually): settle it without sending any money.
+                    rows.addView(com.google.android.material.button.MaterialButton(ctx,
+                        null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                        text = "Mark as already sent (manual)"; isAllCaps = false
+                        setOnClickListener {
+                            com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                                .setTitle("Already sent by hand?")
+                                .setMessage("Marks this order as paid outside the system. No money is sent. Use this only if you already paid ${tx.sender} manually.")
+                                .setNegativeButton("Back", null)
+                                .setPositiveButton("Mark as sent") { _, _ ->
+                                    lifecycleScope.launch {
+                                        repo.markSentManually(txId); load()
+                                        android.widget.Toast.makeText(ctx, "Settled manually — no money sent", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }.show()
+                        }
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }
             } else {
                 addSection(rows, "Customer")

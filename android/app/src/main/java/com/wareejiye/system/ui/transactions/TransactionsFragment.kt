@@ -139,11 +139,37 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
                     paint()
                     viewLifecycleOwner.lifecycleScope.launch { refresh() }
                 }
+                // Long-press the Pending tab: settle the Pending exchange orders shown as sent-by-hand (no money moves).
+                if (label == "Pending") setOnLongClickListener { bulkMarkManual(); true }
             }
             views += label to tab
             binding.statusTabs.addView(tab)
         }
         paint()
+    }
+
+    /** Long-press the Pending tab: settle all Pending exchange orders currently shown as sent-by-hand — no money moves. */
+    private fun bulkMarkManual() {
+        val ids = adapter.currentList.filter {
+            it.service == com.wareejiye.system.data.SERVICE_EXCHANGE && it.status == "Pending" &&
+                it.hold_reason != com.wareejiye.system.data.HOLD_REFUND
+        }.map { it.id }
+        val ctx = requireContext()
+        if (ids.isEmpty()) {
+            android.widget.Toast.makeText(ctx, "No Pending exchange orders in this view", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("Mark ${ids.size} as sent manually?")
+            .setMessage("$periodLabel: marks ${ids.size} Pending exchange order(s) as paid outside the system. No money is sent. Use this only if you already paid these customers by hand.")
+            .setNegativeButton("Back", null)
+            .setPositiveButton("Mark ${ids.size} as sent") { _, _ ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val n = repo.markSentManuallyAll(ids)
+                    refresh()
+                    android.widget.Toast.makeText(ctx, "$n settled manually — no money sent", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.show()
     }
 
     /** Search by sender / recharge / service (any part of the text). Empty = no filter. */

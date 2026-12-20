@@ -420,6 +420,32 @@ class HageRepository(private val db: HageRoomDatabase) {
     }
 
     /**
+     * The operator paid this exchange order by hand (worked manually instead of through the system). Settle it
+     * WITHOUT dialling: mark it Transferred with a "manual" payout ref so Module B never pays it again. No money
+     * leaves the phone — this only updates the order's record. Nothing is matched; the operator confirms.
+     */
+    suspend fun markSentManually(id: String) {
+        val tx = db.transactionDao().getById(id) ?: return
+        if (!tx.isExchange() || tx.hold_reason == HOLD_REFUND) return
+        db.transactionDao().upsert(tx.copy(status = STATUS_TRANSFERRED, hold_reason = null, failure_reason = null,
+            payout_ref = "manual", process_time = java.time.Instant.now().toString()))
+        addActivity(id, "Marked as already sent manually by the operator (paid outside the system — not dialled)")
+        addAudit(id, "manual_settle", "Settled manually (no USSD)")
+    }
+
+    /** Settles several Pending/Unsuccessful exchange orders as sent-by-hand. Returns how many were settled. */
+    suspend fun markSentManuallyAll(ids: List<String>): Int {
+        var n = 0
+        ids.forEach { id ->
+            val tx = db.transactionDao().getById(id) ?: return@forEach
+            if (tx.isExchange() && tx.hold_reason != HOLD_REFUND && tx.status in listOf("Pending", "Unsuccessful")) {
+                markSentManually(id); n++
+            }
+        }
+        return n
+    }
+
+    /**
      * Cancel an exchange order that was not paid out:
      *  "refund" → refunded from the receiving number (ExchangeEngine, ends as Refunded);
      *  "keep"   → kept in the customer's balance and paid together with their next payment (same as below-minimum);
