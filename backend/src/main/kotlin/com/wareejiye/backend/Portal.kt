@@ -837,8 +837,16 @@ object Portal {
             .values.mapNotNull { g ->
                 if (g.size < 2) return@mapNotNull null
                 val ordered = g.sortedBy { it.at }
-                val genuine = maxOf(ordered.mapNotNull { it.order?.payInRef?.ifBlank { null } }.distinct().size, 1)
-                val lostCount = ordered.size - genuine
+                // A payout counts as a loss only with positive evidence of a double:
+                //   • an orphan — money left ZAAD with no order/payment behind it, or
+                //   • two payouts citing the SAME pay-in Tix (one payment paid out twice).
+                // A real order whose pay-in Tix we never captured (old app versions synced no
+                // pay_in_ref) is given the benefit of the doubt: without the Tix we cannot tell a
+                // repeat customer from a fresh payment, so we do not invent a loss.
+                val orphanCount = ordered.count { it.order == null }
+                val repeatCount = ordered.mapNotNull { it.order?.payInRef?.ifBlank { null } }
+                    .groupingBy { it }.eachCount().values.sumOf { it - 1 }
+                val lostCount = orphanCount + repeatCount
                 if (lostCount < 1) return@mapNotNull null
                 val linked = ordered.firstNotNullOfOrNull { it.order }
                 val perUsd = linked?.usdValue() ?: ordered.first().let { if (it.currency == "USD") it.amount else it.amount / SLSH_PER_USD }
