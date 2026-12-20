@@ -321,6 +321,15 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                             }.show()
                     }
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                // Customer paid us from a merchant account (the sender number has no ZAAD account), or the
+                // payout number needs correcting: set the right number / pay as a merchant. Remembered next time.
+                if (tx.status in listOf("Pending", "Unsuccessful") && tx.hold_reason != com.wareejiye.system.data.HOLD_REFUND) {
+                    rows.addView(com.google.android.material.button.MaterialButton(ctx,
+                        null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                        text = "Fix payout number / pay as merchant"; isAllCaps = false
+                        setOnClickListener { showPayoutFix(tx) }
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
             } else {
                 addSection(rows, "Customer")
                 addRow(rows, "Sender", tx.sender, copyable = true)
@@ -447,6 +456,84 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         fun newInstance(id: String) = TransactionDetailBottomSheet().apply {
             arguments = bundleOf(ARG_ID to id)
         }
+    }
+
+    /**
+     * Pay a failed/pending exchange order to the right account: a corrected normal number, or the customer's
+     * merchant number using the pay-a-merchant USSD (*205*). The choice is remembered per sender so the next
+     * payment from the same number is paid the right way automatically.
+     */
+    private fun showPayoutFix(tx: com.wareejiye.system.data.TransactionEntity) {
+        val ctx = requireContext()
+        val saved = com.wareejiye.system.data.MerchantPay.get(ctx, tx.sender)
+        val options = mutableListOf(
+            "Pay as merchant (merchant number)",
+            "Change payout number (normal number)"
+        )
+        if (saved != null) options.add("Clear — pay ${tx.sender} normally")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("How should ${tx.sender} be paid?")
+            .setItems(options.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> askPayoutNumber("Merchant number",
+                        "The customer's ZAAD merchant number (short). Paid with the merchant USSD; remembered for this customer.",
+                        saved?.takeIf { it.asMerchant }?.number.orEmpty(), 5) { num -> savePayoutFix(num, asMerchant = true) }
+                    1 -> askPayoutNumber("Payout number",
+                        "A normal ZAAD number that has an account. Remembered for this customer.",
+                        (saved?.takeUnless { it.asMerchant }?.number ?: tx.recharge).ifBlank { tx.sender }, 7) { num -> savePayoutFix(num, asMerchant = false) }
+                    2 -> clearPayoutFix()
+                }
+            }
+            .setNegativeButton("Back", null)
+            .show()
+    }
+
+    private fun savePayoutFix(number: String, asMerchant: Boolean) {
+        val ctx = requireContext()
+        lifecycleScope.launch {
+            val tx = repo.transaction(txId) ?: return@launch
+            val num = number.filter { it.isDigit() }
+            com.wareejiye.system.data.MerchantPay.set(ctx, tx.sender, num, asMerchant)
+            com.wareejiye.system.HageApplication.instance.db.transactionDao().upsert(
+                tx.copy(recharge = num, status = "Pending", failure_reason = null, hold_reason = null, payout_ref = ""))
+            load(); closeWhenDone()
+            android.widget.Toast.makeText(ctx,
+                if (asMerchant) "Will pay as a merchant to $num — sending…" else "Will pay $num — sending…",
+                android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun clearPayoutFix() {
+        val ctx = requireContext()
+        lifecycleScope.launch {
+            val tx = repo.transaction(txId) ?: return@launch
+            com.wareejiye.system.data.MerchantPay.clear(ctx, tx.sender)
+            com.wareejiye.system.HageApplication.instance.db.transactionDao().upsert(
+                tx.copy(recharge = "", status = "Pending", failure_reason = null, hold_reason = null, payout_ref = ""))
+            load(); closeWhenDone()
+            android.widget.Toast.makeText(ctx, "Paying ${tx.sender} normally — sending…", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun askPayoutNumber(title: String, message: String, prefill: String, minDigits: Int, onOk: (String) -> Unit) {
+        val ctx = requireContext()
+        val input = com.google.android.material.textfield.TextInputEditText(ctx).apply {
+            hint = "Number"; setSingleLine()
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(prefill.filter { it.isDigit() })
+        }
+        val box = android.widget.FrameLayout(ctx).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0); addView(input)
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(title).setMessage(message).setView(box)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save & send") { _, _ ->
+                val num = input.text?.toString()?.filter { it.isDigit() }.orEmpty()
+                if (num.length < minDigits) android.widget.Toast.makeText(ctx, "Enter at least $minDigits digits", android.widget.Toast.LENGTH_SHORT).show()
+                else onOk(num)
+            }.show()
     }
 
     /** Asks for a reference before sending an order held on the customer's balance. */

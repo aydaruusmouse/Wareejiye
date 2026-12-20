@@ -114,8 +114,13 @@ object Exchange {
         prefs(ctx).edit().putString("rates", arr.toString()).apply()
     }
 
-    // USSD steps per number type: a normal number (Wallets.NUMBER, the keys used before) or a merchant ("m_" keys).
-    private fun key(type: String, k: String) = if (type == Wallets.MERCHANT) "m_$k" else k
+    // USSD steps per number type: a normal number (Wallets.NUMBER, the keys used before), a merchant ("m_" keys),
+    // or paying a recipient that is itself a merchant ("pm_" keys, the *205 pay-a-merchant flow).
+    private fun key(type: String, k: String) = when (type) {
+        Wallets.MERCHANT -> "m_$k"
+        Wallets.PAY_MERCHANT -> "pm_$k"
+        else -> k
+    }
     /** Somtel SIMs have their own steps ("s_" keys); Telesom keeps the original keys and defaults. */
     fun isSomtel(network: String) = network.equals("Somtel", true)
     /** Somtel is switched off for now: its SIMs and steps are hidden and never used. Set true to bring it back. */
@@ -153,6 +158,8 @@ object Exchange {
     private val DEFAULT_SEND = mapOf(
         "SLSH" to listOf("*220*{PHONE}*{AMOUNT}#", "{PIN}"),
         "m_SLSH" to listOf("*206*{PHONE}*{AMOUNT}*{ADMINPIN}#", "{PIN}"),
+        // Recipient is a merchant: pay-a-merchant USSD (customer paid us from a merchant account).
+        "pm_SLSH" to listOf("*205*{RECIPIENT}*{AMOUNT}*{ADMINPIN}#", "{PIN}"),
     )
     private val DEFAULT_BALANCE = mapOf(
         "SLSH" to listOf("*222#", "{PIN}", "1"),
@@ -176,7 +183,7 @@ object Exchange {
         }
         runCatching { com.wareejiye.system.ui.more.SupportInfo.save(ctx, account) }
         val all = account.optJSONObject("ussd_steps") ?: return
-        for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER)) {
+        for (type in listOf(Wallets.MERCHANT, Wallets.NUMBER, Wallets.PAY_MERCHANT)) {
             val m = all.optJSONObject(type) ?: continue
             fun list(k: String) = m.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } }
             list("steps_SLSH")?.let { saveSteps(ctx, "SLSH", type, it) }

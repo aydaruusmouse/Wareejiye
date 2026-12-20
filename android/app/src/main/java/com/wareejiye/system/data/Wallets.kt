@@ -10,9 +10,16 @@ import android.content.Context
 object Wallets {
     const val NUMBER = "number"
     const val MERCHANT = "merchant"
+    /** Paying a recipient that is itself a merchant (their money came from a merchant account): uses the
+     *  "pay a merchant" USSD *205*{RECIPIENT}*{AMOUNT}*{ADMINPIN}# instead of a send to a normal number. */
+    const val PAY_MERCHANT = "paymerchant"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("wareejiye_wallets", Context.MODE_PRIVATE)
 
-    fun label(type: String) = if (type == MERCHANT) "Merchant" else "Normal number"
+    fun label(type: String) = when (type) {
+        MERCHANT -> "Merchant"
+        PAY_MERCHANT -> "Pay a merchant"
+        else -> "Normal number"
+    }
 
     fun receiveSimId(ctx: Context) = prefs(ctx).getString("receive_sim", "").orEmpty()
     fun sendSimId(ctx: Context) = prefs(ctx).getString("send_sim", "").orEmpty()
