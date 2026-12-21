@@ -89,6 +89,10 @@ interface SmsDao {
     @Query("SELECT * FROM sms_messages ORDER BY timestamp DESC")
     suspend fun getAll(): List<SmsMessageEntity>
 
+    /** SMS from [since] onward, newest first — what a ledger sweep reads instead of the whole inbox. */
+    @Query("SELECT * FROM sms_messages WHERE timestamp >= :since ORDER BY timestamp DESC")
+    suspend fun getSince(since: String): List<SmsMessageEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(sms: SmsMessageEntity)
 

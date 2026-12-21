@@ -55,10 +55,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             if (!refund(tx)) break
             afterEach()
         }
+        // The payout ledger is swept by the monitor once a minute. It is NOT swept here: the sweep reads every
+        // SMS since 18 Dec and ran on every 3 s tick while an order waited, holding up each payout (the queue delay).
         val pending = db.transactionDao().getPendingExchange()
-        // Keep the review ledger fresh around a payout burst (the money block is the pre-dial Tix guard,
-        // which does not read the ledger — this only records payouts and flags doubles for review).
-        if (pending.isNotEmpty()) runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }
         for (tx in pending) {
             if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
             afterEach()

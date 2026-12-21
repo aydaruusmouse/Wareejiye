@@ -5,13 +5,11 @@ import com.wareejiye.system.moduleA.Currency
 import com.wareejiye.system.moduleA.SmsPaymentParser
 import com.wareejiye.system.moduleA.isPaymentSender
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Receipt ledger: one row per incoming payment SMS ("… ka heshay …" / EVC dollar received).
  *
- * [sweep] reads the SMS from [WINDOW_START] onward, records every payment received (by its own Tix),
+ * [sweep] reads the SMS that arrived since the last sweep, records every payment received (by its own Tix),
  * and links each to the exchange order it created — backfilling the order's pay-in Tix when an older app
  * version never stored it. It never creates an order and never sends money; it only reads and records.
  *
@@ -20,9 +18,8 @@ import java.time.ZoneId
  */
 object ReceiptLedger {
     private const val TAG = "WareejiyeReceipt"
-    /** Same start as the payout sweep, so 18 and 19 Dec 2026 are covered in full. */
-    private val WINDOW_START: Instant = LocalDate.of(2026, 12, 18).atStartOfDay(ZoneId.systemDefault()).toInstant()
-    private const val RETAIN_DAYS = 30L
+    /** Reads only the SMS since the last sweep ([LedgerCursor]); rows kept [LedgerCursor.KEEP_DAYS] days. */
+    private const val CURSOR = "receipt"
 
     private val SENT_MARKER = Regex("""ayaad\s+u\s+dirtay|\bu\s+dirtay\b""", RegexOption.IGNORE_CASE)
     private val RECEIVED_MARKER = Regex("""ka\s*heshay|Received\s+from|Lacagta\s*:""", RegexOption.IGNORE_CASE)
@@ -34,11 +31,11 @@ object ReceiptLedger {
     /** Records receipts and links them to orders. Idempotent and cheap to call often. */
     suspend fun sweep(db: HageRoomDatabase) {
         val now = Instant.now()
-        val since = WINDOW_START
+        val since = LedgerCursor.keepSince(now)
 
         // 1) Record every incoming payment SMS inside the window (one row per payment ref).
-        for (sms in db.smsDao().getAll()) {   // newest first
-            if (runCatching { Instant.parse(sms.timestamp).isBefore(since) }.getOrDefault(false)) break
+        val fresh = db.smsDao().getSince(LedgerCursor.scanFrom(CURSOR, now))   // only what arrived since the last sweep
+        for (sms in fresh) {   // newest first
             if (!isPaymentSender(sms.phone)) continue
             if (SENT_MARKER.containsMatchIn(sms.body)) continue        // a payout, not a receipt
             if (!RECEIVED_MARKER.containsMatchIn(sms.body)) continue   // not a received-money SMS
@@ -57,7 +54,8 @@ object ReceiptLedger {
         }
 
         // 2) Link receipts to exchange orders, and backfill the pay-in Tix an older app never stored.
-        val orders = db.transactionDao().getAll().filter { it.service == SERVICE_EXCHANGE }
+        // Only recent orders: an older one has no receipt left in the ledger to link to.
+        val orders = db.transactionDao().getAll().filter { it.service == SERVICE_EXCHANGE && it.created_at >= since.toString() }
         val receipts = db.receiptLedgerDao().getSince(since.toString())
         val byRef = receipts.associateBy { it.ref }
         val claimed = HashSet<String>()
@@ -87,7 +85,8 @@ object ReceiptLedger {
             }
         }
 
-        runCatching { db.receiptLedgerDao().deleteOlderThan(now.minusSeconds(RETAIN_DAYS * 24 * 3600).toString()) }
-        Log.i(TAG, "Receipt ledger: ${receipts.size} receipts recorded since $WINDOW_START")
+        runCatching { db.receiptLedgerDao().deleteOlderThan(since.toString()) }
+        LedgerCursor.save(CURSOR, fresh.firstOrNull()?.timestamp)
+        Log.i(TAG, "Receipt ledger: ${fresh.size} new SMS read, ${receipts.size} receipts in the last ${LedgerCursor.KEEP_DAYS} days")
     }
 }

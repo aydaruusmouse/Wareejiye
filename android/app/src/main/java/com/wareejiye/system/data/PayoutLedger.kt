@@ -4,13 +4,11 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Payout ledger + double-send flag.
  *
- * [sweep] loops the SMS from [WINDOW_START] onward for ZAAD "… ayaad u dirtay …" payout confirmations
+ * [sweep] reads the SMS that arrived since the last sweep for ZAAD "… ayaad u dirtay …" payout confirmations
  * and records one row per Tix in `payout_ledger`. It links each payout to the exchange order that
  * carries its Tix ([TransactionEntity.payout_ref]) and flags a double send — the same recipient paid
  * the same amount in the same currency under two or more different Tix — on the ledger and, once, on
@@ -21,13 +19,9 @@ import java.time.ZoneId
  */
 object PayoutLedger {
     private const val TAG = "WareejiyePayout"
-    /**
-     * Sweep from the start of 18 Dec 2026 (local) onward, so 18 and 19 Dec are covered in full (the
-     * days of khadar's losses) along with every day after. Change this date to move the window.
-     */
-    private val WINDOW_START: Instant = LocalDate.of(2026, 12, 18).atStartOfDay(ZoneId.systemDefault()).toInstant()
-    /** Ledger rows are kept this long for review. */
-    private const val RETAIN_DAYS = 30L
+    /** Each sweep reads only the SMS that arrived since the last one ([LedgerCursor]); rows are kept
+     *  [LedgerCursor.KEEP_DAYS] days (the 18–19 Dec analysis is already on the portal). */
+    private const val CURSOR = "payout"
 
     // Mirrors ExchangeEngine.SENT_SMS — the "money sent" confirmation ZAAD returns.
     private val SENT_SMS = Regex(
@@ -57,20 +51,20 @@ object PayoutLedger {
     }
 
     /**
-     * Records payouts from [WINDOW_START] onward and re-flags doubles. Idempotent and cheap to call
+     * Records new payouts (last [LedgerCursor.KEEP_DAYS] days) and re-flags doubles. Idempotent and cheap to call
      * often; each Tix is stored once. Returns how many payouts are currently flagged as possible doubles.
      */
     suspend fun sweep(db: HageRoomDatabase): Int {
         val now = Instant.now()
-        val since = WINDOW_START
+        val since = LedgerCursor.keepSince(now)
         // Orders that already carry a ZAAD Tix in payout_ref → the payout they settled.
         val tixToOrder = db.transactionDao().getAll()
             .mapNotNull { o -> o.payout_ref?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }?.let { it to o.id } }
             .toMap()
 
-        // 1) Record every payout SMS inside the window.
-        for (sms in db.smsDao().getAll()) {   // newest first
-            if (runCatching { Instant.parse(sms.timestamp).isBefore(since) }.getOrDefault(false)) break
+        // 1) Record the payout SMS that arrived since the last sweep (not the whole inbox).
+        val fresh = db.smsDao().getSince(LedgerCursor.scanFrom(CURSOR, now))   // newest first
+        for (sms in fresh) {
             val p = parse(sms) ?: continue
             db.payoutLedgerDao().insertIfNew(
                 PayoutLedgerEntity(
@@ -98,10 +92,11 @@ object PayoutLedger {
                     }
                 }
             }
-        if (flagged > 0) Log.w(TAG, "Payout ledger: $flagged payouts flagged as possible doubles since $WINDOW_START")
+        LedgerCursor.save(CURSOR, fresh.firstOrNull()?.timestamp)
+        if (flagged > 0) Log.w(TAG, "Payout ledger: $flagged payouts flagged as possible doubles in the last ${LedgerCursor.KEEP_DAYS} days")
 
         // Trim rows past the retention window so the table stays small.
-        runCatching { db.payoutLedgerDao().deleteOlderThan(now.minusSeconds(RETAIN_DAYS * 24 * 3600).toString()) }
+        runCatching { db.payoutLedgerDao().deleteOlderThan(since.toString()) }
         return flagged
     }
 

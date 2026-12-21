@@ -96,6 +96,7 @@ class HageMonitorService : Service() {
 
         var lastReplay = System.currentTimeMillis()
         var lastBatchSync = 0L
+        var batchSyncJob: kotlinx.coroutines.Job? = null
         while (scope.isActive) {
             try {
                 // Every minute: payment SMS in the inbox from the last 30 minutes that the live receiver missed.
@@ -114,16 +115,21 @@ class HageMonitorService : Service() {
                     // portal (throttled) so a burst of orders appears one-by-one, not all at the batch's end.
                     smsReader.pollUnprocessed()
                     val nowMs = System.currentTimeMillis()
-                    if (com.wareejiye.system.data.BackendSync.isSignedIn(this@HageMonitorService) && nowMs - lastBatchSync > 8000L) {
+                    // In the background: a slow network must not hold up the next payout (it could block up to 20 s+).
+                    if (com.wareejiye.system.data.BackendSync.isSignedIn(this@HageMonitorService) && nowMs - lastBatchSync > 8000L &&
+                        batchSyncJob?.isActive != true) {
                         lastBatchSync = nowMs
-                        runCatching { com.wareejiye.system.data.BackendSync.sync(this@HageMonitorService, db) }
+                        batchSyncJob = scope.launch { runCatching { com.wareejiye.system.data.BackendSync.sync(this@HageMonitorService, db) } }
                     }
                 }
                 HageRepository(db).cleanupPreOrders()
                 com.wareejiye.system.data.BackendSync.syncIfDue(this, db)
                 runCatching { com.wareejiye.system.data.SubscriptionNotice.check(this) }   // also offline: expiry passes on the phone
                 // No payment SMS for a while → wake-up call (Settings → SMS wake-up call). Never during a bundle send.
-                com.wareejiye.system.data.SmsWake.checkAndDial(this, db.transactionDao().getAll().any { it.status == "Processing" }) {
+                // Busy = a USSD send is being dialled right now. Orders waiting for ZAAD's SMS ("Processing") no longer
+                // block it: that is exactly when the 130 call helps the late SMS arrive, and an order stuck in
+                // Processing used to stop the wake-up call forever.
+                com.wareejiye.system.data.SmsWake.checkAndDial(this, com.wareejiye.system.ussd.UssdSession.lock.isLocked) {
                     db.smsDao().getAll().any { !it.processed && com.wareejiye.system.moduleA.isPaymentSender(it.phone) }   // payment came in → hang up
                 }
             } catch (e: Exception) {
