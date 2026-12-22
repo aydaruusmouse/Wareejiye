@@ -34,6 +34,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     private val tag = "WareejiyeExchange"
 
     private val AWAIT_MINUTES = 8
+    private val DIAL_TIMEOUT_MS = 60_000L   // a normal send takes ≤ ~45 s (20 s prompt + 20 s reply + close)
     private val AWAIT_PAYOUT = "Awaiting ZAAD SMS (payout)"
     private val AWAIT_REFUND = "Awaiting ZAAD SMS (refund)"
     /** "Tix:16501979585, $ 0.5 ayaad u dirtay NAME(252636265990)" / "Tix: 1, SLSH 5,750 ayaad u dirtay NAME (2526…)". */
@@ -121,9 +122,27 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         before(route)   // claimed as Processing before dialling: never sent twice
         val money = Exchange.money(amountValue, currency)
         addActivity(txId, "$what $money to $phone from ${route.sim_no} (${Wallets.label(type)})")
+        com.wareejiye.system.data.LoopHealth.beat("dialling ${txId.take(8)}")
+        val tLock = android.os.SystemClock.elapsedRealtime()
+        var tDial = tLock
         val results = com.wareejiye.system.data.DialLock.during("Sending…", "$money → $phone") {
-            SendMoneyUssdInteractive.dialThenReplies(context, UssdExecutor(context, route.subscription_id), fill(steps[0]), steps.drop(1).map { fill(it) })
+            tDial = android.os.SystemClock.elapsedRealtime()   // lock acquired: the USSD starts now
+            // Hard limit: a USSD screen that never finishes must not hold the queue (and the USSD lock) forever.
+            // Timing out is treated as "no ZAAD confirmation — check ZAAD": never dialled again by itself, and a late
+            // ZAAD SMS still marks it Transferred.
+            kotlinx.coroutines.withTimeoutOrNull(DIAL_TIMEOUT_MS) {
+                SendMoneyUssdInteractive.dialThenReplies(context, UssdExecutor(context, route.subscription_id), fill(steps[0]), steps.drop(1).map { fill(it) })
+            } ?: run {
+                Log.w(tag, "$what ${txId.take(8)}: USSD did not finish in ${DIAL_TIMEOUT_MS / 1000}s — closing the popup")
+                com.wareejiye.system.data.DiagLog.error("Order ${txId.take(8)}: USSD did not finish in ${DIAL_TIMEOUT_MS / 1000}s — popup closed, order marked to check on ZAAD")
+                runCatching { com.wareejiye.system.ussd.UssdAccessibilityService.forceDismissDialog() }
+                listOf(UssdResult.Failure(-7, "USSD did not finish in ${DIAL_TIMEOUT_MS / 1000} s"))
+            }
         }
+        com.wareejiye.system.data.LoopHealth.beat("dialled ${txId.take(8)}")
+        val tEnd = android.os.SystemClock.elapsedRealtime()
+        lastTiming = "USSD ${"%.1f".format((tEnd - tDial) / 1000.0)}s" +
+            (if (tDial - tLock >= 500) ", waited ${"%.1f".format((tDial - tLock) / 1000.0)}s for another USSD" else "")
         // ZAAD's last screen can echo what was typed: never store or log the PINs.
         val text = results.filterIsInstance<UssdResult.Message>().joinToString("\n") { it.text }
             .let { t -> listOf(pinDigits, PlaceholderUssd.resolvePinDigitsForUssd(admin)).filter { it.length >= 4 }.fold(t) { acc, p -> acc.replace(p, "****") } }
@@ -151,6 +170,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
     /** Returns false when nothing can be sent right now (the order stays Pending). */
     private suspend fun process(incoming: TransactionEntity): Boolean {
+        val tStart = android.os.SystemClock.elapsedRealtime()
         // Per-business send delay (portal): a freshly received order stays Pending this long before it is
         // sent, giving the operator time to cancel. A resend is not delayed — its created_at is already past.
         val delay = Exchange.sendDelaySeconds(context)
@@ -213,10 +233,22 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             }
             held.forEach { h -> db.transactionDao().upsert(h.copy(status = "Processing", hold_reason = null)) }
         }
-        d.wait?.let { addActivityOnce(tx.id, it); return false }
+        d.wait?.let {
+            addActivityOnce(tx.id, it)
+            com.wareejiye.system.data.DiagLog.once("wait", "warn", "Queue held (${db.transactionDao().getPendingExchange().size} pending): $it")
+            return false
+        }
+        com.wareejiye.system.data.DiagLog.clearOnce("wait")
 
         val current = db.transactionDao().getById(tx.id) ?: return true
         val payout = Exchange.money(q.amount, q.currency)
+        com.wareejiye.system.data.DiagLog.info("Order ${tx.id.take(8)} $payout → $phone: " + when {
+            confirmed(d) -> "confirmed on screen"
+            notSent(d) -> reasonOf(d).take(160)
+            d.text.isBlank() -> "no reply — ${reasonOf(d).take(120)}"
+            else -> "dialled, waiting for ZAAD SMS"
+        } + " | $lastTiming, order total ${"%.1f".format((android.os.SystemClock.elapsedRealtime() - tStart) / 1000.0)}s" +
+            ", waited in queue ${runCatching { java.time.Duration.between(Instant.parse(tx.created_at), Instant.now()).seconds }.getOrNull()?.let { "${it}s" } ?: "?"}")
         if (!confirmed(d) && !notSent(d) && d.failed?.code != UssdResult.FAILURE_USSD_LAUNCH && d.text.isNotBlank()) {
             // ZAAD confirms by SMS after the PIN: wait for it (SentSms.confirm) instead of guessing.
             await(current, AWAIT_PAYOUT)
@@ -277,6 +309,19 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
     /** No SMS in time: Unsuccessful (a late SMS still marks it done — see [confirmFromSms]). */
     private suspend fun expireAwaiting() {
+        // An order claimed for sending ("Processing") but never dialled to the end — the app was killed or the loop
+        // froze mid-send. Outside a send nothing should be in this state; it would sit there forever. Mark it for
+        // the operator to check on ZAAD (never re-dialled by itself; a late ZAAD SMS still confirms it).
+        if (!com.wareejiye.system.ussd.UssdSession.lock.isLocked) {
+            db.transactionDao().getByStatus("Processing").filter {
+                it.isExchange() && !it.payout_ref.orEmpty().startsWith("await:") && !it.failure_reason.orEmpty().contains("with order")
+            }.forEach { tx ->
+                val reason = "Send was interrupted (no ZAAD confirmation) — check the ZAAD statement before resending"
+                com.wareejiye.system.data.DiagLog.warn("Order ${tx.id.take(8)} was left half-sent (app killed or frozen mid-send) — marked to check on ZAAD")
+                db.transactionDao().upsert(tx.copy(status = "Unsuccessful", failure_reason = reason))
+                addActivity(tx.id, reason)
+            }
+        }
         val cutoff = Instant.now().minusSeconds(AWAIT_MINUTES * 60L)
         db.transactionDao().getByStatus("Processing").filter { it.isExchange() && it.payout_ref.orEmpty().startsWith("await:") }.forEach { tx ->
             val since = runCatching { Instant.parse(tx.payout_ref!!.removePrefix("await:")) }.getOrNull() ?: return@forEach
@@ -461,10 +506,27 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     }
 
     private var lastCallSeen = 0L
+    /** Timing of the last dial, for the Phone log ("USSD 23.4s"). */
+    private var lastTiming = ""
+    private var busySince = 0L
     private fun phoneBusy(): Boolean {
         val inCall = runCatching { context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true }.getOrDefault(false)
         val now = android.os.SystemClock.elapsedRealtime()
-        if (inCall) { lastCallSeen = now; return true }
+        if (inCall) {
+            if (busySince == 0L) busySince = now
+            val mins = (now - busySince) / 60_000
+            if (mins >= 3) {
+                com.wareejiye.system.data.DiagLog.once("incall", "error",
+                    "Phone has reported 'in a call' for $mins+ min — no order can be sent until it clears. Closing any stuck USSD popup.")
+                if (mins == 3L) runCatching { com.wareejiye.system.ussd.UssdAccessibilityService.forceDismissDialog() }
+            }
+            lastCallSeen = now; return true
+        }
+        if (busySince != 0L) {
+            val secs = (now - busySince) / 1000
+            if (secs >= 60) com.wareejiye.system.data.DiagLog.warn("Phone 'in a call' state cleared after ${secs}s — sending resumes")
+            busySince = 0L; com.wareejiye.system.data.DiagLog.clearOnce("incall")
+        }
         return now - lastCallSeen < 3_000L
     }
 

@@ -32,6 +32,36 @@ import kotlinx.coroutines.launch
 class HageMonitorService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loopJob: Job? = null
+    private var watchdogJob: Job? = null
+
+    /**
+     * Restarts the monitor loop when it stops beating (frozen on one step). A frozen loop sends nothing and turns
+     * no new SMS into orders until the app is killed. One send is capped at 60 s (+ ~30 s housekeeping), so 2 min of silence is a freeze.
+     */
+    private suspend fun watchdog() {
+        while (scope.isActive) {
+            delay(15_000)
+            val silent = com.wareejiye.system.data.LoopHealth.silentMs()
+            if (silent < WATCHDOG_MS) continue
+            val step = com.wareejiye.system.data.LoopHealth.step
+            Log.e(TAG, "Monitor loop frozen for ${silent / 1000}s at '$step' — restarting it")
+            com.wareejiye.system.data.LoopHealth.record(this, "Frozen ${silent / 1000}s at '$step' — loop restarted")
+            runCatching { com.wareejiye.system.ussd.UssdAccessibilityService.forceDismissDialog() }
+            val old = loopJob
+            old?.cancel()
+            val stopped = kotlinx.coroutines.withTimeoutOrNull(15_000) { old?.join(); true } == true
+            if (!stopped) {
+                // Stuck in a call that ignores cancellation (it may still hold the USSD lock): restart the whole
+                // app process; START_STICKY brings the service back. Any half-sent order is marked for checking.
+                com.wareejiye.system.data.LoopHealth.record(this, "Loop did not stop — app process restarted")
+                Log.e(TAG, "Monitor loop did not stop — restarting the process")
+                android.os.Process.killProcess(android.os.Process.myPid())
+                return
+            }
+            com.wareejiye.system.data.LoopHealth.beat("restarted")
+            loopJob = scope.launch { runLoop() }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -64,6 +94,7 @@ class HageMonitorService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification(getString(R.string.notify_text)))
         // Never cancel a running loop: it may be in the middle of dialling a bundle.
         if (loopJob?.isActive != true) loopJob = scope.launch { runLoop() }
+        if (watchdogJob?.isActive != true) watchdogJob = scope.launch { watchdog() }
         return START_STICKY
     }
 
@@ -82,6 +113,8 @@ class HageMonitorService : Service() {
         val prefs = SecurePrefs(this)
         val intervalMs = 3000L
 
+        com.wareejiye.system.data.LoopHealth.beat("startup")
+        com.wareejiye.system.data.DiagLog.info("Service started — app ${BuildConfig.VERSION_NAME}, send switch ${if (com.wareejiye.system.data.SendSwitch.isOn(this)) "ON" else "OFF (" + com.wareejiye.system.data.SendSwitch.offReason(this) + ")"}")
         try {
             InboxReplay.replay(this, db)
         } catch (e: Exception) {
@@ -98,6 +131,7 @@ class HageMonitorService : Service() {
         var lastBatchSync = 0L
         var batchSyncJob: kotlinx.coroutines.Job? = null
         while (scope.isActive) {
+            com.wareejiye.system.data.LoopHealth.beat("loop start")
             try {
                 // Every minute: payment SMS in the inbox from the last 30 minutes that the live receiver missed.
                 if (System.currentTimeMillis() - lastReplay > 60_000) {
@@ -110,7 +144,9 @@ class HageMonitorService : Service() {
                     runCatching { com.wareejiye.system.data.BackendSync.restoreOrdersOnce(this, db) }.onFailure { Log.e(TAG, "Order restore failed", it) }
                 }
                 smsReader.pollUnprocessed()
+                com.wareejiye.system.data.LoopHealth.beat("sending queue")
                 exchangeEngine.pollAndProcess {
+                    com.wareejiye.system.data.LoopHealth.beat("after an order")
                     // After each payout: turn any just-arrived SMS into orders and push progress to the
                     // portal (throttled) so a burst of orders appears one-by-one, not all at the batch's end.
                     smsReader.pollUnprocessed()
@@ -134,6 +170,9 @@ class HageMonitorService : Service() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Monitor loop error", e)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                com.wareejiye.system.data.DiagLog.once("looperr", "error", "Monitor loop error at '${com.wareejiye.system.data.LoopHealth.step}'" +
+                    ": ${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}")
             }
             delay(intervalMs)
         }
@@ -164,6 +203,7 @@ class HageMonitorService : Service() {
         private const val TAG = "HageMonitor"
         private const val CHANNEL_ID = "hage_monitor"
         private const val NOTIFICATION_ID = 42
+        private const val WATCHDOG_MS = 2 * 60_000L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, HageMonitorService::class.java))

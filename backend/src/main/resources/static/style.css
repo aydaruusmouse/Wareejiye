@@ -772,3 +772,4 @@ table.stmt td { padding: 9px 20px; } table.stmt tr.total td { border-top: 2px so
   .appctl { grid-template-columns: 1fr; }
   .appctl-row { border-right: 0; border-bottom: 1px dashed var(--line); }
 }
+.log-error td{color:#c0392b}.log-warn td{color:#b7791f}

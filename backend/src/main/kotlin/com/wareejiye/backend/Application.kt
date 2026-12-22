@@ -274,6 +274,7 @@ fun Application.module(cfg: Config) {
                     get("/duplicates") { val (f, t) = call.period(); call.respond(Portal.duplicates(call.parameters["id"]!!, f, t)) }
                     get("/payments") { call.respond(Portal.payments(call.parameters["id"]!!)) }
                     get("/audit") { call.respond(Portal.auditLog(call.parameters["id"]!!)) }
+                    get("/logs") { call.respond(Portal.appLogs(call.parameters["id"]!!)) }
                 }
 
                 get("/payments") { call.respond(Portal.payments(unassignedOnly = call.parameters["unassigned"] == "1")) }

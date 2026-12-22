@@ -53,12 +53,13 @@ object SmsWake {
         if (extras == null) { Log.w(TAG, "Wake-up call skipped: the SIM set in SIM Setting is off or missing"); return }
         try {
             Log.i(TAG, "No payment SMS for ${minutes(ctx)} min — calling $num for ${seconds(ctx)} s")
+            DiagLog.info("Wake-up call to $num (no payment SMS for ${minutes(ctx)} min)")
             telecom.placeCall(Uri.fromParts("tel", num, null), extras)
             // Hang up as soon as a payment SMS arrives (or after the set seconds), so the bundle can be sent.
             val until = now + seconds(ctx) * 1000L
             while (System.currentTimeMillis() < until && p(ctx).getLong("last_payment", 0L) < now && !paymentWaiting()) delay(700)
             @Suppress("DEPRECATION")
-            runCatching { telecom.endCall() }.onFailure { Log.w(TAG, "Could not hang up: ${it.message}") }
+            runCatching { telecom.endCall() }.onFailure { Log.w(TAG, "Could not hang up: ${it.message}"); DiagLog.error("Wake-up call: could not hang up", it) }
             delay(2500)   // let the line free up before any bundle USSD is dialled
         } catch (e: SecurityException) {
             Log.w(TAG, "Call permission missing: ${e.message}")

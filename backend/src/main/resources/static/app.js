@@ -428,6 +428,12 @@ async function loadSub() {
     $$("[data-revoke]").forEach((b) => (b.onclick = async () => { if (await ask({ title: "Sign this phone out?", message: "The phone must sign in again before it can sync.", ok: "Sign out", danger: true })) { await post(`${base}/devices/${b.dataset.revoke}/revoke`); loadSub(); } }));
   }
   if (S.sub === "bactivity") $("#bAuditTable").innerHTML = auditRows(await api(`${base}/audit`));
+  if (S.sub === "blogs") {
+    const rows = await api(`${base}/logs`);
+    $("#bLogTable").innerHTML = `<tr><th>When</th><th>Level</th><th>Phone</th><th>What happened</th></tr>` +
+      (rows.map((l) => `<tr class="log-${esc(l.level)}"><td>${when(l.at)}</td><td>${esc(l.level)}</td><td>${esc(l.phone)}</td><td style="white-space:pre-wrap">${esc(l.message)}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="empty">No phone logs yet — they arrive with the phone's next sync (app 1.9 or later)</td></tr>`);
+  }
   applyTableFilters();
 }
 /** Customers table: show 10 at a time; "View more" adds 10 (search/status filter look at all rows). */

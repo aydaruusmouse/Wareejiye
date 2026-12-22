@@ -7,6 +7,8 @@ import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertIgnore
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
@@ -551,6 +553,16 @@ object Portal {
                 it[payInRef] = t.payInRef.take(64)
             }
         }
+        req.logs.forEach { l ->
+            if (l.id.isNotBlank()) AppLogs.insertIgnore {
+                it[id] = l.id.take(64); it[AppLogs.businessId] = businessId; it[AppLogs.deviceId] = deviceId
+                it[at] = l.at.take(40); it[level] = l.level.take(8); it[message] = l.message.take(1000)
+            }
+        }
+        if (req.logs.isNotEmpty()) {
+            val cutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(30)).toString()
+            AppLogs.deleteWhere { (AppLogs.businessId eq businessId) and (AppLogs.at less cutoff) }
+        }
         req.payouts.forEach { p ->
             if (p.tix.isNotBlank()) Payouts.upsert {
                 it[tix] = p.tix.take(64); it[Payouts.businessId] = businessId; it[recipient] = p.recipient.take(16)
@@ -1029,6 +1041,14 @@ object Portal {
                 "usd_rate" to done.filter { it.currency != "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(),
                 "slsh_rate" to done.filter { it.currency == "SLSH" && it.exchangeRate > 0 }.maxByOrNull { it.createdAt }?.exchangeRate?.toString(), "created_at" to c[Customers.createdAt]
             )
+        }
+    }
+
+    /** The phones' diagnostic log for one business, newest first. */
+    fun appLogs(businessId: String): List<AppLogRow> = transaction {
+        val names = Devices.selectAll().where { Devices.businessId eq businessId }.associate { it[Devices.id] to it[Devices.name] }
+        AppLogs.selectAll().where { AppLogs.businessId eq businessId }.orderBy(AppLogs.at, SortOrder.DESC).limit(1000).map {
+            AppLogRow(it[AppLogs.at], it[AppLogs.level], it[AppLogs.message], names[it[AppLogs.deviceId]] ?: it[AppLogs.deviceId].take(8))
         }
     }
 

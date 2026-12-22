@@ -225,8 +225,16 @@ data class SyncRequest(
     @SerialName("customer_packages") val customerPackages: List<CustomerPackageDto> = emptyList(),
     val packages: List<PackageDto> = emptyList(),
     val sims: List<SimDto> = emptyList(),
-    @SerialName("slsh_per_usd") val slshPerUsd: Double = 0.0
+    @SerialName("slsh_per_usd") val slshPerUsd: Double = 0.0,
+    /** Diagnostic log lines (the phone's last ~300); stored once each by id. */
+    val logs: List<AppLogDto> = emptyList()
 )
+
+@Serializable
+data class AppLogDto(val id: String = "", val at: String = "", val level: String = "", val message: String = "")
+
+@Serializable
+data class AppLogRow(val at: String, val level: String, val message: String, val phone: String)
 
 @Serializable
 data class SyncResponse(val ok: Boolean, val account: AccountDto)

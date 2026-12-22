@@ -175,6 +175,17 @@ object Transactions : Table("transactions") {
  * Every ZAAD payout seen on a phone ("… ayaad u dirtay …"), one row per Tix, synced from the app's
  * payout ledger. Lets the portal catch a double even when the second payout never became an order.
  */
+/** Diagnostic log lines sent by each phone (stalls, waits, send results), shown under Business > Phone logs. */
+object AppLogs : Table("app_logs") {
+    val id = varchar("id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val deviceId = varchar("device_id", 64)
+    val at = varchar("at", 40).index()
+    val level = varchar("level", 8)
+    val message = varchar("message", 1000)
+    override val primaryKey = PrimaryKey(id)
+}
+
 object Payouts : Table("payouts") {
     val tix = varchar("tix", 64)
     val businessId = varchar("business_id", 64).index()
@@ -275,7 +286,7 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Payouts, Receipts, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Payouts, Receipts, AppLogs, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
             )
             Referral.ensureCodes()
         }

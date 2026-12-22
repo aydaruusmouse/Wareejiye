@@ -394,6 +394,7 @@ object BackendSync {
         val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
         return JSONObject()
             .put("app_version", version)
+            .put("logs", DiagLog.all())
             .put("transactions", JSONArray(db.transactionDao().getAll().map { t ->
                 JSONObject().put("id", t.id).put("sender", t.sender).put("recharge", t.recharge)
                     .put("service", t.service).put("price", t.price).put("data", t.data).put("status", t.status)
