@@ -266,11 +266,26 @@ object Exchange {
     fun money(amount: Double, currency: String) =
         if (currency == "USD") "$" + "%,.2f".format(amount) else "SLSH " + "%,.0f".format(amount)
 
-    /** Number as dialled: local 9 digits (252 / 00252 prefix removed). */
+    /** Normal numbers are 8 or 9 digits; a merchant number is 6. */
+    const val NORMAL_MIN = 8
+    const val NORMAL_MAX = 9
+    const val MERCHANT_LEN = 6
+
+    /**
+     * Number as dialled: the local 8- or 9-digit number with the 252 / 00252 country prefix removed. (Not "last 9
+     * digits": that turns an 8-digit number written as 252xxxxxxxx into a wrong 9-digit one.)
+     */
     fun dialNumber(phone: String): String {
         val d = phone.filter { it.isDigit() }
-        return if (d.length > 9 && (d.startsWith("252") || d.startsWith("00252"))) d.takeLast(9) else d
+        return when {
+            d.startsWith("00252") && d.length - 5 >= NORMAL_MIN -> d.drop(5)
+            d.startsWith("252") && d.length - 3 >= NORMAL_MIN -> d.drop(3)
+            else -> d
+        }
     }
+
+    /** Same person's number, whatever prefix either side was written with. */
+    fun sameNumber(a: String, b: String): Boolean = dialNumber(a).let { it.isNotEmpty() && it == dialNumber(b) }
 
     /** USSD amount: SLSH as a whole number, USD with cents only when needed (10 / 10.5 / 10.25). */
     fun ussdAmount(amount: Double, currency: String): String =

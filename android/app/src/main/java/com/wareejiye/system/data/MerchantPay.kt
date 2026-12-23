@@ -20,8 +20,8 @@ object MerchantPay {
     private const val PREFS = "wareejiye_merchant_pay"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** Sender numbers are stored by their last 9 digits (252 / +252 prefixes removed), so any form matches. */
-    private fun key(sender: String): String = sender.filter { it.isDigit() }.takeLast(9)
+    /** Sender numbers are stored as dialled (252 / 00252 prefix removed, 8 or 9 digits), so any form matches. */
+    private fun key(sender: String): String = Exchange.dialNumber(sender)
 
     data class Override(val number: String, val asMerchant: Boolean)
 

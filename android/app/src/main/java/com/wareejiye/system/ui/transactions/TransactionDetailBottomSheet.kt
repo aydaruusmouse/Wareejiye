@@ -493,11 +493,11 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> askPayoutNumber("Merchant number",
-                        "The customer's ZAAD merchant number (short). Paid with the merchant USSD; remembered for this customer.",
-                        saved?.takeIf { it.asMerchant }?.number.orEmpty(), 5) { num -> savePayoutFix(num, asMerchant = true) }
+                        "The customer's 6-digit ZAAD merchant number. Paid with the merchant USSD; remembered for this customer.",
+                        saved?.takeIf { it.asMerchant }?.number.orEmpty(), 6) { num -> savePayoutFix(num, asMerchant = true) }
                     1 -> askPayoutNumber("Payout number",
-                        "A normal ZAAD number that has an account. Remembered for this customer.",
-                        (saved?.takeUnless { it.asMerchant }?.number ?: tx.recharge).ifBlank { tx.sender }, 7) { num -> savePayoutFix(num, asMerchant = false) }
+                        "A normal ZAAD number (8 or 9 digits) that has an account. Remembered for this customer.",
+                        (saved?.takeUnless { it.asMerchant }?.number ?: tx.recharge).ifBlank { tx.sender }, 8) { num -> savePayoutFix(num, asMerchant = false) }
                     2 -> clearPayoutFix()
                 }
             }
@@ -509,7 +509,15 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         val ctx = requireContext()
         lifecycleScope.launch {
             val tx = repo.transaction(txId) ?: return@launch
-            val num = number.filter { it.isDigit() }
+            // A normal number is stored as the 9 digits that are dialled (252 / 00252 prefix removed).
+            val num = if (asMerchant) number.filter { it.isDigit() } else com.wareejiye.system.data.Exchange.dialNumber(number)
+            val ex = com.wareejiye.system.data.Exchange
+            val bad = if (asMerchant) num.length != ex.MERCHANT_LEN else num.length !in ex.NORMAL_MIN..ex.NORMAL_MAX
+            if (bad) {
+                android.widget.Toast.makeText(ctx, if (asMerchant) "A merchant number has 6 digits"
+                    else "A normal ZAAD number has 8 or 9 digits", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
             com.wareejiye.system.data.MerchantPay.set(ctx, tx.sender, num, asMerchant)
             com.wareejiye.system.HageApplication.instance.db.transactionDao().upsert(
                 tx.copy(recharge = num, status = "Pending", failure_reason = null, hold_reason = null, payout_ref = ""))

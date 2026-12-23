@@ -49,7 +49,7 @@ object SmsPaymentParser {
     )
     private val refTxn = Pattern.compile("""Ref\s*:\s*(\d{6,})""", Pattern.CASE_INSENSITIVE)
     /** 252672044499 / 00252… → 672044499 (stored numbers are the local 9 digits). */
-    private fun local(n: String) = if (n.length > 9 && (n.startsWith("252") || n.startsWith("00252"))) n.takeLast(9) else n
+    private fun local(n: String) = com.wareejiye.system.data.Exchange.dialNumber(n)
 
     fun parse(body: String, shortCode: String = "eMoney"): ParsedPayment {
         fun m(p: Pattern) = p.matcher(body).let { if (it.find()) it.group(1) else null }

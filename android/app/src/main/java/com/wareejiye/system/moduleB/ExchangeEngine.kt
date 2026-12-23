@@ -185,15 +185,25 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         // the payout number), the choice is remembered per sender and applied here automatically. The number
         // is written onto the order (recharge) so confirmation and ledger matching use the real payout number.
         val override = com.wareejiye.system.data.MerchantPay.get(context, incoming.sender)
-        val tx0 = if (incoming.recharge.isBlank() && !override?.number.isNullOrBlank()) {
+        // A new order is created with recharge = the sender's own number, so "not changed by hand" means blank OR
+        // the sender itself. (Checking only blank meant the saved number was never used after the first order, and a
+        // merchant customer was then dialled on *205* with their own number — which fails.)
+        fun last9(n: String) = Exchange.dialNumber(n)
+        val untouched = incoming.recharge.isBlank() || last9(incoming.recharge) == last9(incoming.sender)
+        val tx0 = if (untouched && !override?.number.isNullOrBlank() && last9(incoming.recharge) != last9(override!!.number)) {
             db.transactionDao().getById(incoming.id)?.let { db.transactionDao().upsert(it.copy(recharge = override!!.number)) }
-            incoming.copy(recharge = override!!.number)
+            val how = if (override!!.asMerchant) "as a merchant (*205*)" else "to the saved number"
+            addActivity(incoming.id, "Saved payout for ${incoming.sender}: paying ${override.number} $how")
+            com.wareejiye.system.data.DiagLog.info("Order ${incoming.id.take(8)}: saved payout for ${incoming.sender} → ${override.number} $how")
+            incoming.copy(recharge = override.number)
         } else incoming
-        val asMerchant = override?.asMerchant == true
+        // Merchant USSD only when paying the saved merchant number (not if the operator typed another number on this order).
+        val asMerchant = override?.asMerchant == true && last9(tx0.recharge) == last9(override.number)
         val phone = Exchange.dialNumber(tx0.recharge.ifBlank { tx0.sender })
-        // A merchant number is short (5–7 digits); a normal number is the full 9.
-        val minLen = if (asMerchant) 5 else 9
-        if (phone.length < minLen) { fail(tx0, "Not sent: invalid number '$phone'"); return true }
+        // A merchant number is 6 digits; a normal number is 8 or 9.
+        val okLen = if (asMerchant) phone.length == Exchange.MERCHANT_LEN else phone.length in Exchange.NORMAL_MIN..Exchange.NORMAL_MAX
+        if (!okLen) { fail(tx0, "Not sent: invalid number '$phone' (" +
+            (if (asMerchant) "a merchant number has ${Exchange.MERCHANT_LEN} digits" else "a normal number has 8 or 9 digits") + ")"); return true }
 
         // Earlier small payments kept in the customer's balance are paid together with this one.
         val held = heldFor(tx0)
@@ -276,7 +286,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     /** Sends the received money back to the sender from the receiving number (minimum not reached, or Refund tapped). */
     private suspend fun refund(tx: TransactionEntity): Boolean {
         val phone = Exchange.dialNumber(tx.sender)
-        if (phone.length < 9 || tx.price <= 0) { fail(tx, "Refund not sent: invalid number '$phone'"); return true }
+        if (phone.length < Exchange.NORMAL_MIN || tx.price <= 0) { fail(tx, "Refund not sent: invalid number '$phone'"); return true }
         val type = Wallets.receiveType(context)
         val d = dial(tx.id, Wallets.receiveRoute(context, db), type, tx.currency, phone, tx.price, "Refunding") { route ->
             db.transactionDao().getById(tx.id)?.let {
@@ -345,7 +355,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         val tix = m.groupValues[1]
         val cur = when { m.groupValues[2].contains("$") -> "USD"; m.groupValues[2].isNotBlank() -> "SLSH"; else -> channelCurrency ?: return false }
         val amount = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: return false
-        val to = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
+        val to = Exchange.dialNumber(m.groupValues[4])
         if (db.transactionDao().getAll().any { it.payout_ref == tix }) return true   // already used
         val recent = Instant.now().minusSeconds(60L * 60)
         val candidates = (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus("Unsuccessful") +
@@ -359,9 +369,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         }
         fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
         val refund = candidates.firstOrNull { tx -> (tx.failure_reason.orEmpty().contains(AWAIT_REFUND) || tx.failure_reason.orEmpty().contains("Refund not sent") || tx.failure_reason.orEmpty().contains("refund", true)) &&
-            tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender).takeLast(9) == to }
+            tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender) == to }
         val payout = candidates.firstOrNull { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) &&
-            Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }).takeLast(9) == to }
+            Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }) == to }
         val tx = (if (refund != null && refund.failure_reason.orEmpty().contains(AWAIT_REFUND)) refund else payout ?: refund)
             ?: return WalletRefund.confirmFromSms(context, db, to, amount, cur, tix)
         val isRefund = tx == refund
@@ -429,8 +439,8 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
      * of being paid a second time. Each Tix is used once, so two genuine identical sends still work.
      */
     private suspend fun alreadyPaid(phone: String, amount: Double, currency: String): String? {
-        val to = phone.filter { it.isDigit() }.takeLast(9)
-        if (to.length < 5) return null   // 5+ covers a short merchant number as well as a full 9-digit one
+        val to = Exchange.dialNumber(phone)
+        if (to.length < 5) return null   // covers a 6-digit merchant number as well as an 8/9-digit normal one
         val usedTix = db.transactionDao().getAll().mapNotNull { it.payout_ref?.takeIf { r -> r.isNotBlank() } }.toHashSet()
         val cutoff = Instant.now().minusSeconds(6L * 60 * 60)   // only confirmations from the last 6 hours
         for (sms in db.smsDao().getAll()) {                     // newest first
@@ -444,7 +454,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
                 else -> when (sms.phone.filter { it.isDigit() }) { "898" -> "USD"; "222" -> "SLSH"; else -> continue }
             }
             val amt = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: continue
-            val smsTo = m.groupValues[4].filter { it.isDigit() }.takeLast(9)
+            val smsTo = Exchange.dialNumber(m.groupValues[4])
             if (cur == currency && kotlin.math.abs(amt - amount) < 0.005 && smsTo == to) return tix
         }
         return null
@@ -468,7 +478,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
      *    number + amount + currency window against other no-id orders only.
      */
     private suspend fun doubleGuard(tx: TransactionEntity, phone: String, q: Exchange.Quote): String? {
-        val to = phone.filter { it.isDigit() }.takeLast(9)
+        val to = Exchange.dialNumber(phone)
         val payout = Exchange.money(q.amount, q.currency)
         fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
         fun inFlight(o: TransactionEntity) = o.status == "Processing" && o.payout_ref.orEmpty().startsWith("await:")
@@ -490,11 +500,11 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
         // No pay-in Tix: compare only against other no-id orders within a short window (needs a full 9-digit
         // number to tell recipients apart; a short merchant number always carries a pay-in Tix, handled above).
-        if (to.length < 9) return null
+        if (to.length < Exchange.NORMAL_MIN) return null
         val recent = Instant.now().minusSeconds(FALLBACK_DOUBLE_MINUTES * 60)
         (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus(STATUS_TRANSFERRED)).firstOrNull { o ->
             o.id != tx.id && o.isExchange() && payInRef(o) == null && o.payout_currency == q.currency && same(o.payout_amount, q.amount) &&
-                Exchange.dialNumber(o.recharge.ifBlank { o.sender }).takeLast(9) == to &&
+                Exchange.dialNumber(o.recharge.ifBlank { o.sender }) == to &&
                 (inFlight(o) || o.status == STATUS_TRANSFERRED &&
                     runCatching { Instant.parse(o.process_time ?: o.created_at).isAfter(recent) }.getOrDefault(false))
         }?.let {
