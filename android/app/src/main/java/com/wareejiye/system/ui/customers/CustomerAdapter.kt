@@ -73,7 +73,15 @@ class CustomerAdapter(
             // Exchange app: no bundles, so no package or auto-send on the card.
             binding.switchAutoSend.visibility = android.view.View.GONE
             binding.labelNotes.visibility = android.view.View.GONE
-            (binding.textService.parent as? android.view.View)?.visibility = android.view.View.GONE
+            // The old package slot shows the customer's category (its exchange rates apply to them).
+            (binding.textService.parent as? android.view.View)?.visibility = android.view.View.VISIBLE
+            binding.labelService.text = "Category"
+            val cat = com.wareejiye.system.data.CustomerCategories.of(ctx, c.phone)
+            binding.textService.text = cat
+            binding.textProvider.text = ""
+            binding.textService.setTextColor(androidx.core.content.ContextCompat.getColor(ctx,
+                if (com.wareejiye.system.data.CustomerCategories.isDefault(ctx, cat)) com.wareejiye.system.R.color.hage_on_surface
+                else com.wareejiye.system.R.color.hage_primary))
             binding.btnCopySender.setOnClickListener { copyToClipboard(ctx, "Sender", c.phone) }
             binding.btnCopyRecharge.setOnClickListener { copyToClipboard(ctx, "Receive number", c.recharge_number) }
             binding.root.setOnClickListener { onClick(c) }

@@ -56,7 +56,8 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             onQuery = { q -> query = q; shown = PAGE; viewLifecycleOwner.lifecycleScope.launch { refresh() } })
         view.findViewById<FloatingActionButton>(R.id.fab).setOnClickListener {
             viewLifecycleOwner.lifecycleScope.launch {
-                DialogForms.addCustomer(repo, packageChoices(), providerChoices()) {
+                DialogForms.addCustomer(repo, packageChoices(), providerChoices(),
+                    com.wareejiye.system.data.CustomerCategories.all(requireContext())) {
                     viewLifecycleOwner.lifecycleScope.launch { refresh() }
                 }.show(parentFragmentManager, "add_customer")
             }
@@ -73,7 +74,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
 
     /** Customer detail sheet: Sender, Recharge, Status, Notes, Date & Time, with Edit (and Deactivate). */
     private fun showDetail(c: CustomerEntity) {
-        val acts = if (c.balance > 0 || adapter.wallets[c.phone] != null) listOf("Block", "Edit", "Refund balance", "Category") else listOf("Block", "Edit", "Category")
+        val acts = if (c.balance > 0 || adapter.wallets[c.phone] != null) listOf("Block", "Edit", "Refund balance") else listOf("Block", "Edit")
         DetailSheet.newInstance(
             title = c.name?.takeIf { it.isNotBlank() } ?: OperatorPrefs.DEFAULT_BUSINESS,
             status = c.status,
@@ -96,9 +97,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         ).apply {
             onAction = { which ->
                 val host = this@CustomersFragment
-                val label = acts.getOrNull(which)
                 when {
-                    label == "Category" -> host.chooseCategory(c)
                     which == 0 -> host.confirmDeactivate(c)
                     which == 2 -> host.confirmClearBalance(c)
                     else -> host.viewLifecycleOwner.lifecycleScope.launch {
@@ -112,7 +111,9 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                             ?.let { p -> com.wareejiye.system.data.Categories.codeOf(p) }
                             ?.let { code -> com.wareejiye.system.data.Categories.all(host.requireContext(), all)[code] }
                             ?.takeIf { it in choices.keys }.orEmpty()
-                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices()) {
+                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices(),
+                            com.wareejiye.system.data.CustomerCategories.all(host.requireContext()),
+                            com.wareejiye.system.data.CustomerCategories.of(host.requireContext(), c.phone)) {
                             host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
                         }.show(host.parentFragmentManager, "edit_customer")
                     }
@@ -213,23 +214,6 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             .show()
     }
 
-    /** Move the customer to another category (each category has its own exchange rates). */
-    private fun chooseCategory(c: CustomerEntity) {
-        val ctx = requireContext()
-        val cc = com.wareejiye.system.data.CustomerCategories
-        val cats = cc.all(ctx)
-        val now = cats.indexOf(cc.of(ctx, c.phone)).coerceAtLeast(0)
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle("Category for ${c.name?.takeIf { it.isNotBlank() } ?: c.phone}")
-            .setSingleChoiceItems(cats.toTypedArray(), now) { d, w ->
-                cc.set(ctx, c.phone, cats[w])
-                android.widget.Toast.makeText(ctx, "${c.phone} → ${cats[w]} (its rates apply from the next payment)", android.widget.Toast.LENGTH_SHORT).show()
-                d.dismiss()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun showOptions(c: CustomerEntity) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(c.name ?: c.phone)
@@ -259,10 +243,10 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             .groupBy { it.sender }
             .mapValues { (_, txs) -> txs.groupBy { it.currency }.entries.sortedBy { if (it.key == "USD") 0 else 1 }
                 .joinToString(" · ") { (cur, l) -> com.wareejiye.system.data.Exchange.money(l.sumOf { it.price }, cur) } }
-        val changed = newWallets != adapter.wallets
         adapter.wallets = newWallets
         adapter.submitList(rows.take(shown).map { it.first })
-        if (changed) adapter.notifyDataSetChanged()
+        // Redraw every time: a customer's category lives outside the customer record, so the list diff can't see it change.
+        adapter.notifyDataSetChanged()
         footer.update(minOf(shown, rows.size), rows.size)
     }
 

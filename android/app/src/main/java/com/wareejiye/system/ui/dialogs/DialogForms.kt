@@ -37,17 +37,22 @@ object DialogForms {
         repo: HageRepository,
         packages: Map<String, String>,
         providers: List<String>,
+        /** Customer categories (default first); each has its own exchange rates. */
+        categories: List<String>,
         onDone: () -> Unit
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Receive number"),
-            listOf("", "", "")
+            listOf("Name", "Sender phone", "Receive number", "Category"),
+            listOf("", "", "", categories.firstOrNull().orEmpty()),
+            dropdowns = mapOf(3 to categories)
         ).apply {
             onSave = { v ->
+                val appCtx = requireContext().applicationContext
                 requireActivity().lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
                         val sender = v[1].trim()
+                        v.getOrNull(3)?.takeIf { it in categories }?.let { com.wareejiye.system.data.CustomerCategories.set(appCtx, sender, it) }
                         repo.addCustomer(
                             CustomerEntity(
                                 id = SeedData.newId(),
@@ -76,23 +81,28 @@ object DialogForms {
         currentAutoSend: Boolean,
         packages: Map<String, String>,
         providers: List<String>,
+        categories: List<String>,
+        currentCategory: String,
         onDone: () -> Unit
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Receive number", "Notes", "Referred by (phone)"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, existing.notes, existing.referred_by)
+            listOf("Name", "Receive number", "Category", "Notes", "Referred by (phone)"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, currentCategory, existing.notes, existing.referred_by),
+            dropdowns = mapOf(2 to categories)
         ).apply {
             onSave = { v ->
+                val appCtx = requireContext().applicationContext
                 requireActivity().lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
+                        v.getOrNull(2)?.takeIf { it in categories }?.let { com.wareejiye.system.data.CustomerCategories.set(appCtx, existing.phone, it) }
                         repo.saveCustomer(
                             existing.copy(
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim().ifBlank { existing.phone },
-                                notes = v.getOrElse(2) { "" },
+                                notes = v.getOrElse(3) { "" },
                                 // A customer cannot refer themselves; changing the referrer after the bonus is paid is not allowed.
-                                referred_by = v.getOrElse(3) { "" }.filter(Char::isDigit).takeLast(9)
+                                referred_by = v.getOrElse(4) { "" }.filter(Char::isDigit).takeLast(9)
                                     .takeIf { it.length >= 7 && it != existing.phone.filter(Char::isDigit).takeLast(9) && !existing.referral_paid }
                                     ?: existing.referred_by.takeIf { existing.referral_paid }.orEmpty()
                             )
