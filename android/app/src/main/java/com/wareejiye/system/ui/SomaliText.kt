@@ -49,10 +49,24 @@ object SomaliText {
 
     private fun enabled(view: View) = OperatorPrefs(view.context).language == "so"
 
+    /**
+     * Somaliland Somali for every screen text, from assets/somali.tsv ("English<TAB>Somali" per line). That file is
+     * built from tools/somali/Wareejiye-Somali.xlsx — edit the Excel, not this code. It overrides [WORDS].
+     */
+    private val ALL: Map<String, String> by lazy {
+        val m = HashMap(WORDS)
+        runCatching {
+            com.wareejiye.system.HageApplication.instance.assets.open("somali.tsv").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { l -> val i = l.indexOf('\t'); if (i > 0) l.substring(i + 1).trim().takeIf { it.isNotEmpty() }?.let { m[l.substring(0, i).trim()] = it } }
+            }
+        }
+        m
+    }
+
     fun translate(text: String): String {
-        WORDS[text]?.let { return it }
-        val trimmed = text.trimEnd(' ', '▾')
-        WORDS[trimmed]?.let { return text.replace(trimmed, it) }
+        ALL[text]?.let { return it }
+        val trimmed = text.trim().trimEnd(' ', '▾')
+        ALL[trimmed]?.let { return text.replace(trimmed, it) }
         if (text.startsWith("Hello, ")) return "Salaan, " + text.removePrefix("Hello, ")
         return text
     }

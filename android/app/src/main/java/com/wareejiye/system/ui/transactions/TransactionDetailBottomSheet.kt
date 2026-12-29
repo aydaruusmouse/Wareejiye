@@ -186,7 +186,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 val money = com.wareejiye.system.data.Exchange.money(tx.price, tx.currency)
                 val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout actually went through, don't refund." else ""
                 val opts = arrayOf("Refund $money to ${tx.sender}", "Keep $money in the customer's balance", "Cancel only (no money back)")
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                com.wareejiye.system.ui.SoDialog(requireContext())
                     .setTitle("Cancel order — $money not paid out$warn")
                     .setItems(opts) { _, which ->
                         lifecycleScope.launch {
@@ -202,14 +202,14 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             }
             val notSent = tx.status in listOf("Pending", "Invalid", "Unsuccessful") && tx.currency == "SLSH" && tx.price > 0
             if (!notSent) {
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                com.wareejiye.system.ui.SoDialog(requireContext())
                     .setTitle("Cancel order?").setNegativeButton("Back", null)
                     .setPositiveButton("Cancel order") { _, _ -> lifecycleScope.launch { repo.cancel(txId); load() } }.show()
                 return@launch
             }
             val recharge = binding.inputRecharge.text?.toString().orEmpty()
             val amt = "SLSH " + "%,.0f".format(tx.price)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            com.wareejiye.system.ui.SoDialog(requireContext())
                 .setTitle("Cancel order")
                 .setMessage("$amt from ${tx.sender} was not used. The sender is saved as a customer.\n\nRefund the money now, or keep it in their wallet?")
                 .setNeutralButton("Back", null)
@@ -305,7 +305,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                     text = "Refund ${ex.money(tx.price, tx.currency)} to ${tx.sender}"; isAllCaps = false
                     setOnClickListener {
                         val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout already went out, do not refund." else ""
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        com.wareejiye.system.ui.SoDialog(ctx)
                             .setTitle("Refund?")
                             .setMessage("Sends ${ex.money(tx.price, tx.currency)} back to ${tx.sender} from the receiving number.$warn")
                             .setNegativeButton("Back", null)
@@ -334,7 +334,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                         null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                         text = "Mark as already sent (manual)"; isAllCaps = false
                         setOnClickListener {
-                            com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                            com.wareejiye.system.ui.SoDialog(ctx)
                                 .setTitle("Already sent by hand?")
                                 .setMessage("Marks this order as paid outside the system. No money is sent. Use this only if you already paid ${tx.sender} manually.")
                                 .setNegativeButton("Back", null)
@@ -488,7 +488,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             "Change payout number (normal number)"
         )
         if (saved != null) options.add("Clear — pay ${tx.sender} normally")
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("How should ${tx.sender} be paid?")
             .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
@@ -551,7 +551,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val pad = (20 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad / 2, pad, 0); addView(input)
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle(title).setMessage(message).setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save & send") { _, _ ->
@@ -573,7 +573,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             setPadding(pad, pad / 2, pad, 0)
             addView(input)
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("Send now from balance")
             .setMessage("The package price is taken from the customer's balance. Add a reference for this send.")
             .setView(box)

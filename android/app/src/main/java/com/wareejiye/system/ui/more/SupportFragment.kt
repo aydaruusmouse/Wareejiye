@@ -64,7 +64,7 @@ object SupportDialog {
             Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + SupportInfo.WHATSAPP.filter { it.isDigit() })) }
         channel("📞", "Call", SupportInfo.PHONE) { Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + SupportInfo.PHONE)) }
         channel("✉️", "Email", SupportInfo.EMAIL) { Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + SupportInfo.EMAIL)) }
-        dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        dlg = com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("Contact support").setView(col).setNegativeButton("Close", null).create()
         dlg.show()
     }

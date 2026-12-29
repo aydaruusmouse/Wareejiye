@@ -348,7 +348,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
                     setColorFilter(ctx.getColor(com.wareejiye.system.R.color.status_failed))
                     setOnClickListener {
                         val step = ((row.getChildAt(0) as com.google.android.material.textfield.TextInputLayout).editText?.text?.toString().orEmpty()).ifBlank { "this empty step" }
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                        com.wareejiye.system.ui.SoDialog(ctx)
                             .setTitle("Delete step?").setMessage("Remove $step from $title? Save the steps afterwards to keep the change.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Delete") { _, _ -> rows.removeView(row); relabel() }
@@ -463,7 +463,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             addView(android.widget.TextView(ctx).apply { textSize = 12f; setTextColor(ctx.getColor(com.wareejiye.system.R.color.hage_muted))
                 text = if (key == com.wareejiye.system.data.SmsOut.AUTO_BELOW_MIN) "{received} {min} {total} {missing}" else "{amount}" })
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle(title).setView(box)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Default") { _, _ -> out.setTemplate(ctx, key, null); Toast.makeText(ctx, "Default text restored", Toast.LENGTH_SHORT).show() }

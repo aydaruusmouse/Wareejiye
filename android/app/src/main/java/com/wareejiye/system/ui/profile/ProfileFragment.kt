@@ -152,7 +152,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
             listOf(cur, new, conf).forEach { addView(it) }
         }
         fun v(l: com.google.android.material.textfield.TextInputLayout) = l.editText?.text?.toString().orEmpty()
-        val dlg = com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        val dlg = com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("Change password").setView(col)
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create()
         dlg.setOnShowListener {

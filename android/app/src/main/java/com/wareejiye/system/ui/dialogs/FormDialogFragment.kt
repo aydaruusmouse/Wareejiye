@@ -132,7 +132,7 @@ class FormDialogFragment : androidx.appcompat.app.AppCompatDialogFragment() {
                 setTextColor(0xFFDC2626.toInt())
                 strokeColor = android.content.res.ColorStateList.valueOf(0xFFDC2626.toInt())
                 setOnClickListener {
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    com.wareejiye.system.ui.SoDialog(ctx)
                         .setTitle("Delete?").setMessage(deleteMessage)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Delete") { _, _ -> del(); dismiss() }

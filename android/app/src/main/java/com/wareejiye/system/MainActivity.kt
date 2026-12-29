@@ -263,7 +263,7 @@ class MainActivity : AppCompatActivity() {
         }
         pill.setOnClickListener {
             if (!sw.subscriptionOk(this)) {
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                com.wareejiye.system.ui.SoDialog(this)
                     .setTitle("Sending is locked")
                     .setMessage(sw.offReason(this) + "\n\nPayments are still recorded as Pending orders. Sending turns ON automatically after the renewal.")
                     .setPositiveButton("OK", null).show()
@@ -277,7 +277,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             // Turning OFF: payment SMS are still recorded as Pending orders, but nothing is dialled until ON.
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            com.wareejiye.system.ui.SoDialog(this)
                 .setTitle("Turn Wareejiye OFF?")
                 .setMessage("Payment SMS are still recorded as Pending orders, but nothing is dialled until you turn it ON again.")
                 .setNegativeButton("Cancel", null)
@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
             val since = sw.offSince(this@MainActivity)
             val queued = db.transactionDao().getDispatchable().filter { since == null || it.created_at >= since }
             if (queued.isEmpty()) { if (afterOn) sw.setManual(this@MainActivity, true); return@launch }
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this@MainActivity)
+            com.wareejiye.system.ui.SoDialog(this@MainActivity)
                 .setTitle("${queued.size} order(s) came in while sending was off")
                 .setMessage("Send them now, or keep them pending to send one by one from Orders?")
                 .setNegativeButton("Keep pending") { _, _ ->
@@ -370,7 +370,7 @@ class MainActivity : AppCompatActivity() {
 
     fun confirmLogout() {
         binding.drawerLayout.closeDrawer(GravityCompat.START)
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        com.wareejiye.system.ui.SoDialog(this)
             .setTitle("Sign out?")
             .setMessage("You will need to sign in to the cloud again (internet needed) before using the app.")
             .setNegativeButton("Cancel", null)

@@ -80,7 +80,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             status = c.status,
             rows = listOf(
                 DetailRow("Sender", c.phone, copyable = true),
-                DetailRow("Receive number", c.recharge_number, copyable = true),
+                DetailRow("Loo Diraha", c.recharge_number, copyable = true),
                 DetailRow("Status", c.status),
                 DetailRow("Category", com.wareejiye.system.data.CustomerCategories.of(requireContext(), c.phone)),
                 DetailRow("Wallet", adapter.wallets[c.phone]?.let { kept -> if (c.balance != 0.0) "$kept · SLSH " + "%,.0f".format(c.balance) else kept } ?: when {
@@ -140,7 +140,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 listOfNotNull(c.balance.takeIf { it > 0 }?.let { "SLSH " + "%,.0f".format(it) })
             if (parts.isEmpty()) return@launch
             val type = com.wareejiye.system.data.Wallets.receiveType(ctx)
-            MaterialAlertDialogBuilder(requireContext())
+            com.wareejiye.system.ui.SoDialog(requireContext())
                 .setTitle("Refund balance of ${c.phone}?")
                 .setMessage("Send " + parts.joinToString(" + ") + " back to ${c.phone} from the receiving number " +
                     "(${com.wareejiye.system.data.Wallets.label(type)}, using its send steps in Settings). " +
@@ -163,7 +163,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     }
 
     private fun confirmDeactivate(c: CustomerEntity) {
-        MaterialAlertDialogBuilder(requireContext())
+        com.wareejiye.system.ui.SoDialog(requireContext())
             .setTitle("Block ${c.phone}?")
             .setMessage("The customer moves to Blocked Customers. Their next payment becomes a Blocked transaction and no bundle is sent.")
             .setNegativeButton("Cancel", null)
@@ -198,7 +198,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
         repo.allSimRoutes().map { it.sim_no }.filter { it.isNotBlank() }.distinct()
 
     private fun confirmDelete(c: CustomerEntity) {
-        MaterialAlertDialogBuilder(requireContext())
+        com.wareejiye.system.ui.SoDialog(requireContext())
             .setTitle("Delete ${c.phone}?")
             .setMessage("The customer and their package are removed. Their next payment will need manual assignment.")
             .setNegativeButton("Cancel", null)
@@ -215,7 +215,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
     }
 
     private fun showOptions(c: CustomerEntity) {
-        MaterialAlertDialogBuilder(requireContext())
+        com.wareejiye.system.ui.SoDialog(requireContext())
             .setTitle(c.name ?: c.phone)
             .setItems(arrayOf("Block (move to Blocked)")) { _, _ ->
                 viewLifecycleOwner.lifecycleScope.launch {

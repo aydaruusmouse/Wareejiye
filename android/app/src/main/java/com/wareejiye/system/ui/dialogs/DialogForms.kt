@@ -43,7 +43,7 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Receive number", "Category"),
+            listOf("Name", "Sender phone", "Loo Diraha", "Category"),
             listOf("", "", "", categories.firstOrNull().orEmpty()),
             dropdowns = mapOf(3 to categories)
         ).apply {

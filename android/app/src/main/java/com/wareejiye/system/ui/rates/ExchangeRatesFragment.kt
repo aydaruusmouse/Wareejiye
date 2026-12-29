@@ -340,9 +340,9 @@ class ExchangeRatesFragment : Fragment() {
         val ctx = requireContext()
         val cc = com.wareejiye.system.data.CustomerCategories
         val opts = if (cc.isDefault(ctx, name)) arrayOf("Rename") else arrayOf("Rename", "Delete")
-        MaterialAlertDialogBuilder(ctx).setTitle(name).setItems(opts) { _, w ->
+        com.wareejiye.system.ui.SoDialog(ctx).setTitle(name).setItems(opts) { _, w ->
             if (w == 0) categoryNameDialog(name)
-            else MaterialAlertDialogBuilder(ctx).setTitle("Delete '$name'?")
+            else com.wareejiye.system.ui.SoDialog(ctx).setTitle("Delete '$name'?")
                 .setMessage("Its customers go back to '${cc.default(ctx)}' and its rates are removed.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete") { _, _ -> cc.delete(ctx, name); if (cat == name) cat = ""; render() }.show()
@@ -357,7 +357,7 @@ class ExchangeRatesFragment : Fragment() {
             hint = "Category name"
             addView(TextInputEditText(context).apply { setText(old.orEmpty()); setSingleLine() })
         }
-        val dlg = MaterialAlertDialogBuilder(ctx).setTitle(if (old == null) "New category" else "Rename '$old'")
+        val dlg = com.wareejiye.system.ui.SoDialog(ctx).setTitle(if (old == null) "New category" else "Rename '$old'")
             .setView(LinearLayout(ctx).apply { setPadding(dp(20), dp(4), dp(20), 0); addView(input, lp()) })
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
         dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
@@ -369,7 +369,7 @@ class ExchangeRatesFragment : Fragment() {
     }
 
     private fun confirmDelete(r: Exchange.Rate) {
-        MaterialAlertDialogBuilder(requireContext())
+        com.wareejiye.system.ui.SoDialog(requireContext())
             .setTitle("Delete rate?")
             .setMessage(r.label() + "\n\nPayments in this range will wait until another rate covers them.")
             .setNegativeButton("Cancel", null)
@@ -428,7 +428,7 @@ class ExchangeRatesFragment : Fragment() {
             addView(summary, lp(top = 12))
         }
         refreshSummary()
-        val dlg = MaterialAlertDialogBuilder(ctx)
+        val dlg = com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle((if (old == null) (if (usd) "Add dollar rate" else "Add shilling rate") else "Change rate") + " — " +
                 (old?.cat?.ifBlank { null } ?: cat))
             .setView(box)
@@ -454,7 +454,7 @@ class ExchangeRatesFragment : Fragment() {
                 it != old && it.from == dir && new.min < itTop && it.min < newTop
             }
             if (clashes.isEmpty()) { save(); return@setOnClickListener }
-            MaterialAlertDialogBuilder(ctx)
+            com.wareejiye.system.ui.SoDialog(ctx)
                 .setTitle("Range already has a rate")
                 .setMessage("This overlaps:\n" + clashes.joinToString("\n") { "• " + it.label() } + "\n\nReplace with the new rate?")
                 .setNegativeButton("Cancel", null)

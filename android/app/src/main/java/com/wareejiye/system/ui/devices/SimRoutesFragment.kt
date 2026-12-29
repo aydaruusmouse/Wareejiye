@@ -82,7 +82,7 @@ open class SimRoutesFragment : Fragment() {
                 .show(parentFragmentManager, "edit_route")
         }
         adapter.onDelete = { r ->
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            com.wareejiye.system.ui.SoDialog(requireContext())
                 .setTitle("Delete SIM ${r.sim_no}?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete") { _, _ ->

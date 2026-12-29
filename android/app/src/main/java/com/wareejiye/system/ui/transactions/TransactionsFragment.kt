@@ -159,7 +159,7 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
             android.widget.Toast.makeText(ctx, "No Pending exchange orders in this view", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("Mark ${ids.size} as sent manually?")
             .setMessage("$periodLabel: marks ${ids.size} Pending exchange order(s) as paid outside the system. No money is sent. Use this only if you already paid these customers by hand.")
             .setNegativeButton("Back", null)

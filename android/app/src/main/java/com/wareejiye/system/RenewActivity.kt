@@ -183,7 +183,7 @@ class RenewActivity : AppCompatActivity() {
             addView(num); addView(tix)
         }
         fun v(l: TextInputLayout) = l.editText?.text?.toString()?.trim().orEmpty()
-        val dlg = MaterialAlertDialogBuilder(this).setTitle("I paid from another number")
+        val dlg = com.wareejiye.system.ui.SoDialog(this).setTitle("I paid from another number")
             .setMessage("We'll check your payment and add it to your account.")
             .setView(col).setNegativeButton("Cancel", null).setPositiveButton("Send", null).create()
         dlg.setOnShowListener {
@@ -197,7 +197,7 @@ class RenewActivity : AppCompatActivity() {
                     btn.isEnabled = true
                     if (err == null) {
                         dlg.dismiss()
-                        MaterialAlertDialogBuilder(this@RenewActivity).setTitle("Sent ✓")
+                        com.wareejiye.system.ui.SoDialog(this@RenewActivity).setTitle("Sent ✓")
                             .setMessage("Thanks — we'll confirm your payment shortly. You'll get a notification when your subscription is extended.")
                             .setPositiveButton("OK", null).show()
                     } else Toast.makeText(this@RenewActivity, err, Toast.LENGTH_LONG).show()

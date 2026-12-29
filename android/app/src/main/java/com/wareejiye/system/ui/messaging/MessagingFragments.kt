@@ -405,7 +405,7 @@ class UpdatesFragment : LiveListFragment() {
                     addView(Cards.statRow(ctx, name, "${nums.size} numbers  ›").apply {
                         isClickable = true
                         setOnClickListener {
-                            MaterialAlertDialogBuilder(ctx).setTitle(name)
+                            com.wareejiye.system.ui.SoDialog(ctx).setTitle(name)
                                 .setMessage(nums.joinToString(separator = "\n"))
                                 .setNegativeButton("Delete list") { _, _ -> deleteList(name); reload() }
                                 .setPositiveButton("Close", null).show()
@@ -457,7 +457,7 @@ class UpdatesFragment : LiveListFragment() {
 
     private fun showRecipients(ctx: android.content.Context, name: String, msgs: List<SmsMessageEntity>) {
         val lines = msgs.sortedBy { it.direction }.joinToString("\n") { m -> m.phone + "  —  " + com.wareejiye.system.data.SmsOut.statusLabel(m.direction).first }
-        MaterialAlertDialogBuilder(ctx).setTitle(name).setMessage(lines.ifBlank { "No recipients" }).setPositiveButton("Close", null).show()
+        com.wareejiye.system.ui.SoDialog(ctx).setTitle(name).setMessage(lines.ifBlank { "No recipients" }).setPositiveButton("Close", null).show()
     }
 
     override fun onFab() {
@@ -526,7 +526,7 @@ class UpdatesFragment : LiveListFragment() {
             shrink(box)
             fun TextInputLayout.v() = editText?.text?.toString()?.trim().orEmpty()
 
-            MaterialAlertDialogBuilder(ctx)
+            com.wareejiye.system.ui.SoDialog(ctx)
                 .setTitle("New group SMS")
                 .setView(android.widget.ScrollView(ctx).apply { addView(box) })
                 .setNegativeButton("Cancel", null)
@@ -575,7 +575,7 @@ class UpdatesFragment : LiveListFragment() {
             listOfNotNull(c.name?.takeIf { it.isNotBlank() }, numberOf(c), pkgs[c.phone]?.service).joinToString("  ·  ")
         }.toTypedArray()
         val checked = BooleanArray(rows.size)
-        MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("Pick ${if (recharge) "recharge" else "sender"} numbers")
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setNeutralButton("Select all", null)
@@ -594,12 +594,12 @@ class UpdatesFragment : LiveListFragment() {
     /** Confirm, with "Save as list" so these recipients can be reused. */
     private fun confirmGroup(ctx: android.content.Context, campaign: String, simLabel: String, simId: String?, text: String,
                              targets: List<Pair<String, String>>) {
-        MaterialAlertDialogBuilder(ctx)
+        com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle("“$campaign” — send to ${targets.size} numbers?")
             .setMessage("From $simLabel. SMS are sent one by one in the background.\n\nExample:\n${targets.first().second}")
             .setNeutralButton("Save as list") { _, _ ->
                 val input = android.widget.EditText(ctx).apply { hint = "List name (e.g. VIP customers)"; setText(campaign) }
-                MaterialAlertDialogBuilder(ctx).setTitle("Save ${targets.size} numbers as a list")
+                com.wareejiye.system.ui.SoDialog(ctx).setTitle("Save ${targets.size} numbers as a list")
                     .setView(LinearLayout(ctx).apply { val p = Cards.px(ctx, R.dimen.space_lg); setPadding(p, p / 2, p, 0); addView(input) })
                     .setNegativeButton("Cancel") { _, _ -> confirmGroup(ctx, campaign, simLabel, simId, text, targets) }
                     .setPositiveButton("Save") { _, _ ->

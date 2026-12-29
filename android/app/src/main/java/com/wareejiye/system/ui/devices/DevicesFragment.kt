@@ -61,7 +61,7 @@ class DevicesFragment : Fragment() {
             }.show(parentFragmentManager, "edit_device")
         }
         adapter.onDelete = { d ->
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+            com.wareejiye.system.ui.SoDialog(requireContext())
                 .setTitle("Delete ${d.name}?")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Delete") { _, _ ->

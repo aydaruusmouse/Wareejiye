@@ -1,0 +1,632 @@
+Set a new password	Samee erayga sirta ah ee cusub
+🔒  Your password was reset by Wareejiye admin. For your security, choose your own password to continue.	🔒  Erayga sirta ah waxa dib u dejiyay maamulka Wareejiye. Amnigaaga dartii, dooro eray sir ah oo adiga kuu gaar ah si aad u sii wadato.
+Temporary password	Erayga sirta ah ee ku meel gaadhka ah
+New password	Erayga sirta ah ee cusub
+Confirm new password	Xaqiiji erayga sirta ah ee cusub
+Save and continue	Kaydi oo sii wad
+Sign out	Ka bax
+Need help? Contact support	Caawimo ma u baahan tahay? La xidhiidh taageerada
+Welcome back	Ku soo dhawoow mar kale
+Sign in to your Wareejiye business account	Gal akoonkaaga ganacsiga ee Wareejiye
+Business name	Magaca ganacsiga
+Full name	Magaca oo buuxa
+Phone number	Lambarka telefoonka
+Email (optional)	Iimayl (ikhtiyaari)
+Referral code (optional)	Koodhka tixraaca (ikhtiyaari)
+Phone number or email	Lambarka telefoonka ama iimaylka
+Password	Erayga sirta ah
+Confirm password	Xaqiiji erayga sirta ah
+Server address (testing)	Cinwaanka sarifka (tijaabo)
+Sign in	Gal
+New to Wareejiye? Create an account	Ku cusub Wareejiye? Samee akoon
+New accounts are activated after Wareejiye admin approval (7-day free trial)	Akoonnada cusub waxa la shaqaysiiyaa marka maamulka Wareejiye ogolaado (7 maalmood oo tijaabo bilaash ah)
+Payment collector setup	Habaynta qaadaha lacagta
+● ON	● SHIDAN
+Language	Luqadda
+Settings	Habaynta
+Skip	Ka bood
+Next	Xiga
+I already have an account	Akoon baan horeba u lahaa
+Back	Dib u noqo
+Renew subscription	Cusboonaysii rukhsadda
+Details	Faahfaahin
+Resolve invalid order	Xalli dalabka khaldan
+Recharge number	Lambarka shubka
+Service / bundle name	Magaca adeegga / xidhmada
+Resolve & dispatch	Xalli & dir
+Re-send bundle	Dib u dir xidhmada
+Cancel order	Jooji dalabka
+Activity log	Diiwaanka dhaqdhaqaaqa
+Close	Xidh
+Activity	Dhaqdhaqaaq
+Audit	Hubin
+Package category	Qaybta xidhmada
+Assign & validate	Qoondee & xaqiiji
+Re-send	Dib u dir
+Schedule	Jadwal u samee
+Filter transactions	Shaandhee dhaqdhaqaaqyada
+Narrow today's payments	Soo koob lacag-bixinta maanta
+Search	Raadi
+Provider	Bixiye
+Today only	Maanta oo keliya
+Apply filters	Codso shaandhaynta
+Cancel	Ka noqo
+Save	Kaydi
+Renew	Cusboonaysii
+Wallet balance	Hadhaaga jeebka
+Today	Maanta
+Today ▾	Maanta ▾
+ORDERS BY STATUS	DALABAADKA SIDA XAALADDOODA
+Devices	Qalabka
+SIM Routes	Waddooyinka SIM
+Provider A & B balances	Hadhaaga Bixiyaha A & B
+Invoices & Billing	Biilasha & Lacag-qaadista
+Search invoices	Raadi biilasha
+USSD automation	Otomaatiga USSD
+USSD accessibility	Gelitaanka USSD
+Lets Wareejiye answer the USSD confirmation (1) for you	Wareejiye ha kaaga jawaabo xaqiijinta USSD (1)
+Simulate a payment	Tijaabi lacag-bixin
+Creates a test order to check the flow	Waxa uu sameeyaa dalab tijaabo ah si loo hubiyo socodka
+Security pins	Lambarrada sirta ah (PIN)
+AdminPin (merchant)	AdminPin (marchant)
+Receiving number PIN (if different)	PIN-ka lambarka lacagta qaata (haddii uu kala duwan yahay)
+Save rate	Kaydi sarifka
+Unlock to change	Fur si aad wax u beddesho
+Automatic customer SMS	Fariimaha tooska ah ee macaamiisha
+Send SMS from SIM	Ka dir SMS SIM-ka
+Top-up needed (paid too little)	Waa in lacag lagu daro (wax yar ayuu bixiyay)
+Extra kept in wallet	Inta dheeraadka ah waxa lagu hayaa jeebka
+Refund done	Lacagta waa la celiyay
+Cloud sync	Isku-xidhka daruuraha
+Sync now	Hadda isku xidh
+Days left	Maalmaha haray
+Plan	Qorshaha
+Phones allowed	Telefoonnada la oggol yahay
+Account details	Faahfaahinta akoonka
+Subscription	Rukhsadda
+Security	Amniga
+Change password	Beddel erayga sirta ah
+Log out	Ka bax
+Register SIMs	Diiwaangeli SIM-yada
+● ONLINE	● KHADKA KU JIRA
+Support	Taageero
+Get help via WhatsApp, phone, or email	Caawimo ka hel WhatsApp, telefoon ama iimayl
+Chat on WhatsApp	Kula sheekayso WhatsApp
+Call support	Wac taageerada
+Email support	Iimayl u dir taageerada
+Filters below narrow today's payments.	Shaandhooyinka hoose waxay soo koobayaan lacag-bixinta maanta.
+Dismiss	Iska dhaaf
+No records	Wax diiwaan ah ma jiro
+New order	Dalab cusub
+Auto send	Si toos ah u dir
+Sender	Diraha
+Copy sender	Koobiyee diraha
+Receive number	Loo Diraha
+Copy recharge	Koobiyee lambarka shubka
+Package	Xidhmo
+Copy	Koobiyee
+Online	Khadka ku jira
+Delete device	Tirtir qalabka
+SIM No	Lambarka SIM
+Type	Nooca
+Battery	Batari
+Copy password	Koobiyee erayga sirta ah
+Network	Shabakadda
+Service	Adeegga
+Balance	Hadhaaga
+Refresh this SIM's balance	Cusboonaysii hadhaaga SIM-kan
+Recharge	Lambarka shubka
+Add	Ku dar
+Refresh	Cusboonaysii
+Filter	Shaandhee
+Bundle sales console	Konsoolka iibka xidhmooyinka
+Sending transfer…	Lacagta waa la dirayaa…
+The screen unlocks by itself when dialling ends.	Shaashaddu way furmaysaa marka diristu dhammaato.
+Home	Hoyga
+Orders	Dalabaad
+Customers	Macaamiil
+More	Wax kale
+Dashboard	Guddiga
+Exchange rates	Sarifka lacagaha
+Reports	Warbixino
+SIM Setting	Habaynta SIM
+Balance monitor	Ilaaliyaha hadhaaga
+Wareejiye loop is running	Wareejiye wuu shaqaynayaa
+Open app settings	Fur habaynta abka
+Open accessibility	Fur Accessibility
+Types your service PIN into the carrier USSD dialog when the phone cannot send it automatically.	Waxa uu PIN-kaaga ku qoraa shaashadda USSD marka telefoonku si toos ah u diri waayo.
+Enable Wareejiye under Downloaded apps in Accessibility settings.	Ka shid Wareejiye qaybta Downloaded apps ee habaynta Accessibility.
+Battery: Unrestricted	Batari: Xaddidaad la'aan (Unrestricted)
+Step 1 — Trigger (required once)	Tallaabada 1 — Kicin (hal mar oo keliya)
+Step 2 — Allow restricted settings	Tallaabada 2 — Oggolow habaynta xaddidan
+Step 3 — Enable Wareejiye	Tallaabada 3 — Shid Wareejiye
+Phone and notification permissions are required for USSD and the foreground notification.	Oggolaanshaha telefoonka iyo ogeysiisyada ayaa loo baahan yahay USSD iyo ogeysiiska joogtada ah.
+Open navigation	Fur menu-ga
+Close navigation	Xidh menu-ga
+Enter the temporary password	Geli erayga sirta ah ee ku meel gaadhka ah
+At least 8 characters with letters and numbers	Ugu yaraan 8 xaraf oo xarfo iyo tirooyin leh
+Passwords do not match — type them again	Erayada sirta ahi isma laha — mar kale qor
+Choose a different password from the temporary one	Dooro eray sir ah oo ka duwan kan ku meel gaadhka ah
+Saving…	Waa la kaydinayaa…
+Password changed	Erayga sirta ah waa la beddelay
+Temporary password is wrong — try again	Erayga sirta ah ee ku meel gaadhka ah waa khaldan yahay — mar kale isku day
+The temporary password was not accepted — sign out and sign in again.	Erayga sirta ah ee ku meel gaadhka ah lama aqbalin — ka bax oo mar kale gal.
+Collector key (from the admin portal)	Furaha qaadaha (ka hel boorta maamulka)
+Already have an account? Sign in	Akoon ma leedahay? Gal
+Back to sign in	Ku noqo galitaanka
+Admin: set up this phone as payment collector	Maamul: telefoonkan ka dhig qaadaha lacagta
+Enter the collector key	Geli furaha qaadaha
+Enter your full name	Geli magacaaga oo buuxa
+Enter a valid phone number	Geli lambar telefoon oo sax ah
+Enter a valid email	Geli iimayl sax ah
+Password must be at least 8 characters with letters and numbers	Erayga sirta ahi waa inuu ahaadaa ugu yaraan 8 xaraf oo xarfo iyo tirooyin leh
+Passwords do not match	Erayada sirta ahi isma laha
+Enter your phone or email and password	Geli telefoonkaaga ama iimaylkaaga iyo erayga sirta ah
+Creating account…	Akoonka waa la samaynayaa…
+Signing in…	Waa la galayaa…
+Finding server…	Sarifka waa la raadinayaa…
+Account created — waiting for admin approval. You'll be able to send once approved.	Akoonka waa la sameeyay — waxa la sugayaa oggolaanshaha maamulka. Waad diri kartaa marka la oggolaado.
+Home / Dashboard	Hoyga / Guddiga
+Home / Exchange rates	Hoyga / Sarifka lacagaha
+All Transactions	Dhammaan dhaqdhaqaaqyada
+Home / All	Hoyga / Dhammaan
+Customer Lookup	Raadinta macmiilka
+Home / Customer Lookup	Hoyga / Raadinta macmiilka
+Home / Customers	Hoyga / Macaamiil
+Messaging	Fariimaha
+Home / Messaging	Hoyga / Fariimaha
+Home / Reports	Hoyga / Warbixino
+Profile	Xogtayda
+Home / Profile	Hoyga / Xogtayda
+Home / Settings	Hoyga / Habaynta
+Home / Support	Hoyga / Taageero
+Transactions	Dhaqdhaqaaqyo
+My Profile	Xogtayda
+Logout	Ka bax
+🔒 OFF	🔒 DAMAN
+● OFF	● DAMAN
+Successful	Guulaystay
+Unsuccessful	Ma guulaysan
+Account active again — sending is ON	Akoonku mar kale wuu shaqaynayaa — dirista waa SHIDAN
+Sending is locked	Dirista waa xidhan tahay
+Payments are still recorded as Pending orders. Sending turns ON automatically after the renewal.	Lacag-bixinnada weli waxa loo diiwaangeliyaa dalabaad sugaya. Dirista si toos ah ayay u shidmaysaa marka rukhsadda la cusboonaysiiyo.
+Wareejiye is ON	Wareejiye waa SHIDAN yahay
+Turn Wareejiye OFF?	Ma damisaa Wareejiye?
+Payment SMS are still recorded as Pending orders, but nothing is dialled until you turn it ON again.	Fariimaha lacag-bixinta weli waxa loo diiwaangeliyaa dalabaad sugaya, laakiin waxba lama diro ilaa aad mar kale shiddo.
+Turn OFF	Dami
+Wareejiye is OFF	Wareejiye waa DAMAN yahay
+Send them now, or keep them pending to send one by one from Orders?	Ma hadda wada dirtaa, mise ku haynaysaa sugitaanka si aad mid-mid uga dirto Dalabaadka?
+Keep pending	Sii hay iyagoo sugaya
+Send all	Dir dhammaan
+Offline account	Akoon aan khadka ku jirin
+Sign out?	Ma ka baxaysaa?
+You will need to sign in to the cloud again (internet needed) before using the app.	Waa inaad mar kale gashaa daruuraha (internet ayaa loo baahan yahay) ka hor intaanad abka isticmaalin.
+Welcome to Wareejiye	Ku soo dhawoow Wareejiye
+Automatic money exchange. A customer sends you money, Wareejiye pays them back in the other currency at your rate — no typing USSD codes by hand.	Sarif lacageed oo toos ah. Macmiil ayaa lacag kuu soo dira, Wareejiye ayaa lacagta kale ugu celiya sarifkaaga — adiga oo aan gacanta ku qorin koodhadhka USSD.
+Dollar ⇄ Shilling	Doolar ⇄ Shilin
+Reads every payment	Waxa uu akhriyaa lacag-bixin kasta
+When a customer pays your number or merchant, Wareejiye reads the 898 / 222 SMS: who sent it, how much, the time and the Tix.	Marka macmiil lacag u diro lambarkaaga ama marchantkaaga, Wareejiye waxa uu akhriyaa fariinta 898 / 222: cidda soo dirtay, inta ay tahay, waqtiga iyo Tix-ka.
+Needs: SMS permission	Waxa loo baahan yahay: oggolaanshaha SMS
+Pays back at your rate	Waxa uu ku celiyaa sarifkaaga
+Needs: Phone permission + Accessibility	Waxa loo baahan yahay: oggolaanshaha telefoonka + Accessibility
+Rates, balances and history	Sarifyada, hadhaaga iyo taariikhda
+Set several rates; every change is saved with its time. Your Dollar and Shilling balances show on Home.	Samee sarifyo badan; isbeddel kasta waxa lagu kaydiyaa waqtigiisa. Hadhaagaaga Doolarka iyo Shilinka waxay ka muuqdaan Hoyga.
+Needs: internet only for sign-in and sync	Waxa loo baahan yahay: internet oo keliya galitaanka iyo isku-xidhka
+Create an account	Samee akoon
+Read payment SMS and send customer SMS	Akhri fariimaha lacag-bixinta oo u dir fariimaha macaamiisha
+Phone	Telefoon
+Dial the send-money USSD on the right SIM	Ka garaac USSD-ga lacag-dirista SIM-ka saxda ah
+Notifications	Ogeysiisyo
+Show order and sending alerts	Muuji digniinaha dalabaadka iyo dirista
+Allow restricted settings	Oggolow habaynta xaddidan
+Allow permissions	Oggolow oggolaanshaha
+Wareejiye needs these to read payments and pay customers back.	Wareejiye waxa uu u baahan yahay kuwan si uu u akhriyo lacag-bixinnada oo uu macaamiisha ugu celiyo.
+Restricted settings	Habaynta xaddidan
+Needed on Android 13+ for apps installed outside Play Store	Waxa loo baahan yahay Android 13+ abka laga soo dejiyay meel aan ahayn Play Store
+Accessibility service	Adeegga Accessibility
+Reads and answers the USSD screens automatically	Waxa uu si toos ah u akhriyaa oo uga jawaabaa shaashadaha USSD
+Continue	Sii wad
+Allowed ✓	La oggolaaday ✓
+Allow	Oggolow
+On ✓	Shidan ✓
+Turn on	Shid
+Sign in to a business account to renew.	Gal akoon ganacsi si aad u cusboonaysiiso.
+1 year	1 sannad
+1 · Choose a period	1 · Dooro muddada
+2 · Pay with	2 · Ku bixi
+Payment numbers are not set yet — contact support to renew.	Lambarrada lacag-bixinta weli lama dejin — la xidhiidh taageerada si aad u cusboonaysiiso.
+I paid from another number	Lambar kale ayaan ka bixiyay
+Merchant	Marchant
+Pay	Bixi
+Number you paid from	Lambarka aad ka bixisay
+Transaction ID (Tix) from the payment SMS	Aqoonsiga dhaqdhaqaaqa (Tix) ee fariinta lacag-bixinta
+Paid with:	Waxa lagu bixiyay:
+We'll check your payment and add it to your account.	Waanu hubin doonaa lacag-bixintaada oo ku dari doonaa akoonkaaga.
+Send	Dir
+Enter the full number	Geli lambarka oo buuxa
+Enter the transaction ID	Geli aqoonsiga dhaqdhaqaaqa
+Sent ✓	Waa la diray ✓
+Thanks — we'll confirm your payment shortly. You'll get a notification when your subscription is extended.	Mahadsanid — dhawaan ayaanu xaqiijin doonaa lacag-bixintaada. Ogeysiis ayaad heli doontaa marka rukhsaddaada la kordhiyo.
+Pending	Sugaya
+Processing	Socda
+Transferred	La diray
+Refunded	La celiyay
+Invalid	Khaldan
+Scheduled	Jadwalaysan
+Blocked	Xannibay
+Cancelled	La joojiyay
+MANAGE PACKAGES	MAAMUL XIDHMOOYINKA
+Manage Packages	Maamul xidhmooyinka
+Refreshed	Waa la cusboonaysiiyay
+BLOCKED CUSTOMERS	MACAAMIISHA LA XANNIBAY
+Reason	Sababta
+Blocked by	Waxa xannibay
+Date & Time	Taariikhda & waqtiga
+Unblock	Ka qaad xannibaadda
+Date & time	Taariikhda & waqtiga
+Not assigned	Lama qoondayn
+Category	Qaybta
+Receiver	Qaataha
+Price	Qiimaha
+Status	Xaaladda
+Date	Taariikhda
+No transactions for this number	Lambarkan wax dhaqdhaqaaq ah kuma jiraan
+From	Laga soo diray
+Message	Fariin
+No SMS mention this number	Fariin sheegaysa lambarkan ma jirto
+Block	Xannib
+Edit	Wax ka beddel
+Refund balance	Celi hadhaaga
+Notes	Qoraal
+The balance becomes 0 when ZAAD's SMS confirms the refund.	Hadhaagu waxa uu noqonayaa 0 marka fariinta ZAAD ay xaqiijiso celinta.
+Dialling ZAAD refund…	Celinta ZAAD waa la garaacayaa…
+Refund queued — sent from the receiving number	Celinta waa la safeeyay — waxa laga diraya lambarka lacagta qaata
+The customer moves to Blocked Customers. Their next payment becomes a Blocked transaction and no bundle is sent.	Macmiilku waxa uu u wareegayaa Macaamiisha la xannibay. Lacag-bixintiisa xigta waxay noqonaysaa dhaqdhaqaaq la xannibay, waxbana looma diro.
+The customer and their package are removed. Their next payment will need manual assignment.	Macmiilka iyo xidhmadiisa waa la tirtirayaa. Lacag-bixintiisa xigta waxay u baahan doontaa in gacan lagu qoondeeyo.
+Delete	Tirtir
+Block (move to Blocked)	Xannib (u wareeji la xannibay)
+⌄  Load more	⌄  Soo rar wax badan
+Lookup	Raadi
+Operator	Hawlwadeenka
+All	Dhammaan
+PreOrder	Dalab hore
+Sales	Iibka
+Payments with no rate — add one	Lacag-bixin aan sarif lahayn — ku dar mid
+Not transferred — check and resend	Lama dirin — hubi oo dib u dir
+✓ Nothing waiting — everything is up to date.	✓ Waxba ma sugayaan — wax walba waa cusub yihiin.
+Updated	La cusboonaysiiyay
+Not read yet	Weli lama akhriyin
+⚠ Low balance — top up	⚠ Hadhaagu waa yar yahay — ku shub
+No devices connected	Qalab ku xidhan ma jiro
+Yesterday	Shalay
+Last 7 days	7-dii maalmood ee u dambeeyay
+This month	Bishan
+Last month	Bishii hore
+Pick a day or range…	Dooro maalin ama muddo…
+Select day or range	Dooro maalin ama muddo
+Offline	Khadka ka maqan
+MANAGE DEVICES	MAAMUL QALABKA
+SIMs	SIM-yada
+Providers	Bixiyayaasha
+PROVIDER NUMBERS	LAMBARRADA BIXIYAYAASHA
+Numbers you use to top up the main number. Money they send is a top-up: it is not a customer order and is not paid out.	Lambarrada aad ku shubto lambarka weyn. Lacagta ay soo diraan waa shub: ma aha dalab macmiil, laguma celiyo.
+No provider numbers yet. Tap + to add one.	Lambar bixiye weli ma jiro. Riix + si aad mid ugu darto.
+No top-up yet	Weli shub ma jirin
+Topped up today	Maanta waa la shubay
+Last top-up	Shubkii ugu dambeeyay
+Provider number	Lambarka bixiyaha
+Name (optional)	Magaca (ikhtiyaari)
+Add provider number	Ku dar lambar bixiye
+Edit provider number	Wax ka beddel lambarka bixiyaha
+Enter the number	Geli lambarka
+Money from this number will count as a customer order again.	Lacagta lambarkan ka timaada mar kale waxa loo tirinayaa dalab macmiil.
+Remove	Ka saar
+REGISTER SIM	DIIWAANGELI SIM
+Assign SIM routes	Qoondee waddooyinka SIM
+MANAGE SIM	MAAMUL SIM
+Tap 🔄	Riix 🔄
+Block customer	Xannib macmiilka
+Add customer	Ku dar macmiil
+Name	Magaca
+Sender phone	Lambarka diraha
+Edit customer	Wax ka beddel macmiilka
+Add customer package	Ku dar xidhmada macmiilka
+Edit package mapping	Wax ka beddel xidhiidhka xidhmada
+Register device	Diiwaangeli qalab
+Device name	Magaca qalabka
+Subtitle	Cinwaan hoose
+Type (data/evc)	Nooca (data/evc)
+Edit device	Wax ka beddel qalabka
+Battery %	Batari %
+Online (yes/no)	Khadka ku jira (haa/maya)
+SIM number	Lambarka SIM
+Account (phone SIM)	Akoonka (SIM-ka telefoonka)
+SIM phone	Telefoonka SIM
+Register SIM	Diiwaangeli SIM
+Edit SIM route	Wax ka beddel waddada SIM
+No SIM detected — allow Phone permission	SIM lama helin — oggolow oggolaanshaha telefoonka
+Both	Labadaba
+Normal number	Lambar caadi ah
+Send at	Dir waqtiga
+New pre-order	Dalab hore oo cusub
+Send at (date & time)	Dir waqtiga (taariikh & saacad)
+Add invoice	Ku dar biil
+Title	Cinwaan
+Amount	Lacagta
+Reference	Tixraac
+Due	Ku eg
+Delete this item?	Ma tirtirtaa waxan?
+On	Shidan
+Off	Daman
+Data SIM	SIM-ka data
+No data SIM — add one on SIM Routes	SIM data ma jiro — ka dar Waddooyinka SIM
+auto send	si toos ah u dir
+Delete?	Ma tirtirtaa?
+Current password	Erayga sirta ah ee hadda
+Wrong current password	Erayga sirta ah ee hadda waa khaldan yahay
+Leave empty to show everything	Banaan u dhaaf si wax walba u muuqdaan
+Apply	Codso
+Stop payments from this number	Jooji lacag-bixinta lambarkan
+Future payments route to the new recharge number	Lacag-bixinnada mustaqbalka waxay aadayaan lambarka shubka ee cusub
+Create a new customer record	Samee diiwaan macmiil oo cusub
+Bundle pricing and USSD mapping	Qiimaynta xidhmooyinka iyo isku-xidhka USSD
+Link a SIM to a device route	Ku xidh SIM waddo qalab
+Register a USSD-capable device	Diiwaangeli qalab USSD qaban kara
+Queue bundle before payment arrives	Safee xidhmo ka hor inta lacagtu iman
+Manual bundle transfer	Dirista xidhmada gacanta
+Record a billing entry	Diiwaangeli biil
+Use a strong local password	Isticmaal eray sir ah oo adag
+Update password	Cusboonaysii erayga sirta ah
+Fill in the details below	Buuxi faahfaahinta hoose
+Choose date and time	Dooro taariikh iyo waqti
+Select	Dooro
+Paid	La bixiyay
+Phone number (sender or recharge)	Lambarka telefoonka (diraha ama shubka)
+Enter a customer's number to see their transactions and carrier messages.	Geli lambarka macmiil si aad u aragto dhaqdhaqaaqyadiisa iyo fariimaha shirkadda.
+Enter at least 3 digits	Geli ugu yaraan 3 tiro
+Inbox	Sanduuqa fariimaha
+Sent	La diray
+Groups	Kooxo
+All dates	Dhammaan taariikhaha
+Filter SMS	Shaandhee fariimaha
+Number	Lambarka
+Received	La helay
+No SMS received yet.	Weli fariin lama helin.
+Automatic	Toos ah
+Group	Koox
+Failed	Fashilmay
+Nothing sent yet. Automatic messages are switched on in Settings → Customer SMS.	Weli waxba lama dirin. Fariimaha tooska ah waxa laga shidaa Habaynta → Fariimaha macaamiisha.
+SMS permission is needed to send updates	Oggolaanshaha SMS ayaa loo baahan yahay si loo diro warbixinnada
+Campaigns	Ololeyaal
+Delete list	Tirtir liiska
+No campaigns yet. Tap + to send an SMS to a group of customers.	Weli olole ma jiro. Riix + si aad fariin ugu dirto koox macaamiil ah.
+Campaign	Olole
+Delivered	La gaadhsiiyay
+Sent (no delivery report yet)	La diray (weli warbixin gaadhsiin ma jirto)
+Failed / not delivered	Fashilmay / lama gaadhsiin
+Still sending	Weli waa la dirayaa
+No recipients	Qaatayaal ma jiraan
+By filter (package / customers / wallet)	Shaandhayn (xidhmo / macaamiil / jeeb)
+Pick numbers from the list	Ka dooro lambarrada liiska
+Campaign name (e.g. December offer)	Magaca ololaha (tusaale: dalabka Diseembar)
+Recipients	Qaatayaasha
+All packages	Dhammaan xidhmooyinka
+Active	Firfircoon
+Active + Blocked	Firfircoon + La xannibay
+Wallet	Jeebka
+Any	Mid kasta
+Has balance	Hadhaa leh
+Send to	U dir
+Sender numbers	Lambarrada diraha
+Receive numbers	Lambarrada loo diro
+Send from SIM	Ka dir SIM
+Default SIM	SIM-ka caadiga ah
+New group SMS	Fariin koox oo cusub
+Write a message	Qor fariin
+No numbers selected	Lambar lama dooran
+Select all	Dooro dhammaan
+Save as list	U kaydi liis ahaan
+List name (e.g. VIP customers)	Magaca liiska (tusaale: macaamiisha VIP)
+SIM routes on this device are skipped; new orders will stall in Processing.	Waddooyinka SIM ee qalabkan waa laga boodaa; dalabaadka cusub waxay ku istaagi doonaan Socda.
+Payment received but the bundle was not delivered. Open Transactions → Unsuccessful and reSend.	Lacagta waa la helay laakiin xidhmada lama gaadhsiin. Fur Dhaqdhaqaaqyada → Ma guulaysan oo dib u dir.
+Assign a recharge number and bundle so Module B can dispatch.	Qoondee lambarka shubka iyo xidhmada si Module B u diri karo.
+Pick the service whose price matches the amount paid, or cancel.	Dooro adeegga qiimihiisu la mid yahay lacagta la bixiyay, ama jooji.
+No SIM route has qualified for over 15 minutes — check balances and devices.	Waddo SIM ah oo u qalanta ma jirin in ka badan 15 daqiiqo — hubi hadhaaga iyo qalabka.
+All clear	Wax walba waa nadiif
+Balances, devices and today's orders need no action.	Hadhaaga, qalabka iyo dalabaadka maanta wax tallaabo ah uma baahna.
+Syncing…	Waa la isku xidhayaa…
+Synced with server	Waa lala isku xidhay sarifka
+Enter the exchange rate	Geli sarifka lacagta
+Rate saved	Sarifka waa la kaydiyay
+No change	Isbeddel ma jiro
+PIN saved	PIN-ka waa la kaydiyay
+eMoney	Lacag elektaroonig ah
+No transaction created	Dhaqdhaqaaq lama samayn
+SMS wake-up call	Wicitaanka kicinta SMS
+Wake-up call on	Wicitaanka kicinta waa shidan yahay
+Dial	Garaac
+Every (min)	Kasta (daqiiqo)
+Call (sec)	Wicitaanka (ilbiriqsi)
+Last call:	Wicitaankii ugu dambeeyay:
+Not called yet	Weli lama wicin
+Save wake-up call	Kaydi wicitaanka kicinta
+Enter the number to dial	Geli lambarka la garaacayo
+Wake-up call off	Wicitaanka kicinta waa daman yahay
+Edit text	Wax ka beddel qoraalka
+Sending number	Lambarka lacagta dira
+The SIM that pays customers. The receiving SIM and each SIM's type (Merchant / Normal number) are set in SIMs.	SIM-ka macaamiisha lacagta u dira. SIM-ka lacagta qaata iyo nooca SIM kasta (Marchant / Lambar caadi ah) waxa laga dejiyaa SIM-yada.
+Sending SIM	SIM-ka lacagta dira
+Add a SIM in SIMs first	Marka hore SIM ku dar SIM-yada
+Save sending number	Kaydi lambarka lacagta dira
+Choose the sending SIM	Dooro SIM-ka lacagta dira
+Saved — this SIM pays, another receives	Waa la kaydiyay — SIM-kani waa bixiyaa, mid kale ayaa qaata
+Saved — one SIM receives and pays	Waa la kaydiyay — hal SIM ayaa qaata oo bixiya
+USSD steps	Tallaabooyinka USSD
++ Add step	+ Ku dar tallaabo
+Remove step	Ka saar tallaabada
+this empty step	tallaabadan banaan
+Delete step?	Ma tirtirtaa tallaabada?
+Send Shilling (222)	Dir Shilin (222)
+Send Dollar (898)	Dir Doolar (898)
+Check Shilling balance	Hubi hadhaaga Shilinka
+Check Dollar balance	Hubi hadhaaga Doolarka
+Save USSD steps	Kaydi tallaabooyinka USSD
+Step 1 must be a USSD code starting with *	Tallaabada 1 waa inay noqotaa koodh USSD oo ku bilaabma *
+Balance step 1 must be a USSD code starting with *	Tallaabada 1 ee hadhaaga waa inay noqotaa koodh USSD oo ku bilaabma *
+Minimum to receive	Ugu yaraan inta la qaato
+A customer must send at least this before it is exchanged (earlier small payments are added together). 0 = no minimum.	Macmiilku waa inuu soo diraa ugu yaraan intan ka hor inta aan la sarifin (lacag-bixinnadii hore ee yaryar waa la isku daraa). 0 = xad ma jiro.
+Minimum Shilling received	Ugu yaraan Shilinka la qaato
+Minimum Dollar received (e.g. 5)	Ugu yaraan Doolarka la qaato (tusaale: 5)
+Keep in the customer's balance and SMS them to top up	Ku hay hadhaaga macmiilka oo u dir fariin uu ku kordhiyo
+Refund it to the customer automatically	Si toos ah ugu celi macmiilka
+Reminder SMS	Fariinta xasuusinta
+Below minimum SMS	Fariinta ka yar ugu yaraanta
+Save minimum	Kaydi ugu yaraanta
+Minimum saved	Ugu yaraanta waa la kaydiyay
+Exchange	Sarif
+Default	Caadi
+Default text restored	Qoraalkii caadiga ahaa waa la soo celiyay
+Saved	Waa la kaydiyay
+Save PINs	Kaydi PIN-yada
+Not running	Ma shaqaynayo
+Set in the Wareejiye portal	Waxa lagu dejiyaa boorta Wareejiye
+Locked — tap to edit	Waa xidhan yahay — riix si aad wax u beddesho
+Editing — tap to lock	Waa la beddelayaa — riix si aad u xidho
+Need help?	Caawimo ma u baahan tahay?
+Our team helps with sign-in, passwords and setup.	Kooxdayadu waxay ku caawisaa galitaanka, erayada sirta ah iyo habaynta.
+Contact support	La xidhiidh taageerada
+We're here to help with orders, payments and bundles.	Waxaanu halkan u joognaa inaanu kaa caawino dalabaadka, lacag-bixinta iyo xidhmooyinka.
+Contact details coming soon.	Faahfaahinta xidhiidhka dhawaan ayay iman doontaa.
+Synced with the cloud	Waa lala isku xidhay daruuraha
+Payment collector	Qaadaha lacagta
+Wareejiye account	Akoonka Wareejiye
+Collector mode	Habka qaadaha
+Expired	Wuu dhacay
+Expiring soon	Dhawaan ayuu dhacayaa
+Business	Ganacsiga
+Owner	Milkiilaha
+Contact phone	Telefoonka xidhiidhka
+Pays from	Waxa uu ka bixiyaa
+App username	Magaca isticmaalaha abka
+Expires	Wuxuu dhacayaa
+Grace after expiry	Muddada nimcada ka dib dhicitaanka
+Last sync	Isku-xidhkii ugu dambeeyay
+Not yet	Weli ma jiro
+Last error	Khaladkii ugu dambeeyay
+New password (8+ letters and numbers)	Erayga sirta ah ee cusub (8+ xarfo iyo tirooyin)
+Enter your current password	Geli erayga sirta ah ee hadda
+Choose a different password	Dooro eray sir ah oo kale
+All time	Waqtiga oo dhan
+Rates	Sarifyada
+Change history	Taariikhda isbeddellada
+TODAY'S RATES	SARIFKA MAANTA
+Not set yet	Weli lama dejin
+★ SPECIAL	★ GAAR AH
+Change rate	Beddel sarifka
+Delete rate	Tirtir sarifka
+No rate yet — dollars received wait for the operator	Weli sarif ma jiro — doolarka la helo waxa uu sugayaa hawlwadeenka
++  Add dollar rate	+  Ku dar sarifka doolarka
+No rate yet — shillings received wait for the operator	Weli sarif ma jiro — shilinka la helo waxa uu sugayaa hawlwadeenka
++  Add shilling rate	+  Ku dar sarifka shilinka
+Contact support to change this.	La xidhiidh taageerada si aad tan u beddesho.
+Every rate change: what, when and who	Isbeddel kasta oo sarifka: maxay, goorma iyo cidda
+Added	La daray
+Changed	La beddelay
+Deleted	La tirtiray
+By admin	Maamulka
+Period	Muddada
+7 days	7 maalmood
+30 days	30 maalmood
+No changes yet.	Weli isbeddel ma jiro.
+No changes match these filters.	Isbeddel la mid ah shaandhooyinkan ma jiro.
+Before:	Kahor:
+After:	Kadib:
+Showing the newest 100 — narrow the filters to see older ones.	Waxa la muujinayaa 100-ka ugu cusub — soo koob shaandhooyinka si aad u aragto kuwa hore.
++ Category	+ Qayb
+CUSTOMER CATEGORY	QAYBTA MACMIILKA
+Default: every customer not given another category. Long-press a category to rename or delete it.	Caadi: macmiil kasta oo aan qayb kale la siin. Riix oo hay qayb si aad magaceeda u beddesho ama u tirtirto.
+Rename	Magac beddel
+Category name	Magaca qaybta
+New category	Qayb cusub
+Delete rate?	Ma tirtirtaa sarifka?
+Payments in this range will wait until another rate covers them.	Lacag-bixinnada xadkan ku jira waxay sugayaan ilaa sarif kale daboolo.
+From SLSH	Laga bilaabo SLSH
+Up to SLSH	Ilaa SLSH
+Add dollar rate	Ku dar sarifka doolarka
+Add shilling rate	Ku dar sarifka shilinka
+Enter the rate	Geli sarifka
+Must be more than 'From'	Waa inuu ka badnaadaa 'Laga bilaabo'
+Rate added	Sarifka waa la daray
+Rate changed — saved in history	Sarifka waa la beddelay — waxa lagu kaydiyay taariikhda
+Range already has a rate	Xadkani sarif ayuu leeyahay hore
+This overlaps:	Tani waxay la dhacaysaa:
+Replace with the new rate?	Ma ku beddeshaa sarifka cusub?
+Replace	Beddel
+Customers served	Macaamiisha loo adeegay
+Bundle cost	Kharashka xidhmada
+Profit (delivered)	Faa'iidada (la gaadhsiiyay)
+Success rate	Heerka guusha
+BY STATUS	SIDA XAALADDA
+No orders in this period.	Muddadan dalab ma jiro.
+TimedOut	Waqtigu ka dhacay
+BY SERVICE	SIDA ADEEGGA
+Unassigned	Aan la qoondayn
+No delivered bundles in this period.	Muddadan xidhmo la gaadhsiiyay ma jirto.
+Profit	Faa'iido
+Save pre-order	Kaydi dalabka hore
+Search the sender — existing customers fill in the receive number	Raadi diraha — macaamiisha hore waxay buuxiyaan lambarka loo diro
+Send now	Hadda dir
+Save as pending	U kaydi sugaya
+Customer name (new customers)	Magaca macmiilka (macaamiisha cusub)
+Where the money is sent (blank = sender)	Meesha lacagta loo dirayo (banaan = diraha)
+Customer sent	Macmiilku waxa uu soo diray
+Amount received	Lacagta la helay
+Existing customer	Macmiil hore
+New customer — will be saved	Macmiil cusub — waa la kaydin doonaa
+Order sent for processing	Dalabka waa loo diray in la fuliyo
+Order saved as Pending	Dalabka waxa loo kaydiyay Sugaya
+Could not save the order	Dalabka lama kaydin karin
+Order details	Faahfaahinta dalabka
+No activity	Dhaqdhaqaaq ma jiro
+Enter the recharge number	Geli lambarka shubka
+No package is switched on — turn one on in Packages	Xidhmo shidan ma jirto — mid ka shid Xidhmooyinka
+Several categories fit this amount — choose the package category	Qaybo badan ayaa ku haboon lacagtan — dooro qaybta xidhmada
+Cancel only (no money back)	Jooji oo keliya (lacag lama celinayo)
+Cancel order?	Ma joojisaa dalabka?
+Keep in wallet	Ku hay jeebka
+Refund now	Hadda celi
+Received at	Waxa la helay
+Pays back	Waxa uu ku celinayaa
+Rate	Sarifka
+No rate for this amount	Lacagtan sarif uma jiro
+Payout Tix	Tix-ka bixinta
+Refund?	Ma celisaa?
+Refund	Celi
+Refund requested	Celinta waa la codsaday
+Refund queued — sends in a few seconds	Celinta waa la safeeyay — dhawr ilbiriqsi ayay ku diraysaa
+Fix payout number / pay as merchant	Sax lambarka bixinta / u bixi marchant ahaan
+Mark as already sent (manual)	Calaamadee in hore loo diray (gacanta)
+Already sent by hand?	Gacanta ma lagu diray hore?
+Mark as sent	Calaamadee la diray
+Settled manually — no money sent	Gacanta lagu xalliyay — lacag lama dirin
+Customer	Macmiilka
+Bundle & money	Xidhmada & lacagta
+Data	Xog
+Wait for top-up	Sug kordhinta
+Assign & validate	Qoondee & xaqiiji
+Resend	Dib u dir
+Reschedule	Jadwal kale u samee
+Pay as merchant (merchant number)	U bixi marchant ahaan (lambarka marchantka)
+Change payout number (normal number)	Beddel lambarka bixinta (lambar caadi ah)
+Merchant number	Lambarka marchantka
+The customer's 6-digit ZAAD merchant number. Paid with the merchant USSD; remembered for this customer.	Lambarka marchantka ZAAD ee macmiilka (6 tiro). Waxa lagu bixiyaa USSD-ga marchantka; macmiilkan waa loo xasuustaa.
+Payout number	Lambarka bixinta
+A normal ZAAD number (8 or 9 digits) that has an account. Remembered for this customer.	Lambar ZAAD oo caadi ah (8 ama 9 tiro) oo akoon leh. Macmiilkan waa loo xasuustaa.
+A merchant number has 6 digits	Lambarka marchantku waa 6 tiro
+A normal ZAAD number has 8 or 9 digits	Lambarka ZAAD ee caadiga ahi waa 8 ama 9 tiro
+Save & send	Kaydi & dir
+Reference (e.g. receipt no. or reason)	Tixraac (tusaale: lambarka rasiidka ama sababta)
+Send now from balance	Hadda ka dir hadhaaga
+The package price is taken from the customer's balance. Add a reference for this send.	Qiimaha xidhmada waxa laga jarayaa hadhaaga macmiilka. Ku dar tixraac dirintan.
+No Pending exchange orders in this view	Muuqaalkan dalab sarif ah oo sugaya kuma jiro
+All services	Dhammaan adeegyada

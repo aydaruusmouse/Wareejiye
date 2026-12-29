@@ -31,7 +31,7 @@ class OperatorPrefs(context: Context) {
         set(v) = prefs.edit().putString(KEY_CATEGORIES, v.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n")).apply()
 
     var language: String
-        get() = prefs.getString(KEY_LANG, "en") ?: "en"
+        get() = prefs.getString(KEY_LANG, "so") ?: "so"   // Somali (Somaliland) unless English was chosen
         set(v) = prefs.edit().putString(KEY_LANG, v).apply()
 
     fun verifyPassword(plain: String): Boolean {

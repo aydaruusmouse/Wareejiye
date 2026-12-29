@@ -114,7 +114,7 @@ object CustomerHistoryDialog {
             }
             setOnClickListener { dialog.dismiss() }
         })
-        dialog = MaterialAlertDialogBuilder(ctx).setView(root).create()
+        dialog = com.wareejiye.system.ui.SoDialog(ctx).setView(root).create()
         return dialog
     }
 

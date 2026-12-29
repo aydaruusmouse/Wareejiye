@@ -108,7 +108,7 @@ class ProvidersFragment : Fragment() {
         val name = input("Name (optional)", old?.name.orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0)
             addView(phone); addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
-        val d = MaterialAlertDialogBuilder(ctx)
+        val d = com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle(if (old == null) "Add provider number" else "Edit provider number")
             .setView(box)
             .setNegativeButton("Cancel", null)
@@ -126,7 +126,7 @@ class ProvidersFragment : Fragment() {
     }
 
     private fun confirmDelete(p: Providers.Provider) {
-        MaterialAlertDialogBuilder(requireContext())
+        com.wareejiye.system.ui.SoDialog(requireContext())
             .setTitle("Remove ${p.phone}?")
             .setMessage("Money from this number will count as a customer order again.")
             .setNegativeButton("Cancel", null)
