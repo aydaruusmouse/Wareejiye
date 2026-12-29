@@ -411,8 +411,8 @@ Pick numbers from the list	Ka dooro lambarrada liiska
 Campaign name (e.g. December offer)	Magaca ololaha (tusaale: dalabka Diseembar)
 Recipients	Qaatayaasha
 All packages	Dhammaan xidhmooyinka
-Active	Firfircoon
-Active + Blocked	Firfircoon + La xannibay
+Active	Active-Ah
+Active + Blocked	Active-Ah + La xannibay
 Wallet	Jeebka
 Any	Mid kasta
 Has balance	Hadhaa leh
@@ -630,3 +630,11 @@ Send now from balance	Hadda ka dir hadhaaga
 The package price is taken from the customer's balance. Add a reference for this send.	Qiimaha xidhmada waxa laga jarayaa hadhaaga macmiilka. Ku dar tixraac dirintan.
 No Pending exchange orders in this view	Muuqaalkan dalab sarif ah oo sugaya kuma jiro
 All services	Dhammaan adeegyada
+CATEGORIES	QAYBAHA
+Each category has its own exchange rates (Exchange rates). Choose a customer's category in Add / Edit customer.	Qayb kastaa waxay leedahay sarif u gaar ah (Sarifka lacagaha). Qaybta macmiilka waxa laga doortaa Ku dar / Wax ka beddel macmiilka.
+Every customer not in another category	Macmiil kasta oo aan qayb kale ku jirin
+No rates yet	Weli sarif ma jiro
+Edit category	Wax ka beddel qaybta
+Category added	Qaybta waa la daray
+Category saved	Qaybta waa la kaydiyay
+Delete category?	Ma tirtirtaa qaybta?

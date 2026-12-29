@@ -7,17 +7,16 @@ import com.google.android.material.tabs.TabLayoutMediator
 import com.wareejiye.system.R
 import com.wareejiye.system.databinding.FragmentHubBinding
 import com.wareejiye.system.ui.HubPagerAdapter
-import com.wareejiye.system.ui.lookup.CustomerLookupFragment
 
-/** Customers page: customers with their packages, lookup by number, and blocked numbers. */
+/** Customers page: customers, their categories (each with its own exchange rates), and blocked numbers. */
 class CustomersHubFragment : Fragment(R.layout.fragment_hub) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentHubBinding.bind(view)
-        val tabs = listOf("Customers", "Lookup", "Blocked")
+        val tabs = listOf("Customers", "Category", "Blocked")
         val fragments = listOf(
             CustomersFragment(),
-            CustomerLookupFragment.newInstance(),
+            CategoriesFragment(),
             BlockedCustomersFragment()
         )
         binding.viewPager.adapter = HubPagerAdapter(this, fragments)
