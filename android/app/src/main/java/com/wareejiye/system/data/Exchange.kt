@@ -24,14 +24,17 @@ object Exchange {
      * (paid $ = SLSH ÷ sell; the SLSH is matched to the range by its dollar value). 0 = that way is not offered.
      * Old rates with from = "SLSH" have their range in SLSH and use [rate].
      */
-    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double, val sell: Double = 0.0) {
+    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double, val sell: Double = 0.0,
+                    /** Customer category ([CustomerCategories]); blank = the default category. */
+                    val cat: String = "") {
         fun covers(currency: String, amount: Double) =
             from.equals(currency, true) && amount >= min && (max <= 0 || amount <= max)
         fun label(): String {
             val unit = if (from == "USD") "$" else "SLSH "
             val range = if (max > 0) "$unit${fmt(min)} – $unit${fmt(max)}" else "$unit${fmt(min)} and above"
-            if (from == "USD") return "$range  →  receive $: ${"%,.0f".format(rate)} · receive SLSH: ${if (sell > 0) "%,.0f".format(sell) else "off"}"
-            return "$range  →  1 $ = ${"%,.0f".format(rate)} SLSH"
+            val tag = if (cat.isNotBlank()) "[$cat] " else ""
+            if (from == "USD") return "$tag$range  →  receive $: ${"%,.0f".format(rate)} · receive SLSH: ${if (sell > 0) "%,.0f".format(sell) else "off"}"
+            return "$tag$range  →  1 $ = ${"%,.0f".format(rate)} SLSH"
         }
     }
 
@@ -48,12 +51,19 @@ object Exchange {
     /** Wareejiye is an exchange app: every payment is paid back at the saved rate (no bundles). */
     @Suppress("UNUSED_PARAMETER") fun enabled(ctx: Context) = true
 
-    fun rates(ctx: Context): List<Rate> = runCatching {
+    /** Every rate of every customer category. */
+    fun allRates(ctx: Context): List<Rate> = runCatching {
         val arr = JSONArray(prefs(ctx).getString("rates", "[]"))
         (0 until arr.length()).map { i ->
-            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) }
+            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0), it.optString("cat", "")) }
         }.filter { it.rate > 0 || it.sell > 0 }
     }.getOrDefault(emptyList())
+
+    /** Rates of one customer category (blank / default name = the default category's rates). */
+    fun rates(ctx: Context, category: String = ""): List<Rate> {
+        val def = CustomerCategories.isDefault(ctx, category)
+        return allRates(ctx).filter { if (def) CustomerCategories.isDefault(ctx, it.cat) else it.cat == category }
+    }
 
     /** One rate change: when, what (Added / Changed / Deleted), the rate before and after, and who changed it. */
     data class Change(val at: String, val action: String, val before: String, val after: String, val by: String)
@@ -80,11 +90,11 @@ object Exchange {
         it.from == r.from && r.min <= (if (it.max > 0) it.max else Double.MAX_VALUE) && (if (r.max > 0) r.max else Double.MAX_VALUE) >= it.min
     }
 
-    fun addRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) + r); record(ctx, "Added", null, r) }
+    fun addRate(ctx: Context, r: Rate) { saveRates(ctx, allRates(ctx) + r); record(ctx, "Added", null, r) }
     fun updateRate(ctx: Context, old: Rate, new: Rate) {
-        saveRates(ctx, rates(ctx).map { if (it == old) new else it }); record(ctx, "Changed", old, new)
+        saveRates(ctx, allRates(ctx).map { if (it == old) new else it }); record(ctx, "Changed", old, new)
     }
-    fun deleteRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) - r); record(ctx, "Deleted", r, null) }
+    fun deleteRate(ctx: Context, r: Rate) { saveRates(ctx, allRates(ctx) - r); record(ctx, "Deleted", r, null) }
 
     /** Rates the admin set for all businesses (from login/sync). Applied only when the admin saved new ones. */
     fun applyAdminRates(ctx: Context, account: JSONObject) {
@@ -95,7 +105,8 @@ object Exchange {
             Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) } }
             .filter { it.rate > 0 || it.sell > 0 }
         val before = rates(ctx)
-        saveRates(ctx, list)
+        // Admin rates are the default category's; other categories keep their own rates.
+        saveRates(ctx, list + allRates(ctx).filterNot { CustomerCategories.isDefault(ctx, it.cat) })
         prefs(ctx).edit().putString("admin_rates_at", at).apply()
         if (before != list.sortedWith(compareBy({ it.from }, { it.min }))) {
             val arrH = JSONArray().put(JSONObject().put("at", java.time.Instant.now().toString()).put("action", "Set by admin")
@@ -109,7 +120,8 @@ object Exchange {
     fun saveRates(ctx: Context, list: List<Rate>) {
         val arr = JSONArray()
         list.sortedWith(compareBy({ it.from }, { it.min })).forEach {
-            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell))
+            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell)
+                .put("cat", if (CustomerCategories.isDefault(ctx, it.cat)) "" else it.cat))
         }
         prefs(ctx).edit().putString("rates", arr.toString()).apply()
     }
@@ -242,10 +254,13 @@ object Exchange {
      * What the sender gets back: dollars received × rate in SLSH (whole shillings, rounded down),
      * or shillings received ÷ rate in dollars (cents, rounded down). Null when no rate covers the amount.
      */
-    fun quote(ctx: Context, currency: String, amount: Double): Quote? {
+    fun quote(ctx: Context, currency: String, amount: Double, sender: String? = null): Quote? {
         // A direction the portal turned off is not paid automatically — the order waits for the operator.
         if (currency.equals("USD", true) && !usdRateAllowed(ctx)) return null
         if (currency.equals("SLSH", true) && !slshRateAllowed(ctx)) return null
+        // The sender's category rates first; the default category's when none of them covers the amount.
+        val cat = sender?.let { CustomerCategories.of(ctx, it) }.orEmpty()
+        if (!CustomerCategories.isDefault(ctx, cat)) quote(rates(ctx, cat), currency, amount)?.let { return it }
         return quote(rates(ctx), currency, amount)
     }
 

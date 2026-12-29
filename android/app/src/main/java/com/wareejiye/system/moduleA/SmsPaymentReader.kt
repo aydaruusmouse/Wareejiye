@@ -419,7 +419,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
      */
     private suspend fun createExchangeTx(parsed: ParsedPayment, fp: String): String {
         val ex = com.wareejiye.system.data.Exchange
-        val q = ex.quote(com.wareejiye.system.HageApplication.instance, parsed.currency, parsed.amount)
+        val q = ex.quote(com.wareejiye.system.HageApplication.instance, parsed.currency, parsed.amount, parsed.senderNumber)
         val received = ex.money(parsed.amount, parsed.currency)
         val note = if (q != null) "Exchange: received $received" + (parsed.transactionId?.let { " (Tix $it)" } ?: "") +
             " → pays ${ex.money(q.amount, q.currency)} to ${parsed.senderNumber} at rate ${"%,.0f".format(q.rate)}"

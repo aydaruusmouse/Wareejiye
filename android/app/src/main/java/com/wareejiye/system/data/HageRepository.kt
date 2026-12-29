@@ -342,7 +342,7 @@ class HageRepository(private val db: HageRoomDatabase) {
                 )
             )
         }
-        val q = Exchange.quote(ctx, currency, amount)
+        val q = Exchange.quote(ctx, currency, amount, phone)
         val id = UUID.randomUUID().toString()
         val now = Instant.now().toString()
         val received = Exchange.money(amount, currency)

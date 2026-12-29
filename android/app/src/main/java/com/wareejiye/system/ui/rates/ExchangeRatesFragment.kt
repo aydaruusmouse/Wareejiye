@@ -31,6 +31,8 @@ class ExchangeRatesFragment : Fragment() {
     // History filters
     private var histType = "All"
     private var histPeriod = "All time"
+    /** Customer category whose rates are shown and edited. */
+    private var cat = ""
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
@@ -98,11 +100,14 @@ class ExchangeRatesFragment : Fragment() {
         content.removeAllViews()
         if (tab == 1) { renderHistory(); return }
         // Each direction has its own rates and ranges: old two-way rates are split once (dollar range -> shilling range at its rate).
-        Exchange.rates(ctx).let { all -> if (all.any { it.from == "USD" && it.sell > 0 }) Exchange.saveRates(ctx, all.flatMap { r ->
+        Exchange.allRates(ctx).let { all -> if (all.any { it.from == "USD" && it.sell > 0 }) Exchange.saveRates(ctx, all.flatMap { r ->
             if (r.from != "USD" || r.sell <= 0) listOf(r)
-            else listOfNotNull(r.copy(sell = 0.0).takeIf { it.rate > 0 }, Exchange.Rate("SLSH", r.min * r.sell, r.max * r.sell, r.sell, 0.0))
+            else listOfNotNull(r.copy(sell = 0.0).takeIf { it.rate > 0 }, Exchange.Rate("SLSH", r.min * r.sell, r.max * r.sell, r.sell, 0.0, r.cat))
         }) }
-        val rates = Exchange.rates(ctx)
+        val cats = com.wareejiye.system.data.CustomerCategories.all(ctx)
+        if (cat !in cats) cat = cats.first()
+        content.addView(categoryBar(cats), lp(bottom = 10))
+        val rates = Exchange.rates(ctx, cat)
         val buy = rates.filter { it.from == "USD" && it.rate > 0 }.sortedBy { it.min }
         val sell = rates.filter { it.from == "SLSH" && it.rate > 0 }.sortedBy { it.min }
         // The portal can limit a business to one direction (dollar only / shilling only).
@@ -303,6 +308,66 @@ class ExchangeRatesFragment : Fragment() {
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(40))
     }
 
+    /** Category chips: tap to see/edit that category's rates; long-press to rename or delete; "+" adds one. */
+    private fun categoryBar(cats: List<String>): View {
+        val ctx = requireContext()
+        val cc = com.wareejiye.system.data.CustomerCategories
+        val counts = cc.counts(ctx)
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4)) }
+        fun chip(text: String, selected: Boolean, onClick: () -> Unit, onLong: (() -> Unit)? = null) = tv(text, 13f,
+            if (selected) android.graphics.Color.WHITE else c(R.color.hage_on_surface), bold = true).apply {
+            background = rounded(if (selected) c(R.color.hage_primary) else c(R.color.hage_card), 18, c(R.color.hage_card_stroke))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { onClick() }
+            onLong?.let { l -> setOnLongClickListener { l(); true } }
+        }
+        cats.forEachIndexed { i, name ->
+            val n = if (i == 0) null else counts[name] ?: 0
+            row.addView(chip(name + (n?.let { " ($it)" } ?: ""), name == cat, { cat = name; render() }, { manageCategory(name) }),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        }
+        row.addView(chip("+ Category", false, { categoryNameDialog(null) }))
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tv("CUSTOMER CATEGORY", 11f, c(R.color.hage_muted), bold = true).apply { letterSpacing = 0.1f })
+            addView(android.widget.HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+            addView(tv(if (cc.isDefault(ctx, cat)) "Default: every customer not given another category. Long-press a category to rename or delete it."
+                else "Customers in '$cat' get these rates; an amount no '$cat' rate covers uses the ${cats.first()} rates.", 11f, c(R.color.hage_muted)))
+        }
+    }
+
+    private fun manageCategory(name: String) {
+        val ctx = requireContext()
+        val cc = com.wareejiye.system.data.CustomerCategories
+        val opts = if (cc.isDefault(ctx, name)) arrayOf("Rename") else arrayOf("Rename", "Delete")
+        MaterialAlertDialogBuilder(ctx).setTitle(name).setItems(opts) { _, w ->
+            if (w == 0) categoryNameDialog(name)
+            else MaterialAlertDialogBuilder(ctx).setTitle("Delete '$name'?")
+                .setMessage("Its customers go back to '${cc.default(ctx)}' and its rates are removed.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete") { _, _ -> cc.delete(ctx, name); if (cat == name) cat = ""; render() }.show()
+        }.show()
+    }
+
+    /** Add ([old] null) or rename a category. */
+    private fun categoryNameDialog(old: String?) {
+        val ctx = requireContext()
+        val cc = com.wareejiye.system.data.CustomerCategories
+        val input = TextInputLayout(ctx).apply {
+            hint = "Category name"
+            addView(TextInputEditText(context).apply { setText(old.orEmpty()); setSingleLine() })
+        }
+        val dlg = MaterialAlertDialogBuilder(ctx).setTitle(if (old == null) "New category" else "Rename '$old'")
+            .setView(LinearLayout(ctx).apply { setPadding(dp(20), dp(4), dp(20), 0); addView(input, lp()) })
+            .setNegativeButton("Cancel", null).setPositiveButton("Save", null).show()
+        dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.editText?.text?.toString().orEmpty().trim()
+            val err = if (old == null) cc.add(ctx, name) else cc.rename(ctx, old, name)
+            if (err != null) { input.error = err; return@setOnClickListener }
+            cat = name; dlg.dismiss(); render()
+        }
+    }
+
     private fun confirmDelete(r: Exchange.Rate) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("Delete rate?")
@@ -364,7 +429,8 @@ class ExchangeRatesFragment : Fragment() {
         }
         refreshSummary()
         val dlg = MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (old == null) (if (usd) "Add dollar rate" else "Add shilling rate") else "Change rate")
+            .setTitle((if (old == null) (if (usd) "Add dollar rate" else "Add shilling rate") else "Change rate") + " — " +
+                (old?.cat?.ifBlank { null } ?: cat))
             .setView(box)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", null)
@@ -375,14 +441,14 @@ class ExchangeRatesFragment : Fragment() {
                 r <= 0 -> { rate.error = "Enter the rate"; return@setOnClickListener }
                 hi > 0 && hi <= lo -> { max.error = "Must be more than 'From'"; return@setOnClickListener }
             }
-            val new = Exchange.Rate(dir, lo, hi, r, 0.0)
+            val new = Exchange.Rate(dir, lo, hi, r, 0.0, old?.cat ?: if (com.wareejiye.system.data.CustomerCategories.isDefault(ctx, cat)) "" else cat)
             if (new == old) { dlg.dismiss(); return@setOnClickListener }
             fun save() {
                 if (old == null) Exchange.addRate(ctx, new) else Exchange.updateRate(ctx, old, new)
                 Toast.makeText(ctx, if (old == null) "Rate added" else "Rate changed — saved in history", Toast.LENGTH_SHORT).show()
                 dlg.dismiss(); render()
             }
-            val clashes = Exchange.rates(ctx).filter {
+            val clashes = Exchange.rates(ctx, new.cat).filter {
                 val itTop = if (it.max > 0) it.max else Double.MAX_VALUE
                 val newTop = if (new.max > 0) new.max else Double.MAX_VALUE
                 it != old && it.from == dir && new.min < itTop && it.min < newTop

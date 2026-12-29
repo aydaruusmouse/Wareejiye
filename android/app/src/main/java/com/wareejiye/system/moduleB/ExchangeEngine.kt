@@ -68,7 +68,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
     /** Orders that arrived when no rate covered the amount: priced and queued as soon as the operator adds one. */
     private suspend fun releaseWhenRateAdded() {
         db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_NO_RATE }.forEach { tx ->
-            val q = Exchange.quote(context, tx.currency, tx.price) ?: return@forEach
+            val q = Exchange.quote(context, tx.currency, tx.price, tx.sender) ?: return@forEach
             db.transactionDao().upsert(tx.copy(hold_reason = null, failure_reason = null, exchange_rate = q.rate,
                 payout_amount = q.amount, payout_currency = q.currency))
             addActivity(tx.id, "Rate ${"%,.0f".format(q.rate)} added → pays ${Exchange.money(q.amount, q.currency)}")
@@ -208,7 +208,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         // Earlier small payments kept in the customer's balance are paid together with this one.
         val held = heldFor(tx0)
         val total = tx0.price + held.sumOf { it.price }
-        val q = Exchange.quote(context, tx0.currency, total)
+        val q = Exchange.quote(context, tx0.currency, total, tx0.sender)
             ?: if (held.isEmpty() && tx0.payout_amount > 0) Exchange.Quote(tx0.exchange_rate, tx0.payout_amount, tx0.payout_currency) else null
         if (q == null || q.amount <= 0) { fail(tx0, "Not sent: no rate covers ${Exchange.money(total, tx0.currency)}"); return true }
         val min = Exchange.minPayout(context, tx0.currency)   // minimum the customer must send (received currency)
@@ -221,7 +221,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         // Never pay twice: if this order already went out once (it was awaiting ZAAD's SMS) and that
         // confirmation is now in the inbox — a slow SMS that arrived after the timeout, then the order
         // was resent — mark it Transferred from the SMS instead of dialling a second time.
-        if (tx0.payout_ref.orEmpty().startsWith("await:")) alreadyPaid(phone, q.amount, q.currency)?.let { tix ->
+        if (tx0.payout_ref.orEmpty().startsWith("await:")) alreadyPaid(phone, q.amount, q.currency, tx0.sender)?.let { tix ->
             db.transactionDao().getById(tx.id)?.let {
                 db.transactionDao().upsert(it.copy(status = STATUS_TRANSFERRED, process_time = Instant.now().toString(),
                     failure_reason = null, payout_ref = tix, exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency))
@@ -370,8 +370,12 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
         val refund = candidates.firstOrNull { tx -> (tx.failure_reason.orEmpty().contains(AWAIT_REFUND) || tx.failure_reason.orEmpty().contains("Refund not sent") || tx.failure_reason.orEmpty().contains("refund", true)) &&
             tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender) == to }
-        val payout = candidates.firstOrNull { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) &&
-            Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }) == to }
+        // ZAAD names the account holder: a payout to a customer's MERCHANT number (*205*) comes back as
+        // "… u dirtay NAME (252<customer's own number>)", not the merchant number dialled. So the SMS matches
+        // either the payout number or the sender. Orders still waiting are preferred over ones already failed.
+        fun paidTo(tx: TransactionEntity) = Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }) == to || Exchange.dialNumber(tx.sender) == to
+        val payout = candidates.filter { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) && paidTo(tx) }
+            .minByOrNull { if (it.status == "Processing") 0 else 1 }
         val tx = (if (refund != null && refund.failure_reason.orEmpty().contains(AWAIT_REFUND)) refund else payout ?: refund)
             ?: return WalletRefund.confirmFromSms(context, db, to, amount, cur, tix)
         val isRefund = tx == refund
@@ -438,8 +442,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
      * Guards a resend: if ZAAD already confirms the money went out, the order is marked done instead
      * of being paid a second time. Each Tix is used once, so two genuine identical sends still work.
      */
-    private suspend fun alreadyPaid(phone: String, amount: Double, currency: String): String? {
+    private suspend fun alreadyPaid(phone: String, amount: Double, currency: String, sender: String = ""): String? {
         val to = Exchange.dialNumber(phone)
+        val alsoTo = Exchange.dialNumber(sender)   // a merchant payout's SMS names the customer's own number
         if (to.length < 5) return null   // covers a 6-digit merchant number as well as an 8/9-digit normal one
         val usedTix = db.transactionDao().getAll().mapNotNull { it.payout_ref?.takeIf { r -> r.isNotBlank() } }.toHashSet()
         val cutoff = Instant.now().minusSeconds(6L * 60 * 60)   // only confirmations from the last 6 hours
@@ -455,7 +460,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             }
             val amt = m.groupValues[3].replace(",", "").toDoubleOrNull() ?: continue
             val smsTo = Exchange.dialNumber(m.groupValues[4])
-            if (cur == currency && kotlin.math.abs(amt - amount) < 0.005 && smsTo == to) return tix
+            if (cur == currency && kotlin.math.abs(amt - amount) < 0.005 && (smsTo == to || (alsoTo.isNotEmpty() && smsTo == alsoTo))) return tix
         }
         return null
     }

@@ -73,6 +73,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
 
     /** Customer detail sheet: Sender, Recharge, Status, Notes, Date & Time, with Edit (and Deactivate). */
     private fun showDetail(c: CustomerEntity) {
+        val acts = if (c.balance > 0 || adapter.wallets[c.phone] != null) listOf("Block", "Edit", "Refund balance", "Category") else listOf("Block", "Edit", "Category")
         DetailSheet.newInstance(
             title = c.name?.takeIf { it.isNotBlank() } ?: OperatorPrefs.DEFAULT_BUSINESS,
             status = c.status,
@@ -80,6 +81,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 DetailRow("Sender", c.phone, copyable = true),
                 DetailRow("Receive number", c.recharge_number, copyable = true),
                 DetailRow("Status", c.status),
+                DetailRow("Category", com.wareejiye.system.data.CustomerCategories.of(requireContext(), c.phone)),
                 DetailRow("Wallet", adapter.wallets[c.phone]?.let { kept -> if (c.balance != 0.0) "$kept · SLSH " + "%,.0f".format(c.balance) else kept } ?: when {
                     c.balance > 0 -> "SLSH " + "%,.0f".format(c.balance)
                     c.balance < 0 -> "Owes SLSH " + "%,.0f".format(-c.balance)
@@ -89,14 +91,16 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                 DetailRow("Date & Time", formatTime(c.created_at))
             ),
             // Customers can't be deleted from the app — only blocked (and unblocked from the Blocked tab).
-            actions = if (c.balance > 0 || adapter.wallets[c.phone] != null) listOf("Block", "Edit", "Refund balance") else listOf("Block", "Edit"),
+            actions = acts,
             destructive = setOf(0)
         ).apply {
             onAction = { which ->
                 val host = this@CustomersFragment
-                when (which) {
-                    0 -> host.confirmDeactivate(c)
-                    2 -> host.confirmClearBalance(c)
+                val label = acts.getOrNull(which)
+                when {
+                    label == "Category" -> host.chooseCategory(c)
+                    which == 0 -> host.confirmDeactivate(c)
+                    which == 2 -> host.confirmClearBalance(c)
                     else -> host.viewLifecycleOwner.lifecycleScope.launch {
                         // Scope to this screen, not the (already dismissed) detail sheet.
                         val pkg = adapter.packageFor(c.phone)
@@ -206,6 +210,23 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                     refresh()
                 }
             }
+            .show()
+    }
+
+    /** Move the customer to another category (each category has its own exchange rates). */
+    private fun chooseCategory(c: CustomerEntity) {
+        val ctx = requireContext()
+        val cc = com.wareejiye.system.data.CustomerCategories
+        val cats = cc.all(ctx)
+        val now = cats.indexOf(cc.of(ctx, c.phone)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("Category for ${c.name?.takeIf { it.isNotBlank() } ?: c.phone}")
+            .setSingleChoiceItems(cats.toTypedArray(), now) { d, w ->
+                cc.set(ctx, c.phone, cats[w])
+                android.widget.Toast.makeText(ctx, "${c.phone} → ${cats[w]} (its rates apply from the next payment)", android.widget.Toast.LENGTH_SHORT).show()
+                d.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
