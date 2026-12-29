@@ -586,6 +586,7 @@ object Portal {
             Customers.upsert {
                 it[id] = c.id; it[Customers.businessId] = businessId; it[phone] = c.phone; it[name] = c.name
                 it[recharge] = c.recharge; it[status] = c.status; it[notes] = c.notes; it[createdAt] = c.createdAt
+                if (c.category.isNotBlank()) it[Customers.category] = c.category.take(64)
             }
         }
         req.customerPackages.forEach { p ->
@@ -1022,6 +1023,10 @@ object Portal {
             .filter { status.isNullOrBlank() || status == "All" || it.status == status }
             .filter { t -> q.isNullOrBlank() || listOf(t.sender, t.recharge, t.payoutRef, t.failureReason.orEmpty()).any { it.contains(q, true) } }
             .take(1000)
+            .let { list ->
+                val cat = Customers.selectAll().where { Customers.businessId eq businessId }.associate { it[Customers.phone] to it[Customers.category] }
+                list.map { it.copy(category = cat[it.sender].orEmpty()) }
+            }
     }
 
     /** Customers with what they exchanged: orders, $ and SLSH received, money kept in their wallet. */
@@ -1032,7 +1037,7 @@ object Portal {
             val done = l.filter { it.status in DONE }
             val held = l.filter { it.held() }
             mapOf(
-                "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge],
+                "name" to c[Customers.name], "phone" to c[Customers.phone], "recharge" to c[Customers.recharge], "category" to c[Customers.category],
                 "status" to c[Customers.status], "orders" to l.size.toString(),
                 "usd_in" to done.sumOf { it.usdIn() }.toString(), "slsh_in" to done.sumOf { it.slshIn() }.toString(),
                 "usd_held" to held.sumOf { it.usdIn() }.toString(), "slsh_held" to held.sumOf { it.slshIn() }.toString(),

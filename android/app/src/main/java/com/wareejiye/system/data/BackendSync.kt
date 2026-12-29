@@ -424,6 +424,7 @@ object BackendSync {
                 JSONObject().put("id", c.id).put("phone", c.phone).put("name", c.name)
                     .put("recharge_number", c.recharge_number).put("status", c.status).put("notes", c.notes)
                     .put("created_at", c.created_at)
+                    .put("category", CustomerCategories.of(ctx, c.phone))   // its exchange-rate category
             }))
             .put("customer_packages", JSONArray(db.customerPackageDao().getAll().map { p ->
                 JSONObject().put("id", p.id).put("sender", p.sender).put("service", p.service).put("provider", p.provider)

@@ -234,6 +234,8 @@ object Customers : Table("customers") {
     val status = varchar("status", 32)
     val notes = text("notes")
     val createdAt = varchar("created_at", 40)
+    /** Customer category set on the phone (each has its own exchange rates); blank = not sent yet. */
+    val category = varchar("category", 64).default("")
     override val primaryKey = PrimaryKey(id)
 }
 

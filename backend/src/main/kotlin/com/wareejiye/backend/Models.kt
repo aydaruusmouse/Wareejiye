@@ -104,7 +104,9 @@ data class TxDto(
     @SerialName("payout_currency") val payoutCurrency: String = "",
     @SerialName("payout_ref") val payoutRef: String = "",
     @SerialName("hold_reason") val holdReason: String = "",
-    @SerialName("pay_in_ref") val payInRef: String = ""
+    @SerialName("pay_in_ref") val payInRef: String = "",
+    /** Sender's customer category (filled by the portal when listing orders; not sent by the phone). */
+    val category: String = ""
 )
 
 /** One ZAAD payout from the app's payout ledger (every "… ayaad u dirtay …" SMS), one per Tix. */
@@ -176,7 +178,8 @@ data class CustomerDto(
     @SerialName("recharge_number") val recharge: String = "",
     val status: String = "Active",
     val notes: String = "",
-    @SerialName("created_at") val createdAt: String = ""
+    @SerialName("created_at") val createdAt: String = "",
+    val category: String = ""
 )
 
 @Serializable

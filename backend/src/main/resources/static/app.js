@@ -7,6 +7,8 @@ const S = { user: localStorage.getItem("hage_admin_user"), page: "overview", biz
 const money = (n, cur = "USD") => (cur === "SLSH" ? "SLSH " + Number(n || 0).toLocaleString() : "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const num = (n) => Number(n || 0).toLocaleString();
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/** Customer category chip; the default ("Qof caadi ah") plain, others highlighted. Blank = phone not on app 1.13 yet. */
+const catChip = (c) => (!c ? "—" : c === "Qof caadi ah" ? esc(c) : `<span class="wallet-chip">${esc(c)}</span>`);
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "—");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "—");
 const ymd = (d) => d.toISOString().slice(0, 10);
@@ -382,10 +384,10 @@ async function loadSub() {
     const amt = (v, cur) => (cur === "SLSH" ? slsh(v) : usd(v));
     const tix = (r) => (r && !r.startsWith("await:") ? esc(r) : "—");
     const held = { below_minimum: "Kept in wallet", refund_requested: "Refund queued", no_exchange_rate: "No rate", auto_send_off: "Sending off" };
-    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Receive number</th><th class="num">Received</th><th class="num">Rate</th><th class="num">Paid out</th><th>Tix</th><th>Note</th></tr>` +
-      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td>
+    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Receive number</th><th>Category</th><th class="num">Received</th><th class="num">Rate</th><th class="num">Paid out</th><th>Tix</th><th>Note</th></tr>` +
+      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td><td>${catChip(t.category)}</td>
         <td class="num"><b>${amt(t.price, t.currency)}</b>${t.pay_in_ref ? `<div class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.pay_in_ref)}</div>` : ""}</td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td><td class="num">${t.payout_amount ? amt(t.payout_amount, t.payout_currency) : "—"}</td>
-        <td>${tix(t.payout_ref)}</td><td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="9" class="empty">No orders</td></tr>`);
+        <td>${tix(t.payout_ref)}</td><td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No orders</td></tr>`);
   }
   if (S.sub === "duplicates") {
     const groups = await api(`${base}/duplicates?${range()}`);
@@ -415,9 +417,9 @@ async function loadSub() {
     const rows = await api(`${base}/customers`); S.custRows = rows; S.custShow = 10;
     const wallet = (c) => [Number(c.usd_held) ? usd(c.usd_held) : "", Number(c.slsh_held) ? slsh(c.slsh_held) : ""].filter(Boolean).join(" · ");
     const rates = (c) => [c.usd_rate ? `$1 &rarr; ${num(Number(c.usd_rate))}` : "", c.slsh_rate ? `${num(Number(c.slsh_rate))} &rarr; $1` : ""].filter(Boolean).join("<br>");
-    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Receive number</th><th>Orders</th><th class="num">$ received</th><th class="num">SLSH received</th><th>Rate given</th><th>In wallet</th><th>Last order</th><th>Status</th></tr>` +
-      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${esc(c.orders)}</td><td class="num">${usd(c.usd_in)}</td><td class="num">${slsh(c.slsh_in)}</td>
-        <td class="small">${rates(c) || "—"}</td><td>${wallet(c) ? `<span class="wallet-chip">${wallet(c)}</span>` : "—"}</td><td>${when(c.last_at)}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No customers synced yet</td></tr>`);
+    $("#custTable").innerHTML = `<tr><th>Name</th><th>Sender</th><th>Receive number</th><th>Category</th><th>Orders</th><th class="num">$ received</th><th class="num">SLSH received</th><th>Rate given</th><th>In wallet</th><th>Last order</th><th>Status</th></tr>` +
+      (rows.map((c) => `<tr><td>${esc(c.name) || "—"}</td><td>${esc(c.phone)}</td><td>${esc(c.recharge) || "—"}</td><td>${catChip(c.category)}</td><td>${esc(c.orders)}</td><td class="num">${usd(c.usd_in)}</td><td class="num">${slsh(c.slsh_in)}</td>
+        <td class="small">${rates(c) || "—"}</td><td>${wallet(c) ? `<span class="wallet-chip">${wallet(c)}</span>` : "—"}</td><td>${when(c.last_at)}</td><td>${esc(c.status)}</td></tr>`).join("") || `<tr><td colspan="11" class="empty">No customers synced yet</td></tr>`);
   }
   if (S.sub === "bpayments") $("#bPayTable").innerHTML = payRows(await api(`${base}/payments`), false);
   if (S.sub === "devices") {
