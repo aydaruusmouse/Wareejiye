@@ -87,8 +87,8 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Receive number", "Category", "Notes", "Referred by (phone)"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, currentCategory, existing.notes, existing.referred_by),
+            listOf("Name", "Loo Diraha", "Category"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, currentCategory),
             dropdowns = mapOf(2 to categories)
         ).apply {
             onSave = { v ->
@@ -100,11 +100,7 @@ object DialogForms {
                             existing.copy(
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim().ifBlank { existing.phone },
-                                notes = v.getOrElse(3) { "" },
-                                // A customer cannot refer themselves; changing the referrer after the bonus is paid is not allowed.
-                                referred_by = v.getOrElse(4) { "" }.filter(Char::isDigit).takeLast(9)
-                                    .takeIf { it.length >= 7 && it != existing.phone.filter(Char::isDigit).takeLast(9) && !existing.referral_paid }
-                                    ?: existing.referred_by.takeIf { existing.referral_paid }.orEmpty()
+                                // Notes and referrer are no longer edited here: kept as they are.
                             )
                         )
                     }
