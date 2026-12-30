@@ -183,7 +183,7 @@ class TransactionsFragment : Fragment(R.layout.fragment_transactions) {
             repo.allPrices().map { it.service }.filter { it.isNotBlank() }.distinct().sorted()
         com.wareejiye.system.ui.dialogs.FormDialogFragment.newInstance(
             "Filter transactions",
-            listOf("Sender", "Recharge", "Service"),
+            listOf("Sender", "Receiver", "Service"),
             listOf(searchSender, searchRecharge, searchService.ifBlank { "All services" }),
             dropdowns = mapOf(2 to services)
         ).apply {

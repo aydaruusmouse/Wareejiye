@@ -50,7 +50,7 @@ class CustomerLookupFragment : Fragment() {
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         input = TextInputLayout(ctx, null, R.style.HageDialogTextInput).apply {
-            hint = "Phone number (sender or recharge)"
+            hint = "Phone number (sender or receiver)"
             startIconDrawable = ContextCompat.getDrawable(ctx, android.R.drawable.ic_menu_search)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addView(TextInputEditText(context).apply {

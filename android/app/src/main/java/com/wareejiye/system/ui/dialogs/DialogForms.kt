@@ -277,7 +277,7 @@ object DialogForms {
         val defaultAt = fmt.format(java.time.LocalDateTime.now().plusMinutes(10))
         return FormDialogFragment.newInstance(
             "New pre-order",
-            listOf("Sender", "Recharge", "Package", "Send at (date & time)"),
+            listOf("Sender", "Receiver", "Package", "Send at (date & time)"),
             listOf("", "", "", defaultAt),
             dropdowns = if (packages.isEmpty()) emptyMap() else mapOf(2 to packages.keys.toList())
         ).apply {
@@ -304,7 +304,7 @@ object DialogForms {
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             title,
-            listOf("Sender", "Recharge", "Package"),
+            listOf("Sender", "Receiver", "Package"),
             dropdowns = if (packages.isEmpty()) emptyMap() else mapOf(2 to packages.keys.toList())
         ).apply {
             onSave = { v ->

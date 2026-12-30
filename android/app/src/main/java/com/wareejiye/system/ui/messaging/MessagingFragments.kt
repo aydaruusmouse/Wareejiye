@@ -576,7 +576,7 @@ class UpdatesFragment : LiveListFragment() {
         }.toTypedArray()
         val checked = BooleanArray(rows.size)
         com.wareejiye.system.ui.SoDialog(ctx)
-            .setTitle("Pick ${if (recharge) "recharge" else "sender"} numbers")
+            .setTitle("Pick ${if (recharge) "receiver" else "sender"} numbers")
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setNeutralButton("Select all", null)
             .setNegativeButton("Cancel", null)
@@ -653,7 +653,7 @@ class BusinessAlertsFragment : LiveListFragment() {
         val failed = today.count { it.status == "Unsuccessful" }
         if (failed > 0) alerts += Alert("$failed failed deliveries today", "Payment received but the bundle was not delivered. Open Transactions → Unsuccessful and reSend.", "Unsuccessful")
         val awaiting = today.count { it.status == "Pending" && it.hold_reason == HOLD_AWAITING_ASSIGNMENT }
-        if (awaiting > 0) alerts += Alert("$awaiting new customers awaiting assignment", "Assign a recharge number and bundle so Module B can dispatch.", "Pending")
+        if (awaiting > 0) alerts += Alert("$awaiting new customers awaiting assignment", "Assign a receiver number and bundle so Module B can dispatch.", "Pending")
         val invalid = today.count { it.status == "Invalid" }
         if (invalid > 0) alerts += Alert("$invalid payments match no package", "Pick the service whose price matches the amount paid, or cancel.", "Invalid")
         val stuck = today.count {

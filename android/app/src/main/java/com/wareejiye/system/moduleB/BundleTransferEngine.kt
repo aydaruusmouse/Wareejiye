@@ -125,7 +125,7 @@ object BundleUssdDispatcher {
         UssdPinBridge.applyRuntimeUssdTimings(prefs)
 
         if (recharge.length < 9) {
-            return@withContext BundleDispatchResult(false, "Invalid recharge number")
+            return@withContext BundleDispatchResult(false, "Invalid receiver number")
         }
 
         val pin = com.wareejiye.system.data.SimPins.forRoute(context, route)
@@ -242,7 +242,7 @@ class BundleTransferEngine(private val db: HageRoomDatabase, private val context
     private suspend fun processTransaction(tx: TransactionEntity) {
         if (tx.recharge.isBlank() || tx.service.isBlank() || tx.service == "Unknown") {
             db.transactionDao().upsert(tx.copy(hold_reason = HOLD_AWAITING_ASSIGNMENT))
-            addActivity(tx.id, "Missing recharge number or bundle — awaiting operator assignment")
+            addActivity(tx.id, "Missing receiver number or bundle — awaiting operator assignment")
             return
         }
 

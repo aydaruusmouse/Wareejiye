@@ -68,7 +68,7 @@ class TransactionAdapter(
             StatusColors.applyChip(binding.textStatus, tx.status)
             // Coloured status dot with the bundle's first letter.
             binding.textAvatar.background.mutate().setTint(androidx.core.content.ContextCompat.getColor(ctx, StatusColors.textRes(tx.status)))
-            binding.root.setOnLongClickListener { copyToClipboard(ctx, "Recharge", tx.recharge.ifBlank { tx.sender }); true }
+            binding.root.setOnLongClickListener { copyToClipboard(ctx, "Receiver", tx.recharge.ifBlank { tx.sender }); true }
             binding.root.setOnClickListener { onClick(tx) }
         }
     }

@@ -446,7 +446,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         val id = SeedData.newId()
         val now = Instant.now().toString()
         val message = when (hold) {
-            HOLD_AWAITING_ASSIGNMENT -> "Transaction created — awaiting recharge number + bundle assignment"
+            HOLD_AWAITING_ASSIGNMENT -> "Transaction created — awaiting receiver number + bundle assignment"
             HOLD_AUTO_SEND_OFF -> "Transaction created — Auto Send is off, waiting for operator to send"
             else -> reason?.let { "Transaction created with status $status: $it" } ?: "Transaction created with status $status"
         }

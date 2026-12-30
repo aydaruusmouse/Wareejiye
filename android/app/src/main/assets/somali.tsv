@@ -31,7 +31,7 @@ Back	Dib u noqo
 Renew subscription	Cusboonaysii rukhsadda
 Details	Faahfaahin
 Resolve invalid order	Xalli dalabka khaldan
-Recharge number	Lambarka shubka
+Receiver number	Loo Diraha
 Service / bundle name	Magaca adeegga / xidhmada
 Resolve & dispatch	Xalli & dir
 Re-send bundle	Dib u dir xidhmada
@@ -56,7 +56,7 @@ Renew	Cusboonaysii
 Wallet balance	Hadhaaga jeebka
 Today	Maanta
 Today ▾	Maanta ▾
-ORDERS BY STATUS	DALABAADKA SIDA XAALADDOODA
+ORDERS BY STATUS	XAALADA DALABAADKA
 Devices	Qalabka
 SIM Routes	Waddooyinka SIM
 Provider A & B balances	Hadhaaga Bixiyaha A & B
@@ -102,7 +102,7 @@ Auto send	Si toos ah u dir
 Sender	Diraha
 Copy sender	Koobiyee diraha
 Receive number	Loo Diraha
-Copy recharge	Koobiyee lambarka shubka
+Copy receiver	Koobiyee Loo Diraha
 Package	Xidhmo
 Copy	Koobiyee
 Online	Khadka ku jira
@@ -115,7 +115,7 @@ Network	Shabakadda
 Service	Adeegga
 Balance	Hadhaaga
 Refresh this SIM's balance	Cusboonaysii hadhaaga SIM-kan
-Recharge	Lambarka shubka
+Receiver	Loo Diraha
 Add	Ku dar
 Refresh	Cusboonaysii
 Filter	Shaandhee
@@ -183,8 +183,8 @@ Home / Support	Hoyga / Taageero
 Transactions	Dhaqdhaqaaqyo
 My Profile	Xogtayda
 Logout	Ka bax
-🔒 OFF	🔒 DAMAN
-● OFF	● DAMAN
+🔒 OFF	🔒 DAMSAN
+● OFF	● DAMSAN
 Successful	Guulaystay
 Unsuccessful	Ma guulaysan
 Account active again — sending is ON	Akoonku mar kale wuu shaqaynayaa — dirista waa SHIDAN
@@ -194,7 +194,7 @@ Wareejiye is ON	Wareejiye waa SHIDAN yahay
 Turn Wareejiye OFF?	Ma damisaa Wareejiye?
 Payment SMS are still recorded as Pending orders, but nothing is dialled until you turn it ON again.	Fariimaha lacag-bixinta weli waxa loo diiwaangeliyaa dalabaad sugaya, laakiin waxba lama diro ilaa aad mar kale shiddo.
 Turn OFF	Dami
-Wareejiye is OFF	Wareejiye waa DAMAN yahay
+Wareejiye is OFF	Wareejiye waa DAMSAN yahay
 Send them now, or keep them pending to send one by one from Orders?	Ma hadda wada dirtaa, mise ku haynaysaa sugitaanka si aad mid-mid uga dirto Dalabaadka?
 Keep pending	Sii hay iyagoo sugaya
 Send all	Dir dhammaan
@@ -253,12 +253,12 @@ Transferred	La diray
 Refunded	La celiyay
 Invalid	Khaldan
 Scheduled	Jadwalaysan
-Blocked	Xannibay
+Blocked	Xaniban
 Cancelled	La joojiyay
 MANAGE PACKAGES	MAAMUL XIDHMOOYINKA
 Manage Packages	Maamul xidhmooyinka
 Refreshed	Waa la cusboonaysiiyay
-BLOCKED CUSTOMERS	MACAAMIISHA LA XANNIBAY
+BLOCKED CUSTOMERS	MACAAMIISHA XANIBAN
 Reason	Sababta
 Blocked by	Waxa xannibay
 Date & Time	Taariikhda & waqtiga
@@ -266,7 +266,7 @@ Unblock	Ka qaad xannibaadda
 Date & time	Taariikhda & waqtiga
 Not assigned	Lama qoondayn
 Category	Qaybta
-Receiver	Qaataha
+Receiver	Loo Diraha
 Price	Qiimaha
 Status	Xaaladda
 Date	Taariikhda
@@ -281,10 +281,10 @@ Notes	Qoraal
 The balance becomes 0 when ZAAD's SMS confirms the refund.	Hadhaagu waxa uu noqonayaa 0 marka fariinta ZAAD ay xaqiijiso celinta.
 Dialling ZAAD refund…	Celinta ZAAD waa la garaacayaa…
 Refund queued — sent from the receiving number	Celinta waa la safeeyay — waxa laga diraya lambarka lacagta qaata
-The customer moves to Blocked Customers. Their next payment becomes a Blocked transaction and no bundle is sent.	Macmiilku waxa uu u wareegayaa Macaamiisha la xannibay. Lacag-bixintiisa xigta waxay noqonaysaa dhaqdhaqaaq la xannibay, waxbana looma diro.
+The customer moves to Blocked Customers. Their next payment becomes a Blocked transaction and no bundle is sent.	Macmiilku waxa uu u wareegayaa Macaamiisha Xaniban. Lacag-bixintiisa xigta waxay noqonaysaa dhaqdhaqaaq xaniban, waxbana looma diro.
 The customer and their package are removed. Their next payment will need manual assignment.	Macmiilka iyo xidhmadiisa waa la tirtirayaa. Lacag-bixintiisa xigta waxay u baahan doontaa in gacan lagu qoondeeyo.
 Delete	Tirtir
-Block (move to Blocked)	Xannib (u wareeji la xannibay)
+Block (move to Blocked)	Xannib (u wareeji Xaniban)
 ⌄  Load more	⌄  Soo rar wax badan
 Lookup	Raadi
 Operator	Hawlwadeenka
@@ -357,7 +357,7 @@ Reference	Tixraac
 Due	Ku eg
 Delete this item?	Ma tirtirtaa waxan?
 On	Shidan
-Off	Daman
+Off	Damsan
 Data SIM	SIM-ka data
 No data SIM — add one on SIM Routes	SIM data ma jiro — ka dar Waddooyinka SIM
 auto send	si toos ah u dir
@@ -367,7 +367,7 @@ Wrong current password	Erayga sirta ah ee hadda waa khaldan yahay
 Leave empty to show everything	Banaan u dhaaf si wax walba u muuqdaan
 Apply	Codso
 Stop payments from this number	Jooji lacag-bixinta lambarkan
-Future payments route to the new recharge number	Lacag-bixinnada mustaqbalka waxay aadayaan lambarka shubka ee cusub
+Future payments route to the new receiver number	Lacag-bixinnada mustaqbalka waxay aadayaan Loo Diraha ee cusub
 Create a new customer record	Samee diiwaan macmiil oo cusub
 Bundle pricing and USSD mapping	Qiimaynta xidhmooyinka iyo isku-xidhka USSD
 Link a SIM to a device route	Ku xidh SIM waddo qalab
@@ -381,7 +381,7 @@ Fill in the details below	Buuxi faahfaahinta hoose
 Choose date and time	Dooro taariikh iyo waqti
 Select	Dooro
 Paid	La bixiyay
-Phone number (sender or recharge)	Lambarka telefoonka (diraha ama shubka)
+Phone number (sender or receiver)	Lambarka telefoonka (diraha ama loo diraha)
 Enter a customer's number to see their transactions and carrier messages.	Geli lambarka macmiil si aad u aragto dhaqdhaqaaqyadiisa iyo fariimaha shirkadda.
 Enter at least 3 digits	Geli ugu yaraan 3 tiro
 Inbox	Sanduuqa fariimaha
@@ -412,7 +412,7 @@ Campaign name (e.g. December offer)	Magaca ololaha (tusaale: dalabka Diseembar)
 Recipients	Qaatayaasha
 All packages	Dhammaan xidhmooyinka
 Active	Active-Ah
-Active + Blocked	Active-Ah + La xannibay
+Active + Blocked	Active-Ah + Xaniban
 Wallet	Jeebka
 Any	Mid kasta
 Has balance	Hadhaa leh
@@ -429,7 +429,7 @@ Save as list	U kaydi liis ahaan
 List name (e.g. VIP customers)	Magaca liiska (tusaale: macaamiisha VIP)
 SIM routes on this device are skipped; new orders will stall in Processing.	Waddooyinka SIM ee qalabkan waa laga boodaa; dalabaadka cusub waxay ku istaagi doonaan Socda.
 Payment received but the bundle was not delivered. Open Transactions → Unsuccessful and reSend.	Lacagta waa la helay laakiin xidhmada lama gaadhsiin. Fur Dhaqdhaqaaqyada → Ma guulaysan oo dib u dir.
-Assign a recharge number and bundle so Module B can dispatch.	Qoondee lambarka shubka iyo xidhmada si Module B u diri karo.
+Assign a receiver number and bundle so Module B can dispatch.	Qoondee Loo Diraha iyo xidhmada si Module B u diri karo.
 Pick the service whose price matches the amount paid, or cancel.	Dooro adeegga qiimihiisu la mid yahay lacagta la bixiyay, ama jooji.
 No SIM route has qualified for over 15 minutes — check balances and devices.	Waddo SIM ah oo u qalanta ma jirin in ka badan 15 daqiiqo — hubi hadhaaga iyo qalabka.
 All clear	Wax walba waa nadiif
@@ -451,7 +451,7 @@ Last call:	Wicitaankii ugu dambeeyay:
 Not called yet	Weli lama wicin
 Save wake-up call	Kaydi wicitaanka kicinta
 Enter the number to dial	Geli lambarka la garaacayo
-Wake-up call off	Wicitaanka kicinta waa daman yahay
+Wake-up call off	Wicitaanka kicinta waa damsan yahay
 Edit text	Wax ka beddel qoraalka
 Sending number	Lambarka lacagta dira
 The SIM that pays customers. The receiving SIM and each SIM's type (Merchant / Normal number) are set in SIMs.	SIM-ka macaamiisha lacagta u dira. SIM-ka lacagta qaata iyo nooca SIM kasta (Marchant / Lambar caadi ah) waxa laga dejiyaa SIM-yada.
@@ -511,7 +511,6 @@ App username	Magaca isticmaalaha abka
 Expires	Wuxuu dhacayaa
 Grace after expiry	Muddada nimcada ka dib dhicitaanka
 Last sync	Isku-xidhkii ugu dambeeyay
-App version	Nooca app-ka
 Not yet	Weli ma jiro
 Last error	Khaladkii ugu dambeeyay
 New password (8+ letters and numbers)	Erayga sirta ah ee cusub (8+ xarfo iyo tirooyin)
@@ -589,7 +588,7 @@ Order saved as Pending	Dalabka waxa loo kaydiyay Sugaya
 Could not save the order	Dalabka lama kaydin karin
 Order details	Faahfaahinta dalabka
 No activity	Dhaqdhaqaaq ma jiro
-Enter the recharge number	Geli lambarka shubka
+Enter the receiver number	Geli Loo Diraha
 No package is switched on — turn one on in Packages	Xidhmo shidan ma jirto — mid ka shid Xidhmooyinka
 Several categories fit this amount — choose the package category	Qaybo badan ayaa ku haboon lacagtan — dooro qaybta xidhmada
 Cancel only (no money back)	Jooji oo keliya (lacag lama celinayo)
@@ -639,3 +638,4 @@ Edit category	Wax ka beddel qaybta
 Category added	Qaybta waa la daray
 Category saved	Qaybta waa la kaydiyay
 Delete category?	Ma tirtirtaa qaybta?
+App version	Nooca app-ka

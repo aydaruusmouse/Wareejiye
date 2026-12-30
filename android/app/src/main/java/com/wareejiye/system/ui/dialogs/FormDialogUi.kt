@@ -23,7 +23,7 @@ object FormDialogUi {
         title.contains("customer", ignoreCase = true) && title.contains("block", ignoreCase = true) ->
             FormMeta("Stop payments from this number", R.drawable.ic_form_block, "Block")
         title.startsWith("Edit customer", ignoreCase = true) ->
-            FormMeta("Future payments route to the new recharge number", R.drawable.ic_form_person)
+            FormMeta("Future payments route to the new receiver number", R.drawable.ic_form_person)
         title.contains("customer", ignoreCase = true) ->
             FormMeta("Create a new customer record", R.drawable.ic_form_person)
         title.contains("package", ignoreCase = true) ->
@@ -210,7 +210,7 @@ object FormDialogUi {
         hint.contains("price", true) || hint.contains("amount", true) || hint.contains("balance", true) -> "ex: 1"
         hint.contains("data", true) -> "ex: 1200"
         hint.contains("SIM", true) || hint.contains("phone", true) || hint.contains("sender", true) ||
-            hint.contains("recharge", true) || hint.contains("receive", true) -> "e.g. 63xxxxxxx"
+            hint.contains("receive", true) -> "e.g. 63xxxxxxx"
         else -> hint
     }
 
@@ -218,7 +218,7 @@ object FormDialogUi {
         val res = when {
             hint.contains("phone", ignoreCase = true) ||
                 hint.contains("sender", ignoreCase = true) ||
-                hint.contains("recharge", ignoreCase = true) ||
+                hint.contains("receive", ignoreCase = true) ||
                 hint.contains("SIM", ignoreCase = true) ->
                 android.R.drawable.ic_menu_call
             hint.contains("name", ignoreCase = true) ->
@@ -251,7 +251,7 @@ object FormDialogUi {
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         hint.contains("phone", ignoreCase = true) ||
             hint.contains("sender", ignoreCase = true) ||
-            hint.contains("recharge", ignoreCase = true) ||
+            hint.contains("receive", ignoreCase = true) ||
             hint.contains("SIM", ignoreCase = true) ->
             InputType.TYPE_CLASS_PHONE
         else -> InputType.TYPE_CLASS_TEXT

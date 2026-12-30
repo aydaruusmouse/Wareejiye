@@ -25,10 +25,10 @@ object SomaliText {
         "Reseller balance" to "Haraaga iibiyaha", "Today" to "Maanta", "Yesterday" to "Shalay",
         "Last 7 days" to "7-dii maalmood ee la soo dhaafay", "This month" to "Bishan", "Last month" to "Bishii hore",
         "Pick a day or range…" to "Dooro maalin ama muddo…", "Sales" to "Iibka", "Pending" to "Sugaya",
-        "Processing" to "Socda", "Unsuccessful" to "Ma guulaysan", "Invalid" to "Khaldan", "Blocked" to "Xannibay",
+        "Processing" to "Socda", "Unsuccessful" to "Ma guulaysan", "Invalid" to "Khaldan", "Blocked" to "Xaniban",
         "Successful" to "Guulaystay", "Transferred" to "La wareejiyay", "Refunded" to "La celiyay", "Exchange" to "Sarif", "Scheduled" to "La qorsheeyay", "All" to "Dhammaan",
         // Lists & cards
-        "Sender" to "Diraha", "Recharge" to "Lambarka shubka", "Price" to "Qiimaha", "Service" to "Adeegga",
+        "Sender" to "Diraha", "Receiver" to "Loo Diraha", "Price" to "Qiimaha", "Service" to "Adeegga",
         "Package" to "Xirmo", "Auto send" to "Dir si toos ah", "Lookup" to "Raadi", "Status" to "Xaaladda",
         "Notes" to "Qoraal", "Balance" to "Haraaga", "Network" to "Shabakadda", "SIM PIN" to "PIN-ka SIM",
         "No records" to "Wax diiwaan ah ma jiro", "Not assigned" to "Lama qoondayn", "Active" to "Active-Ah",
@@ -38,7 +38,7 @@ object SomaliText {
         // Forms & actions
         "Save" to "Kaydi", "Cancel" to "Jooji", "Edit" to "Wax ka beddel", "Delete" to "Tirtir",
         "Deactivate" to "Joogsii", "Unblock" to "Ka qaad xannibaadda", "Apply" to "Codso", "Search" to "Raadi",
-        "Name" to "Magaca", "Sender phone" to "Lambarka diraha", "Recharge number" to "Lambarka shubka",
+        "Name" to "Magaca", "Sender phone" to "Lambarka diraha", "Receiver number" to "Loo Diraha",
         "Provider (SIM)" to "Bixiye (SIM)", "Add customer" to "Ku dar macmiil", "Edit customer" to "Wax ka beddel macmiilka",
         "New order" to "Dalab cusub", "New pre-order" to "Dalab hore oo cusub", "Register SIM" to "Diiwaangeli SIM",
         "Edit SIM route" to "Wax ka beddel waddada SIM", "Register device" to "Diiwaangeli qalab",

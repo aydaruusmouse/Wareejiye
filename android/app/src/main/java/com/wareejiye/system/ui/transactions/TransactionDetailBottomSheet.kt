@@ -116,7 +116,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val recharge = binding.inputRecharge.text?.toString().orEmpty()
             val label = binding.inputService.text?.toString().orEmpty()
             if (recharge.count { it.isDigit() } < 7) {
-                binding.layoutRecharge.error = "Enter the recharge number"
+                binding.layoutRecharge.error = "Enter the receiver number"
                 return@setOnClickListener
             }
             binding.layoutRecharge.error = null
@@ -350,7 +350,7 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             } else {
                 addSection(rows, "Customer")
                 addRow(rows, "Sender", tx.sender, copyable = true)
-                addRow(rows, "Recharge", tx.recharge, copyable = true)
+                addRow(rows, "Receiver", tx.recharge, copyable = true)
 
                 addSection(rows, "Bundle & money")
                 addRow(rows, "Price", com.wareejiye.system.data.Profit.priceLabel(ctx, tx))

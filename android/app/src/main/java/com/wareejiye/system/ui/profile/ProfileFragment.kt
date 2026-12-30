@@ -2,7 +2,6 @@ package com.wareejiye.system.ui.profile
 
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -76,24 +75,20 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         b.statPhones.text = a?.maxDevices?.toString() ?: "—"
 
         fill(b.boxBusiness, listOf(
-            "Business" to (a?.businessName ?: ""),
-            "Owner" to (a?.ownerName ?: ""),
-            "Contact phone" to (a?.phone ?: ""),
-            "Pays from" to (a?.payerPhones ?: ""),
-            "App username" to (a?.username ?: ""),
+            listOf("Business" to (a?.businessName ?: ""), "Owner" to (a?.ownerName ?: "")),
+            listOf("Contact phone" to (a?.phone ?: ""), "Pays from" to (a?.payerPhones?.replace(",", "\n") ?: "")),
+            listOf("App username" to (a?.username ?: "")),
         ))
         fill(b.boxSubscription, listOf(
-            "Status" to (a?.message ?: ""),
-            "Plan" to (a?.plan ?: ""),
-            "Yearly price" to (a?.let { if (it.yearlyPrice > 0) "$" + "%,.2f".format(it.yearlyPrice) else "" } ?: ""),
-            "Phones allowed" to (a?.maxDevices?.toString() ?: ""),
-            "Expires" to (a?.expiresAt?.let { fmtDate(it) } ?: ""),
-            "Grace after expiry" to (a?.let { "${it.graceDays} day(s)" } ?: ""),
+            listOf("Status" to (a?.message ?: "")),
+            listOf("Plan" to (a?.plan ?: ""), "Yearly price" to (a?.let { if (it.yearlyPrice > 0) "$" + "%,.2f".format(it.yearlyPrice) else "" } ?: "")),
+            listOf("Phones allowed" to (a?.maxDevices?.toString() ?: ""), "Expires" to (a?.expiresAt?.let { fmtDate(it) } ?: "")),
+            listOf("Grace after expiry" to (a?.let { "${it.graceDays} day(s)" } ?: "")),
         ))
         fill(b.boxSync, listOf(
-            "App version" to com.wareejiye.system.BuildConfig.VERSION_NAME,
-            "Last sync" to (BackendSync.lastOk(ctx)?.let { com.wareejiye.system.ui.formatTime(it) } ?: "Not yet"),
-            "Last error" to (BackendSync.lastError(ctx) ?: ""),
+            listOf("Last sync" to (BackendSync.lastOk(ctx)?.let { com.wareejiye.system.ui.formatTime(it) } ?: "Not yet"),
+                "App version" to com.wareejiye.system.BuildConfig.VERSION_NAME),
+            listOfNotNull(BackendSync.lastError(ctx)?.takeIf { it.isNotBlank() }?.let { "Last error" to it }),
         ))
         b.btnSync.visibility = if (a == null) View.GONE else View.VISIBLE
         b.btnChangePassword.visibility = b.btnSync.visibility; b.labelSecurity.visibility = b.btnSync.visibility
@@ -104,31 +99,36 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault()).format(Instant.parse(iso))
     }.getOrDefault(iso)
 
-    /** One label/value row per entry, with thin dividers between rows. */
-    private fun fill(box: LinearLayout, rows: List<Pair<String, String>>) {
+    /** Each entry is one row of one or two cells (label above value), with thin dividers between rows. */
+    private fun fill(box: LinearLayout, rows: List<List<Pair<String, String>>>) {
         box.removeAllViews()
         val ctx = box.context
         val dp = resources.displayMetrics.density
-        rows.filter { it.second.isNotBlank() || it.first != "Last error" }.forEachIndexed { i, (label, value) ->
+        rows.filter { it.isNotEmpty() }.forEachIndexed { i, cells ->
             if (i > 0) box.addView(View(ctx).apply {
                 setBackgroundColor(ContextCompat.getColor(ctx, R.color.hage_card_stroke))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
             })
             box.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, (14 * dp).toInt(), 0, (14 * dp).toInt())
-                addView(TextView(ctx).apply {
-                    text = label; textSize = 14f
-                    setTextColor(ContextCompat.getColor(ctx, R.color.hage_muted))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                addView(TextView(ctx).apply {
-                    text = value.ifBlank { "—" }; textSize = 14f; gravity = Gravity.END
-                    setTextColor(if (label == "Last error") ContextCompat.getColor(ctx, R.color.status_failed) else ContextCompat.getColor(ctx, R.color.hage_on_surface))
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f)
-                })
+                setPadding(0, (12 * dp).toInt(), 0, (12 * dp).toInt())
+                cells.forEachIndexed { c, (label, value) ->
+                    addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            .apply { if (c > 0) marginStart = (12 * dp).toInt() }
+                        addView(TextView(ctx).apply {
+                            text = label; textSize = 12f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.hage_muted))
+                        })
+                        addView(TextView(ctx).apply {
+                            text = value.ifBlank { "—" }; textSize = 14f
+                            setPadding(0, (3 * dp).toInt(), 0, 0)
+                            setTextColor(ContextCompat.getColor(ctx, if (label == "Last error") R.color.status_failed else R.color.hage_on_surface))
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        })
+                    })
+                }
             })
         }
         if (box.childCount == 0) box.setBackgroundColor(Color.TRANSPARENT)
