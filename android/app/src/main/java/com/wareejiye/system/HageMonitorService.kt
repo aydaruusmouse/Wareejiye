@@ -159,7 +159,7 @@ class HageMonitorService : Service() {
                     }
                 }
                 HageRepository(db).cleanupPreOrders()
-                com.wareejiye.system.data.BackendSync.syncIfDue(this, db)
+                com.wareejiye.system.data.BackendSync.syncIfDue(this, db, scope)
                 runCatching { com.wareejiye.system.data.SubscriptionNotice.check(this) }   // also offline: expiry passes on the phone
                 // No payment SMS for a while → wake-up call (Settings → SMS wake-up call). Never during a bundle send.
                 // Busy = a USSD send is being dialled right now. Orders waiting for ZAAD's SMS ("Processing") no longer

@@ -80,6 +80,12 @@ class MainActivity : AppCompatActivity() {
         setupSendSwitch()
         setupDialLock()
         fillDrawerHeader()
+        // Refill whenever the menu starts to open, so a renewal shows without restarting the app.
+        binding.drawerLayout.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerStateChanged(newState: Int) {
+                if (newState != androidx.drawerlayout.widget.DrawerLayout.STATE_IDLE) fillDrawerHeader()
+            }
+        })
 
         binding.navView.setNavigationItemSelectedListener { item ->
             if (item.itemId == R.id.nav_logout) {

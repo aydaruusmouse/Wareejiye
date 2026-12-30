@@ -91,6 +91,7 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
             "Grace after expiry" to (a?.let { "${it.graceDays} day(s)" } ?: ""),
         ))
         fill(b.boxSync, listOf(
+            "App version" to com.wareejiye.system.BuildConfig.VERSION_NAME,
             "Last sync" to (BackendSync.lastOk(ctx)?.let { com.wareejiye.system.ui.formatTime(it) } ?: "Not yet"),
             "Last error" to (BackendSync.lastError(ctx) ?: ""),
         ))

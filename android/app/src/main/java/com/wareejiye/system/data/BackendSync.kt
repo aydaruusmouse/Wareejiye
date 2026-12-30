@@ -7,6 +7,8 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,7 +19,7 @@ import java.time.Instant
 /**
  * Connection to the Hage admin portal.
  *  - Business login (username/password issued by the admin) → device token.
- *  - Every 20 s: upload this phone's data, receive the account status (active / suspended / expiry).
+ *  - Every 20 s: upload this phone's new and changed data, receive the account status (active / suspended / expiry).
  *  - The account status is cached, so the phone keeps working offline and still stops sending
  *    when the subscription runs out.
  *  - Payment-collector mode (admin's own phone): forwards ZAAD/EVC "received money" SMS.
@@ -311,46 +313,103 @@ object BackendSync {
 
     // ---------------------------------------------------------------- sync
 
-    suspend fun syncIfDue(ctx: Context, db: HageRoomDatabase) {
+    private var dueJob: kotlinx.coroutines.Job? = null
+
+    /** The upload runs in [scope], never in the caller: a slow network must not hold up the sending queue. */
+    suspend fun syncIfDue(ctx: Context, db: HageRoomDatabase, scope: kotlinx.coroutines.CoroutineScope) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastRun < MIN_INTERVAL_MS) return
         lastRun = now
         flushCollectorQueue(ctx)
-        if (isSignedIn(ctx)) sync(ctx, db)
+        if (isSignedIn(ctx) && dueJob?.isActive != true) dueJob = scope.launch { runCatching { sync(ctx, db) } }
     }
 
-    /** One full sync. Returns null on success, else the error message. */
+    /** Saves the account (status, expiry, plan…) from a sync answer and updates the subscription notice. */
+    private fun saveAccount(ctx: Context, text: String) {
+        JSONObject(text).optJSONObject("account")?.let {
+            prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply()
+            runCatching { Exchange.applyPortalSteps(ctx, it) }
+        }
+        runCatching { SubscriptionNotice.check(ctx) }
+    }
+
+    /** One upload at a time; a second caller waits and then has little or nothing left to send. */
+    private val uploadLock = kotlinx.coroutines.sync.Mutex()
+
+    /** One sync. Returns null on success, else the error message. */
     suspend fun sync(ctx: Context, db: HageRoomDatabase): String? = withContext(Dispatchers.IO) {
         val token = prefs(ctx).getString(KEY_TOKEN, null) ?: return@withContext "Not signed in"
         try {
-            val (code, text) = try { post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token")) }
+            // Account first, with a tiny request (the server ignores empty lists): a renewal must reach the phone
+            // even when uploading its data is slow or fails.
+            try { saveAccount(ctx, send(ctx, token, JSONObject())) }
             catch (e: java.io.IOException) {
                 // Saved server not reachable (e.g. the Wi-Fi changed): look for it again on this network, then retry once.
                 if (discoverServer(ctx) == null) throw e
-                post(serverUrl(ctx) + "/api/app/sync", buildPayload(ctx, db), mapOf("Authorization" to "Bearer $token"))
+                saveAccount(ctx, send(ctx, token, JSONObject()))
             }
-            if (code == 401) {
-                // Password was reset or the phone was signed out by the admin.
-                signOut(ctx)
-                error("Signed out by admin — log in again")
-            }
-            if (code !in 200..299) error("Server error $code")
-            JSONObject(text).optJSONObject("account")?.let {
-                prefs(ctx).edit().putString(KEY_ACCOUNT, it.toString()).apply()
-                runCatching { Exchange.applyPortalSteps(ctx, it) }
-            }
-            runCatching { SubscriptionNotice.check(ctx) }
+            uploadLock.withLock { upload(ctx, db, token) }
             prefs(ctx).edit().putString(KEY_LAST_OK, Instant.now().toString()).remove(KEY_LAST_ERROR).apply()
             null
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             val msg = e.message ?: e.javaClass.simpleName
             Log.w(TAG, "Sync failed: $msg")
             prefs(ctx).edit().putString(KEY_LAST_ERROR, msg).apply()
-            // The PC's Wi-Fi address changes; when the server can't be reached, look for it on this Wi-Fi.
-            if (e is java.io.IOException && discoverServer(ctx) != null) return@withContext sync(ctx, db)
             msg
         }
     }
+
+    /** Posts one sync request; returns the answer or throws. */
+    private fun send(ctx: Context, token: String, body: JSONObject, readTimeoutMs: Int = 20_000): String {
+        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
+        val (code, text) = post(serverUrl(ctx) + "/api/app/sync", body.put("app_version", version),
+            mapOf("Authorization" to "Bearer $token"), readTimeoutMs)
+        if (code == 401) {
+            // Password was reset or the phone was signed out by the admin (unless it signed in again meanwhile).
+            if (prefs(ctx).getString(KEY_TOKEN, null) == token) signOut(ctx)
+            error("Signed out by admin — log in again")
+        }
+        if (code !in 200..299) error("Server error $code")
+        return text
+    }
+
+    /**
+     * Uploads new and changed rows in small batches. Each confirmed batch is remembered, so after a failure
+     * the next sync continues where this one stopped.
+     */
+    private suspend fun upload(ctx: Context, db: HageRoomDatabase, token: String) {
+        val sent = ctx.getSharedPreferences("hage_sync_sent", Context.MODE_PRIVATE)
+        // A new sign-in may be another business: send everything again.
+        val owner = token.substringBefore('.')
+        if (sent.getString(KEY_SENT_OWNER, null) != owner) sent.edit().clear().putString(KEY_SENT_OWNER, owner).apply()
+        val data = buildPayload(ctx, db)
+        val rows = ArrayList<SyncPlan.Row>()
+        for ((section, idField) in ROW_SECTIONS) {
+            val arr = data.getJSONArray(section)
+            val list = (0 until arr.length()).map { arr.getJSONObject(it) }.map { SyncPlan.Row("$section:${it.optString(idField)}", it.toString()) }
+            rows += list
+            for (batch in SyncPlan.pending(list, sent.all)) {
+                send(ctx, token, JSONObject().put(section, JSONArray(batch.map { JSONObject(it.json) })), 60_000)
+                sent.edit().apply { batch.forEach { putInt(it.key, it.hash) } }.apply()
+            }
+        }
+        // The server mirrors these lists (removes what is missing), so each goes whole, and only when it changed.
+        for (section in WHOLE_SECTIONS) {
+            val list = data.getJSONArray(section)
+            val row = SyncPlan.Row("$section:*", list.toString())
+            rows += row
+            if (list.length() == 0 || sent.all[row.key] == row.hash) continue
+            send(ctx, token, JSONObject().put(section, list), 120_000)
+            sent.edit().putInt(row.key, row.hash).apply()
+        }
+        val stale = SyncPlan.stale(rows, sent.all.keys - KEY_SENT_OWNER)
+        if (stale.isNotEmpty()) sent.edit().apply { stale.forEach { remove(it) } }.apply()
+    }
+
+    private const val KEY_SENT_OWNER = "owner"
+    private val ROW_SECTIONS = listOf("logs" to "id", "transactions" to "id", "payouts" to "tix", "receipts" to "ref", "customers" to "id")
+    private val WHOLE_SECTIONS = listOf("providers", "sims", "packages", "customer_packages")
 
     private var lastDiscovery = 0L
 
@@ -391,9 +450,7 @@ object BackendSync {
 
     private suspend fun buildPayload(ctx: Context, db: HageRoomDatabase): JSONObject {
         db.customerDao().deleteBlank()   // drop customers with no phone number (also removes them from the portal)
-        val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty()
         return JSONObject()
-            .put("app_version", version)
             .put("logs", DiagLog.all())
             .put("transactions", JSONArray(db.transactionDao().getAll().map { t ->
                 JSONObject().put("id", t.id).put("sender", t.sender).put("recharge", t.recharge)
@@ -480,11 +537,11 @@ object BackendSync {
 
     // ---------------------------------------------------------------- http
 
-    private fun post(url: String, body: JSONObject, headers: Map<String, String>): Pair<Int, String> {
+    private fun post(url: String, body: JSONObject, headers: Map<String, String>, readTimeoutMs: Int = 20_000): Pair<Int, String> {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 4_000
-            readTimeout = 20_000
+            connectTimeout = 10_000
+            readTimeout = readTimeoutMs
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
