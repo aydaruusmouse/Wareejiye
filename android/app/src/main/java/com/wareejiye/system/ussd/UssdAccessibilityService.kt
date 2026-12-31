@@ -153,6 +153,11 @@ class UssdAccessibilityService : AccessibilityService() {
                 val clicked = if (filled) clickConfirm(root) else false
                 if (!filled || !clicked) {
                     Log.w(TAG, "USSD AX: pkg=$pkg fill=$filled click=$clicked (fail streak=$consecutiveFillNoClick)")
+                    // Record the cause for the phone log (no PIN/secret text — just what the screen was missing).
+                    com.wareejiye.system.data.SendDiag.note(
+                        if (!filled) "the app couldn't find the PIN box on this phone's USSD screen"
+                        else "the PIN was entered but the Send/OK button wasn't found on this phone"
+                    )
                     consecutiveFillNoClick++
                     lastFailureElapsed = SystemClock.elapsedRealtime()
                     injecting = false

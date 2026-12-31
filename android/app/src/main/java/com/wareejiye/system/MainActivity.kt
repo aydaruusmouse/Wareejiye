@@ -189,7 +189,11 @@ class MainActivity : AppCompatActivity() {
     /** Header actions: settings, language toggle, profile avatar menu. */
     private fun setupHeader() {
         val op = OperatorPrefs(this)
-        binding.btnHeaderAvatar.text = op.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
+        // Avatar follows the account (business) name shown in the greeting, e.g. "Araabi Exchange" → "A",
+        // not the operator/device name; falls back to the operator name only when there is no account.
+        val avatarName = com.wareejiye.system.data.BackendSync.account(this)?.businessName?.takeIf { it.isNotBlank() }
+            ?: op.displayName
+        binding.btnHeaderAvatar.text = avatarName.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
         // Settings is in the bottom bar now; the left menu (☰) holds everything else.
         binding.btnHeaderSettings.visibility = android.view.View.GONE
         binding.btnHeaderLanguage.setOnClickListener {
