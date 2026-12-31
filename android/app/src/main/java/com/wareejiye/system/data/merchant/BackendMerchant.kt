@@ -49,8 +49,23 @@ object BackendMerchant {
     /** The money-in source: SMS (offline), MERCHANT (report only) or BOTH. Default SMS (existing
      *  customers stay on the SMS + USSD path until an operator picks Verified or Full). */
     fun inSourceCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("inSource", "SMS") ?: "SMS"
-    private fun cacheInSource(ctx: Context, v: String) =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("inSource", v).apply()
+    private fun cacheInSource(ctx: Context, v: String) {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prev = p.getString("inSource", "SMS") ?: "SMS"
+        val e = p.edit().putString("inSource", v)
+        // Back-fill guard: stamp the moment report-based money-in (Verified/Full) is switched on, so the
+        // report reader can never reach BEHIND it and turn a whole day of past receipts into fresh payouts.
+        // Cleared when the source returns to SMS, so a later re-enable stamps a new "online since".
+        when {
+            v == "SMS" -> e.putLong("onlineSince", 0L)
+            prev == "SMS" || p.getLong("onlineSince", 0L) == 0L -> e.putLong("onlineSince", System.currentTimeMillis())
+        }
+        e.apply()
+    }
+
+    /** Epoch millis when report-based money-in was last switched on (0 in SMS mode). Report rows older
+     *  than this are only used to verify existing orders, never to create a new paid one. */
+    fun onlineSinceMs(ctx: Context): Long = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("onlineSince", 0L)
 
     /** IN-detection gate: merchant configured AND the source uses the report (MERCHANT or BOTH) — the
      *  phone reads the merchant report for incoming payments. */

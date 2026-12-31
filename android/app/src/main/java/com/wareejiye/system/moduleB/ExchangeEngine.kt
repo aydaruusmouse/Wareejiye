@@ -517,10 +517,16 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         if (reported.first != "ACTIVE") return   // only trust a live dollar session
         val reader = com.wareejiye.system.moduleA.SmsPaymentReader(db)
         val present = reported.second.filter { it.credit > 0.0 && it.recipient.length >= 5 }.sortedBy { it.at }
+        // Back-fill guard: only rows received AFTER report money-in was switched on may originate a new
+        // (held) order; earlier rows can still verify existing orders, but never create one. A row whose
+        // timestamp can't be parsed is treated as pre-watermark (no create) — fail safe, never pay.
+        val onlineSince = BackendMerchant.onlineSinceMs(context)
+        fun afterWatermark(at: String): Boolean =
+            onlineSince > 0L && runCatching { Instant.parse(at).toEpochMilli() >= onlineSince }.getOrDefault(false)
         val presentTix = HashSet<String>()
         present.forEach { r ->
             if (r.tix.isNotBlank()) presentTix.add(r.tix)
-            runCatching { reader.verifyOrCreateFromReportRow(r.recipient, r.credit, "USD", r.tix, r.at) }
+            runCatching { reader.verifyOrCreateFromReportRow(r.recipient, r.credit, "USD", r.tix, r.at, allowCreate = afterWatermark(r.at)) }
                 .onFailure { Log.e(tag, "Verify/create from report row failed", it) }
         }
         // Anything the report never confirmed, past the timeout → suspected fake SMS, held for review.
