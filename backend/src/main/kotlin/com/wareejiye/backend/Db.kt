@@ -288,13 +288,14 @@ object MerchantAccounts : Table("merchant_accounts") {
     val currency = varchar("currency", 8).default("706")   // 840 = USD, 706 = SLSH
     val baseUrl = varchar("base_url", 128).default("https://mymerchant.telesom.com")
     /** OFFLINE = the phone runs on SMS + USSD (no Telesom session); ONLINE = the backend holds the
-     *  session and runs the dollar-in / shilling-send / shilling-confirm loop. Existing rows default
-     *  ONLINE so a business already on the portal keeps its report-confirm behaviour. */
-    val mode = varchar("mode", 8).default("ONLINE")
+     *  session and runs the dollar-in / shilling-send / shilling-confirm loop. Existing customers default
+     *  OFFLINE (SMS mode): online / verified / full is opt-in per business, never assumed, so no one is
+     *  put on the live merchant path (or its report-confirm hold) unless an operator turns it on. */
+    val mode = varchar("mode", 8).default("OFFLINE")
     /** Money-in source chosen in the app/portal: SMS (offline), MERCHANT (report only) or BOTH.
-     *  Derives mode (SMS = OFFLINE, MERCHANT/BOTH = ONLINE). Existing rows default BOTH so a business
-     *  already online keeps detecting on both SMS and the report. */
-    val inSource = varchar("in_source", 8).default("BOTH")
+     *  Derives mode (SMS = OFFLINE, MERCHANT/BOTH = ONLINE). Existing customers default SMS so detection
+     *  stays on the proven SMS + USSD path until an operator picks Verified or Full. */
+    val inSource = varchar("in_source", 8).default("SMS")
     /** Shilling payout channel: OFF = USSD dials (current); DRYRUN = USSD dials AND the merchant API is
      *  dry-run-logged for each payout (no money); LIVE = the merchant API (b2p/b2b) pays, USSD stops. */
     val sendMode = varchar("send_mode", 8).default("OFF")

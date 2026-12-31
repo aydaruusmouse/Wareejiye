@@ -23,7 +23,7 @@ object BackendMerchant {
     data class Status(
         val configured: Boolean, val state: String, val merchantName: String, val currency: String,
         val mode: String, val awaitingOtp: Boolean, val lastError: String?, val lastOkAtMs: Long, val balances: List<Balance>,
-        val inState: String = "OFF", val inCurrency: String = "", val inSource: String = "BOTH",
+        val inState: String = "OFF", val inCurrency: String = "", val inSource: String = "SMS",
         val sendMode: String = "OFF")
     /** Result of a live merchant send. state: SENT | FAILED | UNKNOWN | DUP | NO_PIN | NO_RECEIVER | NOT_READY | BAD_INPUT. */
     data class SendResult(val state: String, val tix: String = "", val text: String = "")
@@ -42,12 +42,13 @@ object BackendMerchant {
 
     /** OFFLINE = the phone runs on SMS + USSD; ONLINE = it uses the server merchant loop. Derived
      *  from the money-in source (SMS = OFFLINE, MERCHANT/BOTH = ONLINE); kept cached for the badge. */
-    fun modeCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "ONLINE") ?: "ONLINE"
+    fun modeCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("mode", "OFFLINE") ?: "OFFLINE"
     private fun cacheMode(ctx: Context, v: String) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("mode", v).apply()
 
-    /** The money-in source: SMS (offline), MERCHANT (report only) or BOTH. Default BOTH. */
-    fun inSourceCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("inSource", "BOTH") ?: "BOTH"
+    /** The money-in source: SMS (offline), MERCHANT (report only) or BOTH. Default SMS (existing
+     *  customers stay on the SMS + USSD path until an operator picks Verified or Full). */
+    fun inSourceCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("inSource", "SMS") ?: "SMS"
     private fun cacheInSource(ctx: Context, v: String) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("inSource", v).apply()
 
@@ -107,7 +108,7 @@ object BackendMerchant {
     private fun base(ctx: Context) = BackendSync.serverUrl(ctx)
 
     /** Save credentials to the server; it starts holding the session. Returns the status, or null offline. */
-    suspend fun saveCreds(ctx: Context, username: String, password: String, currency: String, inSource: String = "BOTH"): Status? {
+    suspend fun saveCreds(ctx: Context, username: String, password: String, currency: String, inSource: String = "SMS"): Status? {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("username", username).apply()
         return post(ctx, "/api/app/merchant/creds", JSONObject()
             .put("username", username).put("password", password).put("currency", currency).put("inSource", inSource))
@@ -154,14 +155,14 @@ object BackendMerchant {
             state = o.optString("state", "OFF"),
             merchantName = o.optString("merchantName", ""),
             currency = o.optString("currency", MerchantApi.SLSH),
-            mode = o.optString("mode", "ONLINE"),
+            mode = o.optString("mode", "OFFLINE"),
             awaitingOtp = o.optBoolean("awaitingOtp", false),
             lastError = o.optString("lastError", "").ifBlank { null },
             lastOkAtMs = o.optLong("lastOkAtMs", 0L),
             balances = bals,
             inState = o.optString("inState", "OFF"),
             inCurrency = o.optString("inCurrency", ""),
-            inSource = o.optString("inSource", "BOTH"),
+            inSource = o.optString("inSource", "SMS"),
             sendMode = o.optString("sendMode", "OFF"))
     }
 

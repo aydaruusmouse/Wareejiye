@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 @Serializable data class MerchantCredsDto(
     val username: String, val password: String,
     val currency: String = MerchantApi.SLSH, val baseUrl: String = "https://mymerchant.telesom.com",
-    val mode: String = "ONLINE", val inSource: String = "BOTH")
+    val mode: String = "OFFLINE", val inSource: String = "SMS")
 @Serializable data class MerchantModeDto(val mode: String)
 @Serializable data class MerchantInSourceDto(val inSource: String)
 @Serializable data class MerchantDrySendDto(val mobile: String, val amount: String, val type: String = "person", val orderId: String = "")
@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
     val configured: Boolean, val state: String, val merchantName: String, val currency: String,
     val mode: String, val awaitingOtp: Boolean, val lastError: String?, val lastOkAtMs: Long,
     val balances: List<MerchantBalanceDto>, val inState: String = "OFF", val inCurrency: String = "",
-    val inSource: String = "BOTH", val sendMode: String = "OFF")
+    val inSource: String = "SMS", val sendMode: String = "OFF")
 @Serializable data class MerchantSendModeDto(val sendMode: String)
 @Serializable data class MerchantLiveSendDto(val orderId: String, val mobile: String, val amount: String, val type: String = "person", val pin: String = "")
 @Serializable data class MerchantRowDto(
@@ -86,8 +86,8 @@ object MerchantSessions {
     private class Session(val businessId: String, val isInLeg: Boolean = false) {
         val lock = Any()
         @Volatile var configured = false
-        @Volatile var mode = "ONLINE"    // OFFLINE = no Telesom session; the phone runs on SMS + USSD
-        @Volatile var inSource = "BOTH"  // SMS | MERCHANT | BOTH — money-in source (drives mode)
+        @Volatile var mode = "OFFLINE"   // default SMS mode: no Telesom session; the phone runs on SMS + USSD
+        @Volatile var inSource = "SMS"   // SMS | MERCHANT | BOTH — money-in source (drives mode); default SMS
         @Volatile var sendMode = "OFF"   // OFF | DRYRUN | LIVE — shilling payout channel
         var username = ""; var password = ""; var currency = MerchantApi.SLSH
         var baseUrl = "https://mymerchant.telesom.com"
@@ -238,7 +238,7 @@ object MerchantSessions {
         syncInLeg(s)   // start (or drop) the dollar-in leg to match the new credentials/mode
     }
 
-    private fun normSrc(x: String) = when (x) { "SMS", "MERCHANT", "BOTH" -> x; else -> "BOTH" }
+    private fun normSrc(x: String) = when (x) { "SMS", "MERCHANT", "BOTH" -> x; else -> "SMS" }
 
     /** In-memory effect of switching a session to [m]: OFFLINE tears the live session down (so no OTP
      *  is burned while off); ONLINE starts renewing again if credentials are present. The caller holds
