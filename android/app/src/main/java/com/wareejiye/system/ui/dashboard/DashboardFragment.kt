@@ -124,8 +124,10 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val receivedUsd = txs.filter { it.currency != "SLSH" && it.status !in listOf("Cancelled", "Blocked", "Refunded") }.sumOf { it.price }
         val sentSlsh = txs.filter { it.status == "Transferred" && it.payout_currency == "SLSH" }.sumOf { it.payout_amount }
         binding.kpiSales.kpiValue.isSingleLine = false
-        binding.kpiSales.kpiValue.maxLines = 2
-        binding.kpiSales.kpiValue.textSize = 18f
+        // Two lines of content (dollars in / shillings out), but a big shilling amount wraps, so allow a
+        // third visual line — otherwise maxLines=2 clips the number and only "↑ SLSH" shows.
+        binding.kpiSales.kpiValue.maxLines = 3
+        binding.kpiSales.kpiValue.textSize = 16f
         binding.kpiSales.kpiValue.setLineSpacing(6f * resources.displayMetrics.density, 1f)
         val green = ContextCompat.getColor(requireContext(), R.color.status_success)
         val red = ContextCompat.getColor(requireContext(), R.color.status_failed)
