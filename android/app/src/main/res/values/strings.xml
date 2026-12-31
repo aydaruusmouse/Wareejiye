@@ -119,6 +119,7 @@
     <string name="ussd_log_hint">Recent USSD steps from the running session.</string>
     <string name="settings_title">Configuration</string>
     <string name="settings_intro">USSD steps, SIM, and timing used by the monitor. Leaving this tab saves your changes; you can also tap Save. Start the monitor from Home.</string>
+    <string name="settings_section_language">Language</string>
     <string name="settings_section_transfer">Transfer</string>
     <string name="settings_section_transfer_sub">Wallet reserve and bank PIN for send steps. Transfer amount is taken from balance.</string>
     <string name="settings_section_sim">SIM &amp; timing</string>
@@ -238,4 +239,12 @@
     <string name="ussd_timing_ax_implausible_fast_cap">AX implausible capture retry cap (ms, send-money menu)</string>
     <string name="ussd_timing_ax_menu_max_attempts_fast">AX max capture retries (count, send-money menu)</string>
     <string name="ussd_timing_ax_menu_max_attempts_slow">AX max capture retries (count, normal)</string>
+
+    <!-- Brand-bearing strings moved out of layouts so each flavour shows its own name (see src/habeeye). -->
+    <string name="login_business_subtitle">Sign in to your Wareejiye business account</string>
+    <string name="login_signup_cta">New to Wareejiye? Create an account</string>
+    <string name="login_trial_note">New accounts are activated after Wareejiye admin approval (7-day free trial)</string>
+    <string name="change_pw_reset_note">🔒  Your password was reset by Wareejiye admin. For your security, choose your own password to continue.</string>
+    <string name="online_mode_hint">Choose SMS only / Merchant / Both in the Wareejiye portal. This phone saves the login and relays the code.</string>
+    <string name="more_ussd_answer_sub">Lets Wareejiye answer the USSD confirmation (1) for you</string>
 </resources>

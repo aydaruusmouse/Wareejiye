@@ -184,8 +184,12 @@
             <form class="card cfg" id="cfgPrices">
               <div class="card-h"><div><h3>Renewal periods &amp; reminders</h3><small class="muted">Prices are a % of the plan's yearly price</small></div></div>
               <div class="card-b cfg-fields">
-                <label>1 month price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_month" type="number" step="0.1"/></label>
-                <label>6 months price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_6month" type="number" step="0.1"/></label>
+                <label>Plan 1 — months <small class="muted">e.g. 1</small><input name="renew_months_0" type="number" min="1" max="11" step="1"/></label>
+                <label>Plan 1 price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_0month" type="number" step="0.1"/></label>
+                <label>Plan 2 — months <small class="muted">e.g. 3</small><input name="renew_months_1" type="number" min="1" max="11" step="1"/></label>
+                <label>Plan 2 price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_month" type="number" step="0.1"/></label>
+                <label>Plan 3 — months <small class="muted">e.g. 6</small><input name="renew_months_2" type="number" min="1" max="11" step="1"/></label>
+                <label>Plan 3 price <small class="muted">% of yearly · 0 = hide</small><input name="renew_pct_6month" type="number" step="0.1"/></label>
                 <label>Grace days after expiry <small class="muted">still sending</small><input name="renew_grace_days" type="number"/></label>
                 <label>Reminder starts <small class="muted">days before expiry</small><input name="renew_remind_days" type="number"/></label>
                 <label>Reminder time <small class="muted">phone's local time</small><input name="renew_remind_time" type="time"/></label>
@@ -237,6 +241,7 @@
             <button data-sub="customers">Customers</button>
             <button data-sub="bpayments">Payments</button>
             <button data-sub="devices">Phones</button>
+            <button data-sub="merchant">Portal</button>
             <button data-sub="bactivity">Activity</button>
             <button data-sub="blogs">Phone logs</button>
           </div>
@@ -280,6 +285,7 @@
           <div id="sub-bpayments" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="bPayTable" placeholder="Search amount, method, payer or reference" /></div></div><div class="table-wrap"><table id="bPayTable"></table></div></div></div>
           <div id="sub-devices" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="devTable" placeholder="Search phone, app version or status" /></div><select class="tfilter-sel" data-table="devTable"><option value="">All</option><option>Active</option><option>Signed out</option></select></div><div class="table-wrap"><table id="devTable"></table></div></div></div>
           <div id="sub-blogs" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="bLogTable" placeholder="Search the phone log (e.g. Waiting, Frozen, call)" /></div><select class="tfilter-sel" data-table="bLogTable"><option value="">All levels</option><option>error</option><option>warn</option><option>info</option></select><small class="muted">What the phone was doing — waits, stalls, sends. Arrives with each sync.</small></div><div class="table-wrap"><table id="bLogTable"></table></div></div></div>
+          <div id="sub-merchant" class="sub hidden"><div class="card"><div class="card-h"><b>Wareejiye portal &mdash; Telesom session (held on the server)</b><span style="flex:1"></span><button class="btn ghost" id="mRefresh">Refresh</button><button class="btn ghost" id="mLog">Session log</button><button class="btn danger" id="mLogout">Test logout</button></div><div id="merchantPanel" style="padding:16px"></div><pre id="merchantLog" style="display:none;margin:0;padding:16px;border-top:1px solid var(--line,#e5e7eb);max-height:360px;overflow:auto;font-size:12px;white-space:pre-wrap"></pre></div></div>
           <div id="sub-bactivity" class="sub hidden"><div class="card"><div class="card-h filters"><div class="search in-card"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input class="tfilter" data-table="bAuditTable" placeholder="Search who, action or detail" /></div></div><div class="table-wrap"><table id="bAuditTable"></table></div></div></div>
         </div>
 

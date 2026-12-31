@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Habeeye in-app logo mark: plum tile with the "Hi" mark. Overrides the main teal "W" mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp" android:viewportWidth="100" android:viewportHeight="100">
+    <path android:pathData="M24,0h52a24,24 0,0 1,24 24v52a24,24 0,0 1,-24 24h-52a24,24 0,0 1,-24 -24v-52a24,24 0,0 1,24 -24z"><aapt:attr name="android:fillColor"><gradient android:type="linear" android:startX="0" android:startY="0" android:endX="100" android:endY="100" android:startColor="#3D2463" android:endColor="#241038" /></aapt:attr></path>
+    <path android:pathData="M33,22 h1 a7,7 0 0 1 7,7 v42 a7,7 0 0 1 -7,7 h-1 a7,7 0 0 1 -7,-7 v-42 a7,7 0 0 1 7,-7 z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="33" android:startY="22" android:endX="33" android:endY="78"
+                android:startColor="#F4552B" android:endColor="#E23A2A" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFE9DC" android:pathData="M66,38 h1 a7,7 0 0 1 7,7 v26 a7,7 0 0 1 -7,7 h-1 a7,7 0 0 1 -7,-7 v-26 a7,7 0 0 1 7,-7 z" />
+    <path android:fillColor="#FDB92E" android:pathData="M43,46 h14 a6,6 0 0 1 6,6 v2 a6,6 0 0 1 -6,6 h-14 a6,6 0 0 1 -6,-6 v-2 a6,6 0 0 1 6,-6 z" />
+    <path android:fillColor="#F58CB6" android:pathData="M59,26 a7.5,7.5 0 1 0 15,0 a7.5,7.5 0 1 0 -15,0 z" />
+</vector>

@@ -31,7 +31,7 @@ object SomaliText {
         "Sender" to "Diraha", "Receiver" to "Loo Diraha", "Price" to "Qiimaha", "Service" to "Adeegga",
         "Package" to "Xirmo", "Auto send" to "Dir si toos ah", "Lookup" to "Raadi", "Status" to "Xaaladda",
         "Notes" to "Qoraal", "Balance" to "Haraaga", "Network" to "Shabakadda", "SIM PIN" to "PIN-ka SIM",
-        "No records" to "Wax diiwaan ah ma jiro", "Not assigned" to "Lama qoondayn", "Active" to "Active-Ah",
+        "No records" to "Wax diiwaan ah ma jiro", "Not assigned" to "Lama qoondayn", "Active" to "Active-ah",
         "Online" to "Khadka ku jira", "Offline" to "Khadka ka maqan", "Password" to "Furaha sirta",
         "Type" to "Nooca", "Battery" to "Batari", "Provider" to "Bixiye",
         "Filters below narrow today's payments." to "Shaandhooyinka hoose waxay soo koobayaan lacag-bixinta maanta.",

@@ -204,7 +204,7 @@ Days to add (blank = from yearly price),Maalmo lagu daro (bannaan = qiimaha sana
 Expiry date and time (sending stops then),Taariikhda iyo saacadda dhicitaanka (diristu way joogsanaysaa)
 Referral code,Koodhka martiqaadka
 Referred by,Waxaa keenay
-Active,Firfircoon
+Active,Active-ah
 Inactive,Aan firfircoonayn
 Pending,Sugaya
 Paid,La bixiyay
@@ -222,7 +222,7 @@ Invalid,Khaldan
 Expired,Dhacay
 Expiring,Dhacaya dhawaan
 Suspended,Hakad
-Blocked,Xannibay
+Blocked,Xanniban
 Approved,La ansixiyay
 Rejected,La diiday
 Awaiting approval,Sugaya ansixin

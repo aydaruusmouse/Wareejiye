@@ -59,6 +59,10 @@ const val HOLD_NO_RATE = "no_exchange_rate"
 const val HOLD_BELOW_MIN = "below_minimum"
 /** Waiting to be refunded to the sender from the receiving number. */
 const val HOLD_REFUND = "refund_requested"
+/** Merchant-online fraud guard: an incoming SMS order is held until the real Telesom merchant report
+ *  confirms its Transfer Id (Tix). Keeps a possibly-fake SMS from ever triggering a payout. Cleared
+ *  when the report confirms it; flips to a suspected-fake "Unsuccessful" if the report never does. */
+const val HOLD_UNVERIFIED = "unverified"
 const val STATUS_REFUNDED = "Refunded"
 
 /** Operator must assign recharge number + bundle (new customer) or pick a service matching the amount (Invalid). */

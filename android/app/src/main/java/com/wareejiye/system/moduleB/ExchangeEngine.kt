@@ -17,9 +17,12 @@ import com.wareejiye.system.ussd.PlaceholderUssd
 import com.wareejiye.system.ussd.SendMoneyUssdInteractive
 import com.wareejiye.system.ussd.UssdExecutor
 import com.wareejiye.system.ussd.UssdResult
+import com.wareejiye.system.data.merchant.BackendMerchant
+import com.wareejiye.system.data.merchant.MerchantLedger
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Pays exchange orders back to the sender with a two-step USSD on the Telesom SIM:
@@ -59,6 +62,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         // The payout ledger is swept by the monitor once a minute. It is NOT swept here: the sweep reads every
         // SMS since 18 Dec and ran on every 3 s tick while an order waited, holding up each payout (the queue delay).
         val pending = db.transactionDao().getPendingExchange()
+        // Keep the review ledger fresh around a payout burst (the money block is the pre-dial Tix guard,
+        // which does not read the ledger — this only records payouts and flags doubles for review).
+        if (pending.isNotEmpty()) runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db, skipSlsh = BackendMerchant.payoutViaMerchant(context)) }
         for (tx in pending) {
             if (!process(tx)) break   // something blocks every order (no SIM / PIN / code) — try again next loop
             afterEach()
@@ -67,11 +73,16 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
 
     /** Orders that arrived when no rate covered the amount: priced and queued as soon as the operator adds one. */
     private suspend fun releaseWhenRateAdded() {
+        // When Merchant online is on, a now-priced order still must be confirmed by the report before payout,
+        // so it re-enters verification (HOLD_UNVERIFIED) instead of going straight to payable. The next report
+        // sweep clears it the moment its Tix is found (a report-origin order's Tix is always there).
+        val reHold = if (BackendMerchant.isOnline(context)) com.wareejiye.system.data.HOLD_UNVERIFIED else null
         db.transactionDao().getByStatus("Pending").filter { it.isExchange() && it.hold_reason == HOLD_NO_RATE }.forEach { tx ->
             val q = Exchange.quote(context, tx.currency, tx.price, tx.sender) ?: return@forEach
-            db.transactionDao().upsert(tx.copy(hold_reason = null, failure_reason = null, exchange_rate = q.rate,
+            db.transactionDao().upsert(tx.copy(hold_reason = reHold, failure_reason = null, exchange_rate = q.rate,
                 payout_amount = q.amount, payout_currency = q.currency))
-            addActivity(tx.id, "Rate ${"%,.0f".format(q.rate)} added → pays ${Exchange.money(q.amount, q.currency)}")
+            addActivity(tx.id, "Rate ${"%,.0f".format(q.rate)} added → pays ${Exchange.money(q.amount, q.currency)}" +
+                (if (reHold != null) " (awaiting report confirmation)" else ""))
         }
     }
 
@@ -235,6 +246,12 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         // moments ago, don't dial. Mark it Unsuccessful for the operator to check — no money leaves.
         doubleGuard(tx, phone, q)?.let { reason -> fail(tx, reason); return true }
 
+        // Stage 3b: LIVE payout channel → pay this shilling order through the merchant API (b2p/b2b),
+        // not USSD. The backend is idempotent per order; a no-reply is reconciled via the report, never resent.
+        if (q.currency == "SLSH" && BackendMerchant.sendModeCached(context) == "LIVE") {
+            return merchantSend(tx, phone, q, asMerchant, held)
+        }
+
         val type = if (asMerchant) Wallets.PAY_MERCHANT else Wallets.sendType(context)
         val d = dial(tx.id, Wallets.sendRoute(context, db), type, q.currency, phone, q.amount, "Paying") { route ->
             db.transactionDao().getById(tx.id)?.let {
@@ -279,6 +296,63 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
                 else db.transactionDao().upsert(it.copy(status = "Unsuccessful", failure_reason = "Paid together with order ${tx.id.take(8)}: " + reasonOf(d)))
             }
             addActivity(h.id, if (ok) "Paid together with order ${tx.id.take(8)} ($payout)" else "Payment together with order ${tx.id.take(8)} failed")
+        }
+        return true
+    }
+
+    /**
+     * LIVE shilling payout via the backend merchant API (Stage 3b). The order is claimed Processing with
+     * payout_ref "await:merchant" BEFORE the call, so the loop never sends it twice (the backend is also
+     * idempotent per order). SENT → Transferred; FAILED → Unsuccessful (nothing left); UNKNOWN/DUP → stays
+     * awaiting, reconciled by the shilling report, NEVER resent; NOT_READY/NO_PIN → back to Pending to retry.
+     */
+    private suspend fun merchantSend(tx: TransactionEntity, phone: String, q: Exchange.Quote, asMerchant: Boolean, held: List<TransactionEntity>): Boolean {
+        val type = if (asMerchant) "merchant" else "person"
+        val recipient = if (asMerchant) tx.recharge.ifBlank { tx.sender } else phone
+        val amt = if (q.amount == Math.floor(q.amount)) q.amount.toLong().toString() else "%.2f".format(q.amount)
+        val payout = Exchange.money(q.amount, q.currency)
+
+        // Claim as Processing + await:merchant before the network call — the resend guard.
+        db.transactionDao().getById(tx.id)?.let {
+            db.transactionDao().upsert(it.copy(status = "Processing", exchange_rate = q.rate, payout_amount = q.amount,
+                payout_currency = q.currency, payout_ref = "await:merchant", failure_reason = null))
+        }
+        held.forEach { h -> db.transactionDao().getById(h.id)?.let { db.transactionDao().upsert(it.copy(status = "Processing", hold_reason = null)) } }
+        addActivity(tx.id, "Paying $payout to $recipient via the merchant API (${if (asMerchant) "b2b" else "b2p"})")
+
+        // The merchant-API PIN is the AdminPin from Settings → Security pins (sent per request, never stored).
+        val route = com.wareejiye.system.data.Wallets.sendRoute(context, db)
+        val admin = if (route != null) com.wareejiye.system.data.SimPins.adminFor(context, route) else ""
+        val pin = com.wareejiye.system.ussd.PlaceholderUssd.resolvePinDigitsForUssd(admin)
+        val r = BackendMerchant.liveSend(context, tx.id, recipient, amt, type, pin)
+        if (r == null) {
+            addActivityOnce(tx.id, "Merchant send: no response from the server — awaiting report confirmation, not resent")
+            return true   // stays Processing/await:merchant; confirmOutFromReport reconciles it
+        }
+        when (r.state) {
+            "SENT" -> {
+                db.transactionDao().getById(tx.id)?.let {
+                    db.transactionDao().upsert(it.copy(status = STATUS_TRANSFERRED, process_time = Instant.now().toString(),
+                        failure_reason = null, payout_ref = r.tix.ifBlank { "merchant" }))
+                }
+                addActivity(tx.id, "Transferred $payout to $recipient via the merchant API" + (if (r.tix.isNotBlank()) " (Tix ${r.tix})" else ""))
+                held.forEach { h -> db.transactionDao().getById(h.id)?.let {
+                    db.transactionDao().upsert(it.copy(status = STATUS_TRANSFERRED, payout_amount = 0.0, payout_currency = q.currency,
+                        process_time = Instant.now().toString(), failure_reason = null, payout_ref = "with order ${tx.id.take(8)}")) }
+                    addActivity(h.id, "Paid together with order ${tx.id.take(8)} ($payout)") }
+            }
+            "UNKNOWN", "DUP" -> addActivityOnce(tx.id, "Merchant send ${r.state}" + (r.text.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
+                ": the money may already have left — awaiting the shilling report to confirm. NOT resent. If nothing shows in the report, check ZAAD before refunding or resending by hand.")
+            "FAILED", "NO_RECEIVER", "BAD_INPUT" -> {
+                db.transactionDao().getById(tx.id)?.let { db.transactionDao().upsert(it.copy(status = "Unsuccessful", payout_ref = "", failure_reason = "Merchant send ${r.state}: ${r.text}")) }
+                held.forEach { h -> db.transactionDao().getById(h.id)?.let { db.transactionDao().upsert(it.copy(status = "Unsuccessful", failure_reason = "Paid together with order ${tx.id.take(8)}: ${r.text}")) } }
+                addActivity(tx.id, "Merchant send ${r.state}: ${r.text} — nothing left the wallet")
+            }
+            else -> {   // NO_PIN / NOT_READY → back to Pending to retry (no money moved, no server record)
+                if (r.state == "NO_PIN") addActivityOnce(tx.id, "Merchant payout needs the AdminPin — set it in Settings → Security pins")
+                db.transactionDao().getById(tx.id)?.let { db.transactionDao().upsert(it.copy(status = "Pending", payout_ref = "", failure_reason = null)) }
+                held.forEach { h -> db.transactionDao().getById(h.id)?.let { db.transactionDao().upsert(it.copy(status = "Pending", hold_reason = com.wareejiye.system.data.HOLD_BELOW_MIN)) } }
+            }
         }
         return true
     }
@@ -369,12 +443,15 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         }
         fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
         val refund = candidates.firstOrNull { tx -> (tx.failure_reason.orEmpty().contains(AWAIT_REFUND) || tx.failure_reason.orEmpty().contains("Refund not sent") || tx.failure_reason.orEmpty().contains("refund", true)) &&
-            tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender) == to }
+            tx.currency == cur && same(tx.price, amount) && Exchange.dialNumber(tx.sender).takeLast(9) == to }
         // ZAAD names the account holder: a payout to a customer's MERCHANT number (*205*) comes back as
         // "… u dirtay NAME (252<customer's own number>)", not the merchant number dialled. So the SMS matches
         // either the payout number or the sender. Orders still waiting are preferred over ones already failed.
-        fun paidTo(tx: TransactionEntity) = Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }) == to || Exchange.dialNumber(tx.sender) == to
-        val payout = candidates.filter { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) && paidTo(tx) }
+        fun paidTo(tx: TransactionEntity) = Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }).takeLast(9) == to || Exchange.dialNumber(tx.sender).takeLast(9) == to
+        // Only when the payout is SENT through the merchant API does the report own its confirmation
+        // (the SMS misses merchant-account sends). While we pay by USSD, the 222 SMS confirms here.
+        val reportOwnsPayout = cur == "SLSH" && BackendMerchant.payoutViaMerchant(context)
+        val payout = if (reportOwnsPayout) null else candidates.filter { tx -> tx.payout_currency == cur && same(tx.payout_amount, amount) && paidTo(tx) }
             .minByOrNull { if (it.status == "Processing") 0 else 1 }
         val tx = (if (refund != null && refund.failure_reason.orEmpty().contains(AWAIT_REFUND)) refund else payout ?: refund)
             ?: return WalletRefund.confirmFromSms(context, db, to, amount, cur, tix)
@@ -400,6 +477,134 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         }
         Log.i(tag, "Sent SMS Tix $tix confirmed order ${tx.id.take(8)} (${if (isRefund) "refund" else "payout"})")
         return true
+    }
+
+    /**
+     * Confirms shilling payouts (the "out") from the Telesom merchant Activity Report instead of the
+     * ZAAD SMS — the report lists every payout as a DEBIT row, including the merchant-account sends the
+     * SMS misses. It also records the report into the review ledger and flags doubles / returns.
+     *
+     * Read-only: it never dials. It only flips a waiting (or recently timed-out) order to Transferred
+     * once the money is seen to have left, so no customer is paid twice. Does nothing until the merchant
+     * login is set up, or when the report cannot be read right now (the order simply stays waiting).
+     */
+    /** How far back the report window may reach for a still-pending order (phone-off / midnight catch-up). */
+    private val REPORT_LOOKBACK_DAYS = 3L
+
+    /**
+     * Dollar-in leg of Merchant Online, and the verify-before-pay fraud guard. Reads the incoming (CREDIT)
+     * rows of the real dollar Activity Report and, for each:
+     *   • releases the matching SMS order that was held UNVERIFIED (the report confirms it is real), or
+     *   • creates a fresh order when the money came in with no SMS (merchant account) or in Merchant-only mode.
+     * Then any SMS order still UNVERIFIED past the timeout, whose Tix never appeared here, is flagged a
+     * suspected fake and never paid. Only acts on a live dollar session (ACTIVE), so an outage mislabels nothing.
+     */
+    suspend fun createInFromReport() {
+        if (!BackendMerchant.isOnline(context)) return
+        val zone = java.time.ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.minusDays(1)   // today + yesterday, so an overnight receive is still caught
+        val reported = BackendMerchant.report(context, start.toString(), today.toString(),
+            com.wareejiye.system.data.merchant.MerchantApi.USD) ?: return
+        if (reported.first != "ACTIVE") return   // only trust a live dollar session
+        val reader = com.wareejiye.system.moduleA.SmsPaymentReader(db)
+        val present = reported.second.filter { it.credit > 0.0 && it.recipient.length >= 5 }.sortedBy { it.at }
+        val presentTix = HashSet<String>()
+        present.forEach { r ->
+            if (r.tix.isNotBlank()) presentTix.add(r.tix)
+            runCatching { reader.verifyOrCreateFromReportRow(r.recipient, r.credit, "USD", r.tix, r.at) }
+                .onFailure { Log.e(tag, "Verify/create from report row failed", it) }
+        }
+        // Anything the report never confirmed, past the timeout → suspected fake SMS, held for review.
+        runCatching { reader.flagUnverifiedFakes(presentTix) }.onFailure { Log.e(tag, "Flag-unverified failed", it) }
+    }
+
+    /**
+     * Stage 3 Phase 3a-2: for each real shilling payout, ask the backend to DRY-RUN the merchant-API
+     * send — resolve the recipient (b2p person / b2b merchant) and log what it WOULD send. No money
+     * moves (no b2p/b2b is called). Each order is dry-run once; runs only when sendMode = DRYRUN.
+     */
+    suspend fun dryRunRecentPayouts() {
+        if (BackendMerchant.sendModeCached(context) != "DRYRUN" || !BackendMerchant.isConfiguredCached(context)) return
+        val prefs = context.getSharedPreferences("merchant_backend", android.content.Context.MODE_PRIVATE)
+        val done = HashSet(prefs.getStringSet("dryDone", emptySet()) ?: emptySet())
+        val cutoff = Instant.now().minusSeconds(15 * 60)
+        val recent = db.transactionDao().getByStatus(com.wareejiye.system.data.STATUS_TRANSFERRED).filter { tx ->
+            tx.isExchange() && tx.payout_currency == "SLSH" && tx.payout_amount > 0.0 && tx.id !in done &&
+                runCatching { Instant.parse(tx.created_at).isAfter(cutoff) }.getOrDefault(false)
+        }
+        for (tx in recent) {
+            val recipient = tx.recharge.ifBlank { tx.sender }
+            val asMerchant = runCatching { com.wareejiye.system.data.MerchantPay.get(context, tx.sender)?.asMerchant == true }.getOrDefault(false)
+            val type = if (asMerchant) "merchant" else "person"
+            val amt = if (tx.payout_amount == Math.floor(tx.payout_amount)) tx.payout_amount.toLong().toString() else "%.2f".format(tx.payout_amount)
+            runCatching { BackendMerchant.drySend(context, tx.id, recipient, amt, type) }
+                .onSuccess { state -> if (state == "WOULD_SEND" || state == "NO_RECEIVER" || state == "BAD_INPUT") done.add(tx.id) }
+                .onFailure { Log.e(tag, "Dry-run send failed for ${tx.id}", it) }
+        }
+        val trimmed = if (done.size > 300) done.toList().takeLast(300).toSet() else done
+        prefs.edit().putStringSet("dryDone", trimmed).apply()
+    }
+
+    suspend fun confirmOutFromReport() {
+        if (!BackendMerchant.isOnline(context)) return
+        val zone = java.time.ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val capStart = today.minusDays(REPORT_LOOKBACK_DAYS)
+
+        // Orders still awaiting a shilling confirmation: Processing (dialed, "await:") and Unsuccessful
+        // (dialed but a ZAAD issue / no SMS — it may actually have gone out through the merchant account).
+        val awaiting = (db.transactionDao().getByStatus("Processing") + db.transactionDao().getByStatus("Unsuccessful"))
+            .filter { tx ->
+                tx.isExchange() && tx.payout_currency == "SLSH" &&
+                    (tx.status == "Processing" && tx.payout_ref.orEmpty().startsWith("await:") ||
+                        tx.status == "Unsuccessful" && tx.failure_reason.orEmpty().contains("ZAAD"))
+            }
+
+        // Window follows the oldest order we still owe a confirmation for, clamped to the 3-day cap;
+        // just today when nothing is pending. So a phone that was off over midnight reconciles on boot.
+        val oldestDay = awaiting.mapNotNull {
+            runCatching { Instant.parse(it.created_at).atZone(zone).toLocalDate() }.getOrNull()
+        }.minOrNull()
+        val startDate = (oldestDay ?: today).let { if (it.isBefore(capStart)) capStart else it }
+
+        val reported = BackendMerchant.report(context, startDate.toString(), today.toString()) ?: return
+        val rows = reported.second
+
+        runCatching { MerchantLedger.record(db, rows) }.onFailure { Log.e(tag, "Merchant ledger record failed", it) }
+
+        if (awaiting.isEmpty()) return
+
+        val usedTix = db.transactionDao().getAll().mapNotNull { it.payout_ref?.takeIf { r -> r.isNotBlank() } }.toHashSet()
+        fun same(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
+        val now = Instant.now().toString()
+        val claimed = HashSet<String>()   // order ids paired in this pass (so one row can't claim two)
+
+        // Oldest payout first, so an earlier payout pairs with the earlier matching order.
+        val debits = rows.filter { it.debit > 0.0 && it.recipient.length >= 5 && it.tix !in usedTix }
+            .sortedBy { it.at }
+
+        for (r in debits) {
+            val rowAt = runCatching { Instant.parse(r.at) }.getOrNull() ?: continue
+            // A row is this order's only if the payout happened at/after the order's pay-in SMS time.
+            // A row before that belongs to an earlier order that already went out — never this one.
+            val tx = awaiting.filter { tx ->
+                tx.id !in claimed && same(tx.payout_amount, r.debit) &&
+                    Exchange.dialNumber(tx.recharge.ifBlank { tx.sender }).takeLast(9) == r.recipient &&
+                    runCatching { !Instant.parse(tx.created_at).isAfter(rowAt) }.getOrDefault(false)
+            }.minByOrNull { it.created_at } ?: continue   // oldest matching order first
+
+            usedTix.add(r.tix); claimed.add(tx.id)
+            db.transactionDao().upsert(tx.copy(status = STATUS_TRANSFERRED, process_time = tx.process_time ?: now,
+                failure_reason = null, payout_ref = r.tix))
+            addActivity(tx.id, "Merchant report confirmed: transferred ${Exchange.money(r.debit, "SLSH")} to ${r.recipient} (Tix ${r.tix})")
+            heldWith(tx).forEach { h ->
+                db.transactionDao().upsert(h.copy(status = STATUS_TRANSFERRED, payout_amount = 0.0, process_time = now,
+                    failure_reason = null, payout_ref = "with order ${tx.id.take(8)}"))
+                addActivity(h.id, "Paid together with order ${tx.id.take(8)} (Tix ${r.tix})")
+            }
+            Log.i(tag, "Report Tix ${r.tix} confirmed order ${tx.id.take(8)} (shilling payout)")
+        }
     }
 
     /**

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Habeeye brand overrides. Each <string> here replaces the one in src/main for the habeeye flavour
+  only; every string not listed is inherited. These are the user-facing strings that name the brand.
+-->
+<resources>
+    <string name="app_name">Habeeye</string>
+    <string name="notify_text">Habeeye loop is running</string>
+
+    <!-- Accessibility onboarding (shown on sideloaded installs) -->
+    <string name="toast_enable_accessibility">Enable Habeeye under Downloaded apps in Accessibility settings.</string>
+    <string name="toast_accessibility_enabled">Accessibility enabled for Habeeye.</string>
+    <string name="dialog_trigger_denial_body">You installed Habeeye from a link or file (not Google Play). Android blocks accessibility until you complete 3 steps.\n\nStep 1 — trigger the denial once:\n1. Tap Open accessibility below\n2. Installed apps (or Downloaded apps) → Habeeye → turn ON\n3. You will see App was denied access — tap Close\n4. Press Back to return here for Step 2\n\nThis is required for APKs from Google Drive, WhatsApp, or USB. It is not a bug.</string>
+    <string name="dialog_restricted_settings_body">You should see \"Controlled by restricted setting\" under Habeeye in Accessibility — that means Step 1 is done.\n\n1. Tap Open app settings below\n2. On the Habeeye app info screen, tap ⋮ (three dots, top-right)\n3. Tap Allow restricted settings\n4. Enter your phone PIN or fingerprint\n5. Press Back to Habeeye — Step 3 opens automatically\n\nTecno / Infinix: Settings → Apps → Habeeye → App info → ⋮ → Allow restricted settings. If ⋮ is missing, long-press the Habeeye icon → App info → ⋮.</string>
+    <string name="label_accessibility_restricted_hint">See \"Controlled by restricted setting\" under Habeeye? Tap Step 2 below, or tap this message if you already saw \"App was denied access\".</string>
+    <string name="dialog_enable_accessibility_title">Step 3 — Enable Habeeye</string>
+    <string name="dialog_enable_accessibility_body">1. Tap Open accessibility\n2. Installed apps (or Downloaded apps) → Habeeye → ON\n3. Tap Allow on \"Allow Habeeye to have full control of your device?\"\n\nTap Battery: Unrestricted so Android does not suspend the app in the background (Tecno/Hiber).</string>
+    <string name="settings_section_accessibility_sub">Turn this on, then enable Habeeye under Android accessibility. On Samsung, if the service keeps turning off, set this app’s battery usage to Unrestricted.</string>
+
+    <!-- Login / onboarding -->
+    <string name="login_hero_title">Sign in to Habeeye</string>
+    <string name="login_business_subtitle">Sign in to your Habeeye business account</string>
+    <string name="login_signup_cta">New to Habeeye? Create an account</string>
+    <string name="login_trial_note">New accounts are activated after Habeeye admin approval (7-day free trial)</string>
+
+    <!-- Misc brand mentions -->
+    <string name="change_pw_reset_note">🔒  Your password was reset by Habeeye admin. For your security, choose your own password to continue.</string>
+    <string name="online_mode_hint">Choose SMS only / Merchant / Both in the Habeeye portal. This phone saves the login and relays the code.</string>
+    <string name="more_ussd_answer_sub">Lets Habeeye answer the USSD confirmation (1) for you</string>
+</resources>

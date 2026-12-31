@@ -42,10 +42,12 @@ fun main(args: Array<String>) {
     Backups.lockDownDataDir()
     Backups.schedule(cfg)
     Portal.bootstrap(cfg)
+    com.wareejiye.backend.merchant.MerchantSessions.start(cfg)   // hold each business's Telesom session live
     println("==> Wareejiye admin portal on http://localhost:${cfg.port}  (owner login: ${cfg.ownerUser})")
     embeddedServer(Netty, port = cfg.port, host = "0.0.0.0") { module(cfg) }.start(wait = true)
 }
 
+private fun ApplicationCall.bearer() = request.header("Authorization")?.removePrefix("Bearer ")?.trim().orEmpty()
 private fun ApplicationCall.actor() = principal<JWTPrincipal>()?.subject ?: "admin"
 private fun ApplicationCall.role() = principal<JWTPrincipal>()?.getClaim("role", String::class) ?: "staff"
 
@@ -142,6 +144,70 @@ fun Application.module(cfg: Config) {
             val (businessId, _) = Portal.deviceBusiness(bearer)
                 ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
             call.respond(Portal.paymentClaim(businessId, call.receive()))
+        }
+
+        // ======================= Merchant portal session (held on the server) =======================
+        // The phone enters credentials once, then only relays the OTP SMS and reads status/report.
+        route("/api/app/merchant") {
+            post("/creds") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                com.wareejiye.backend.merchant.MerchantSessions.setCreds(businessId, call.receive())
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
+            }
+            post("/otp") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                com.wareejiye.backend.merchant.MerchantSessions.offerOtp(businessId, call.receive())
+                call.respond(mapOf("ok" to true))
+            }
+            post("/mode") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                val dto = call.receive<com.wareejiye.backend.merchant.MerchantModeDto>()
+                com.wareejiye.backend.merchant.MerchantSessions.setMode(businessId, dto.mode)
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
+            }
+            post("/insource") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                val dto = call.receive<com.wareejiye.backend.merchant.MerchantInSourceDto>()
+                com.wareejiye.backend.merchant.MerchantSessions.setInSource(businessId, dto.inSource)
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
+            }
+            // Phone-triggered dry-run of a real payout (sendMode=DRYRUN): no b2p/b2b, no money moves.
+            post("/drysend") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                val dto = call.receive<com.wareejiye.backend.merchant.MerchantDrySendDto>()
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.dryRunSend(businessId, dto.mobile, dto.amount, dto.type, dto.orderId))
+            }
+            // LIVE shilling send (sendMode=LIVE): real b2p/b2b, idempotent per order, timeout = UNKNOWN (never resent).
+            // The PIN is the phone's AdminPin, sent per request; it is used transiently and never stored or logged.
+            post("/send") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                val dto = call.receive<com.wareejiye.backend.merchant.MerchantLiveSendDto>()
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.send(businessId, dto.orderId, dto.mobile, dto.amount, dto.type, dto.pin))
+            }
+            post("/heartbeat") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.heartbeat(businessId, call.receive()))
+            }
+            get("/status") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
+            }
+            get("/report") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@get call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                val start = call.parameters["start"] ?: LocalDate.now().toString()
+                val end = call.parameters["end"] ?: start
+                val currency = call.parameters["currency"].orEmpty()   // blank = payout leg; 840 = dollar-in leg
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.report(businessId, currency, start, end))
+            }
         }
 
         // ======================= Your payment-collector phone =======================
@@ -275,6 +341,54 @@ fun Application.module(cfg: Config) {
                     get("/payments") { call.respond(Portal.payments(call.parameters["id"]!!)) }
                     get("/audit") { call.respond(Portal.auditLog(call.parameters["id"]!!)) }
                     get("/logs") { call.respond(Portal.appLogs(call.parameters["id"]!!)) }
+                    // Wareejiye portal (Telesom merchant session the server holds for this business).
+                    get("/merchant") { call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(call.parameters["id"]!!)) }
+                    get("/merchant/log") { call.respond(mapOf("log" to com.wareejiye.backend.merchant.MerchantSessions.log(call.parameters["id"]!!))) }
+                    post("/merchant/logout") {
+                        com.wareejiye.backend.merchant.MerchantSessions.logout(call.parameters["id"]!!)
+                        Alerts.raise(call.actor(), "merchant_logout", "Logged out the Telesom session (test) for ${Portal.business(call.parameters["id"]!!).name}")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(call.parameters["id"]!!))
+                    }
+                    post("/merchant/mode") {
+                        val id = call.parameters["id"]!!
+                        val dto = call.receive<com.wareejiye.backend.merchant.MerchantModeDto>()
+                        com.wareejiye.backend.merchant.MerchantSessions.setMode(id, dto.mode)
+                        Portal.audit(call.actor(), "merchant.mode", id, "set ${if (dto.mode == "OFFLINE") "Offline (SMS)" else "Merchant online"}")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
+                    }
+                    post("/merchant/insource") {
+                        val id = call.parameters["id"]!!
+                        val dto = call.receive<com.wareejiye.backend.merchant.MerchantInSourceDto>()
+                        com.wareejiye.backend.merchant.MerchantSessions.setInSource(id, dto.inSource)
+                        val label = when (dto.inSource) { "SMS" -> "SMS only"; "MERCHANT" -> "Merchant report only"; else -> "Both (SMS + merchant)" }
+                        Portal.audit(call.actor(), "merchant.insource", id, "money-in: $label")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
+                    }
+                    // Stage 3 Phase 3a: dry-run a shilling payout — resolves the recipient and logs what it
+                    // WOULD send on the live session. No b2p, no money moves. For verifying the send path.
+                    post("/merchant/drysend") {
+                        val id = call.parameters["id"]!!
+                        val dto = call.receive<com.wareejiye.backend.merchant.MerchantDrySendDto>()
+                        val r = com.wareejiye.backend.merchant.MerchantSessions.dryRunSend(id, dto.mobile, dto.amount, dto.type)
+                        Portal.audit(call.actor(), "merchant.drysend", id, "dry-run ${r.state} (${dto.type}): SLSH ${dto.amount} → ${dto.mobile} ${r.name}")
+                        call.respond(r)
+                    }
+                    // The shilling payout channel: OFF (USSD) / DRYRUN (USSD + dry-run log) / LIVE (merchant API).
+                    post("/merchant/sendmode") {
+                        val id = call.parameters["id"]!!
+                        val dto = call.receive<com.wareejiye.backend.merchant.MerchantSendModeDto>()
+                        com.wareejiye.backend.merchant.MerchantSessions.setSendMode(id, dto.sendMode)
+                        Portal.audit(call.actor(), "merchant.sendmode", id, "payout channel → ${dto.sendMode}")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
+                    }
+                    // One per-business operating mode: FULL / VERIFIED / SMS (sets money-in + payout together).
+                    post("/merchant/opmode") {
+                        val id = call.parameters["id"]!!
+                        val mode = call.receive<Map<String, String>>()["mode"].orEmpty()
+                        com.wareejiye.backend.merchant.MerchantSessions.setOpMode(id, mode)
+                        Portal.audit(call.actor(), "merchant.opmode", id, "operating mode → $mode")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
+                    }
                 }
 
                 get("/payments") { call.respond(Portal.payments(unassignedOnly = call.parameters["unassigned"] == "1")) }

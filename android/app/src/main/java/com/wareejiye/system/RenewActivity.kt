@@ -50,7 +50,7 @@ class RenewActivity : AppCompatActivity() {
 
     private fun render() {
         val a = BackendSync.account(this)
-        b.textBusiness.text = a?.businessName?.ifBlank { null } ?: "Wareejiye"
+        b.textBusiness.text = a?.businessName?.ifBlank { null } ?: Brand.name
         val c = b.content
         c.removeAllViews()
         if (a == null) { c.addView(text("Sign in to a business account to renew.", 14f)); return }

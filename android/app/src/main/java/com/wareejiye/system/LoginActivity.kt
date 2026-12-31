@@ -35,13 +35,18 @@ class LoginActivity : AppCompatActivity() {
         binding.textLogo.setOnLongClickListener {
             val show = !binding.btnCollectorMode.isVisible
             binding.btnCollectorMode.isVisible = show
+            binding.btnMerchantTest.isVisible = show
             if (BuildConfig.DEBUG) binding.layoutServer.isVisible = show
             true
+        }
+        binding.btnMerchantTest.setOnClickListener {
+            startActivity(android.content.Intent(this, com.wareejiye.system.ui.merchant.MerchantTestActivity::class.java))
         }
         binding.btnSwitchMode.setOnClickListener { setMode(if (mode == Mode.SIGN_IN) Mode.SIGN_UP else Mode.SIGN_IN) }
         binding.btnCollectorMode.setOnClickListener { setMode(if (mode == Mode.COLLECTOR) Mode.SIGN_IN else Mode.COLLECTOR) }
         binding.btnLogin.setOnClickListener { submit() }
-        setMode(if (intent.getBooleanExtra(EXTRA_SIGN_UP, false)) Mode.SIGN_UP else Mode.SIGN_IN)
+        // Accounts are created on the admin portal only — the app signs in, it does not sign up.
+        setMode(Mode.SIGN_IN)
     }
 
     private fun setMode(m: Mode) {
@@ -56,14 +61,14 @@ class LoginActivity : AppCompatActivity() {
         binding.textTrial.isVisible = signUp
         binding.layoutUser.isVisible = m == Mode.SIGN_IN
         binding.layoutPassword.hint = if (m == Mode.COLLECTOR) "Collector key (from the admin portal)" else "Password"
-        binding.btnSwitchMode.isVisible = m != Mode.COLLECTOR
-        binding.btnSwitchMode.text = if (signUp) "Already have an account? Sign in" else "New to Wareejiye? Create an account"
+        binding.btnSwitchMode.isVisible = false   // no sign-up in the app; accounts are created on the portal
+        binding.btnSwitchMode.text = if (signUp) "Already have an account? Sign in" else "New to ${Brand.name}? Create an account"
         binding.btnCollectorMode.text = if (m == Mode.COLLECTOR) "Back to sign in" else "Admin: set up this phone as payment collector"
         binding.textLoginTitle.text = when (m) { Mode.SIGN_IN -> "Welcome back"; Mode.SIGN_UP -> "Create your account"; Mode.COLLECTOR -> "Payment collector" }
         binding.textLoginSubtitle.text = when (m) {
-            Mode.SIGN_IN -> "Sign in to your Wareejiye business account"
-            Mode.SIGN_UP -> "Set up Wareejiye for your business in a minute"
-            Mode.COLLECTOR -> "Forward ZAAD/EVC payments to the Wareejiye portal"
+            Mode.SIGN_IN -> "Sign in to your ${Brand.name} business account"
+            Mode.SIGN_UP -> "Set up ${Brand.name} for your business in a minute"
+            Mode.COLLECTOR -> "Forward ZAAD/EVC payments to the ${Brand.name} portal"
         }
         binding.btnLogin.text = buttonText()
         binding.textLoginError.text = ""

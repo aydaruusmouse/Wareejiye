@@ -276,6 +276,48 @@ object Sims : Table("sims") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/**
+ * One Telesom merchant account per business, so the backend holds its portal session (worker-style).
+ * Username / password / the live session (sessionId + cookies) are stored AES-256-GCM encrypted
+ * (never in the clear); the OTP is never stored. The phone relays the OTP and reads status here.
+ */
+object MerchantAccounts : Table("merchant_accounts") {
+    val businessId = varchar("business_id", 64)
+    val encUsername = text("enc_username")           // AES-GCM, base64
+    val encPassword = text("enc_password")           // AES-GCM, base64
+    val currency = varchar("currency", 8).default("706")   // 840 = USD, 706 = SLSH
+    val baseUrl = varchar("base_url", 128).default("https://mymerchant.telesom.com")
+    /** OFFLINE = the phone runs on SMS + USSD (no Telesom session); ONLINE = the backend holds the
+     *  session and runs the dollar-in / shilling-send / shilling-confirm loop. Existing rows default
+     *  ONLINE so a business already on the portal keeps its report-confirm behaviour. */
+    val mode = varchar("mode", 8).default("ONLINE")
+    /** Money-in source chosen in the app/portal: SMS (offline), MERCHANT (report only) or BOTH.
+     *  Derives mode (SMS = OFFLINE, MERCHANT/BOTH = ONLINE). Existing rows default BOTH so a business
+     *  already online keeps detecting on both SMS and the report. */
+    val inSource = varchar("in_source", 8).default("BOTH")
+    /** Shilling payout channel: OFF = USSD dials (current); DRYRUN = USSD dials AND the merchant API is
+     *  dry-run-logged for each payout (no money); LIVE = the merchant API (b2p/b2b) pays, USSD stops. */
+    val sendMode = varchar("send_mode", 8).default("OFF")
+    /** The live session (sessionId + cookies) encrypted; reused on restart so no new OTP is needed. */
+    val encSession = text("enc_session").nullable()
+    /** Same, for the dollar-in leg (the 840 session that reads incoming dollar CREDIT rows). */
+    val encSessionIn = text("enc_session_in").nullable()
+    val merchantName = varchar("merchant_name", 128).default("")
+    val updatedAt = varchar("updated_at", 40).default("")
+    override val primaryKey = PrimaryKey(businessId)
+}
+
+/** One row per live payout the merchant API was asked to make — the idempotency guard that a given
+ *  order is NEVER sent twice. SENDING is written before the call (crash-safe); SENT/FAILED/UNKNOWN after. */
+object MerchantSends : Table("merchant_sends") {
+    val orderId = varchar("order_id", 64)
+    val businessId = varchar("business_id", 64).index()
+    val state = varchar("state", 16)          // SENDING | SENT | FAILED | UNKNOWN
+    val tix = varchar("tix", 32).default("")
+    val at = varchar("at", 40).default("")
+    override val primaryKey = PrimaryKey(orderId)
+}
+
 object Db {
     fun init(cfg: Config) {
         val ds = HikariDataSource(HikariConfig().apply {
@@ -288,7 +330,8 @@ object Db {
         transaction {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
-                Transactions, Payouts, Receipts, AppLogs, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts
+                Transactions, Payouts, Receipts, AppLogs, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts,
+                MerchantAccounts, MerchantSends
             )
             Referral.ensureCodes()
         }

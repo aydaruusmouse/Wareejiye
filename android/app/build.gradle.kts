@@ -24,8 +24,27 @@ android {
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.15"
+        versionCode = 45
+        versionName = "3.20"
+    }
+
+    // One codebase, one branded APK per flavor. Each flavor gets its own applicationId (so both can be
+    // installed on the same phone and distributed/updated independently) and its own name, colours and
+    // launcher icon from src/<flavor>/res/ (which override src/main). Build a specific one with
+    // assembleWareejiyeDebug / assembleBrandbDebug (and the ...Release variants).
+    flavorDimensions += "brand"
+    productFlavors {
+        // Brand A — the original app. Keeps applicationId com.wareejiye.system, so existing installs
+        // update in place; all name/colour/icon come from src/main (no override folder needed).
+        create("wareejiye") {
+            dimension = "brand"
+        }
+        // Brand B — "Habeeye", a second branded build for a different location. Its own package, name,
+        // colours and launcher icon live in src/habeeye/ (which override src/main).
+        create("habeeye") {
+            dimension = "brand"
+            applicationId = "com.habeeye.system"
+        }
     }
 
     signingConfigs {
@@ -40,9 +59,9 @@ android {
     }
 
     buildTypes {
-        // Debug: test server on the PC, reached over USB with `adb reverse tcp:8095 tcp:8095`.
+        // Only the Wareejiye debug build is pointed at the local PC server (see androidComponents
+        // below); every other variant uses the live cloud from defaultConfig.
         debug {
-            buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         }
         release {
             isMinifyEnabled = true
@@ -76,6 +95,19 @@ android {
     }
 }
 
+// Server URL per variant. Only wareejiyeDebug talks to the local PC server over USB; Wareejiye
+// release and every Habeeye build (debug included) use the live cloud declared in defaultConfig.
+androidComponents {
+    onVariants { variant ->
+        if (variant.name == "wareejiyeDebug") {
+            variant.buildConfigFields.put(
+                "DEFAULT_SERVER",
+                com.android.build.api.variant.BuildConfigField("String", "\"http://127.0.0.1:8080\"", "local dev server")
+            )
+        }
+    }
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.13.1")
@@ -95,19 +127,25 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
 }
 
-// Named copies go into app/build/outputs/apk/Wareejiya/ (one file per version: 1.0, 1.1, …).
-val namedApk = tasks.register<Copy>("namedApk") {
+// After each flavour assembles, drop a nicely-named, version-stamped copy into
+// app/build/outputs/apk/named/ (e.g. Wareejiye-3.20-debug.apk, NUUNE-3.20.apk) ready to hand out.
+// The display label per flavour is set here; keep it in step with each flavour's app_name.
+val brandLabels = mapOf("wareejiye" to "Wareejiye", "habeeye" to "Habeeye")
+afterEvaluate {
     val v = android.defaultConfig.versionName
-    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    into(layout.buildDirectory.dir("outputs/apk/Wareejiya"))
-    rename { "Wareejiye-$v-debug.apk" }
+    brandLabels.forEach { (flavor, label) ->
+        val cap = flavor.replaceFirstChar { it.uppercase() }
+        tasks.register<Copy>("named${cap}DebugApk") {
+            from(layout.buildDirectory.file("outputs/apk/$flavor/debug/app-$flavor-debug.apk"))
+            into(layout.buildDirectory.dir("outputs/apk/named"))
+            rename { "$label-$v-debug.apk" }
+        }
+        tasks.findByName("assemble${cap}Debug")?.finalizedBy("named${cap}DebugApk")
+        tasks.register<Copy>("named${cap}ReleaseApk") {
+            from(layout.buildDirectory.file("outputs/apk/$flavor/release/app-$flavor-release.apk"))
+            into(layout.buildDirectory.dir("outputs/apk/named"))
+            rename { "$label-$v.apk" }
+        }
+        tasks.findByName("assemble${cap}Release")?.finalizedBy("named${cap}ReleaseApk")
+    }
 }
-afterEvaluate { tasks.named("assembleDebug") { finalizedBy(namedApk) } }
-
-val namedReleaseApk = tasks.register<Copy>("namedReleaseApk") {
-    val v = android.defaultConfig.versionName
-    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
-    into(layout.buildDirectory.dir("outputs/apk/Wareejiya"))
-    rename { "Wareejiye-$v.apk" }
-}
-afterEvaluate { tasks.named("assembleRelease") { finalizedBy(namedReleaseApk) } }
