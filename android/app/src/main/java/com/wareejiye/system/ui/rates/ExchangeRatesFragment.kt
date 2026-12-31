@@ -28,6 +28,8 @@ class ExchangeRatesFragment : Fragment() {
     private lateinit var scroll: NestedScrollView
     /** 0 = Rates, 1 = History. */
     private var tab = 0
+    /** The rate category currently shown/edited. Each customer is quoted at their category's rates. */
+    private var selectedCategory = Exchange.DEFAULT_CATEGORY
     // History filters
     private var histType = "All"
     private var histPeriod = "All time"
@@ -93,6 +95,52 @@ class ExchangeRatesFragment : Fragment() {
         })
     }
 
+    /** Category chips: pick which category's rates to view/edit; "+ New" adds one, long-press deletes. */
+    private fun categorySelector(): View {
+        val ctx = requireContext()
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(10))
+            addView(tv("CUSTOMER CATEGORY", 12f, c(R.color.hage_muted), bold = true).apply { letterSpacing = 0.1f; setPadding(dp(2), 0, 0, dp(6)) })
+            addView(android.widget.HorizontalScrollView(ctx).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(com.google.android.material.chip.ChipGroup(ctx).apply {
+                    isSingleSelection = true; isSingleLine = true
+                    Exchange.categories(ctx).forEach { name ->
+                        addView(com.google.android.material.chip.Chip(ctx).apply {
+                            text = Exchange.categoryLabel(ctx, name); isCheckable = true; isChecked = name.equals(selectedCategory, true)
+                            setOnClickListener { selectedCategory = name; render(); scroll.scrollTo(0, 0) }
+                        })
+                    }
+                })
+            })
+        }
+    }
+
+    private fun addCategoryDialog() {
+        val ctx = requireContext()
+        val input = TextInputLayout(ctx).apply { hint = "Category name (e.g. VIP, Wholesale)"; addView(TextInputEditText(context)) }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("New category")
+            .setView(LinearLayout(ctx).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add") { _, _ ->
+                val name = input.editText?.text?.toString()?.trim().orEmpty()
+                if (Exchange.addCategory(ctx, name)) { selectedCategory = name; render() }
+                else Toast.makeText(ctx, "Enter a new, unique name", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun confirmDeleteCategory(name: String) {
+        val ctx = requireContext()
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle("Delete category \u201C$name\u201D?")
+            .setMessage("Its rates are removed. Customers in this category fall back to the Default rate until you reassign them.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> Exchange.deleteCategory(ctx, name); selectedCategory = Exchange.DEFAULT_CATEGORY; render() }
+            .show()
+    }
+
     private fun render() {
         val ctx = requireContext()
         content.removeAllViews()
@@ -102,7 +150,10 @@ class ExchangeRatesFragment : Fragment() {
             if (r.from != "USD" || r.sell <= 0) listOf(r)
             else listOfNotNull(r.copy(sell = 0.0).takeIf { it.rate > 0 }, Exchange.Rate("SLSH", r.min * r.sell, r.max * r.sell, r.sell, 0.0))
         }) }
-        val rates = Exchange.rates(ctx)
+        // Keep the shown category valid (it may have just been deleted).
+        if (Exchange.categories(ctx).none { it.equals(selectedCategory, true) }) selectedCategory = Exchange.DEFAULT_CATEGORY
+        content.addView(categorySelector())
+        val rates = Exchange.rates(ctx).filter { it.category.equals(selectedCategory, true) }
         val buy = rates.filter { it.from == "USD" && it.rate > 0 }.sortedBy { it.min }
         val sell = rates.filter { it.from == "SLSH" && it.rate > 0 }.sortedBy { it.min }
         // The portal can limit a business to one direction (dollar only / shilling only).
@@ -375,7 +426,7 @@ class ExchangeRatesFragment : Fragment() {
                 r <= 0 -> { rate.error = "Enter the rate"; return@setOnClickListener }
                 hi > 0 && hi <= lo -> { max.error = "Must be more than 'From'"; return@setOnClickListener }
             }
-            val new = Exchange.Rate(dir, lo, hi, r, 0.0)
+            val new = Exchange.Rate(dir, lo, hi, r, 0.0, old?.category ?: selectedCategory)
             if (new == old) { dlg.dismiss(); return@setOnClickListener }
             fun save() {
                 if (old == null) Exchange.addRate(ctx, new) else Exchange.updateRate(ctx, old, new)

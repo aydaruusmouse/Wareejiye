@@ -41,8 +41,11 @@ object BackendSync {
             }
             c = c.cause
         }
-        return "No connection to the Wareejiye cloud — check your internet and try again"
+        return "No connection to the ${brand()} cloud — check your internet and try again"
     }
+    /** The app's brand name (app_name), so each flavour shows its own name in messages. */
+    private fun brand(): String =
+        com.wareejiye.system.HageApplication.instance.getString(com.wareejiye.system.R.string.app_name)
     private const val TAG = "HageSync"
     private const val PREFS = "hage_backend"
     private const val KEY_URL = "url"
@@ -74,6 +77,8 @@ object BackendSync {
     /** Built-in addresses used by earlier versions of the app. */
     private val LEGACY_DEFAULTS = setOf("http://10.44.116.87:8090", "http://10.44.116.87:8080", "http://192.168.8.142:8080", "http://127.0.0.1:8095")
     fun isSignedIn(ctx: Context) = prefs(ctx).getString(KEY_TOKEN, null) != null
+    /** The signed-in device token, for other backend calls (e.g. the merchant session relay). */
+    fun token(ctx: Context): String? = prefs(ctx).getString(KEY_TOKEN, null)
     fun lastOk(ctx: Context) = prefs(ctx).getString(KEY_LAST_OK, null)
     fun lastError(ctx: Context) = prefs(ctx).getString(KEY_LAST_ERROR, null)
 
@@ -142,8 +147,8 @@ object BackendSync {
 
     fun blockedReason(ctx: Context): String {
         val a = account(ctx) ?: return "Not signed in to a business account"
-        if (a.status == "suspended") return "Account suspended — contact Wareejiye admin"
-        if (a.status == "pending") return "Account waiting for Wareejiye admin approval — sending starts once approved"
+        if (a.status == "suspended") return "Account suspended — contact ${brand()} admin"
+        if (a.status == "pending") return "Account waiting for ${brand()} admin approval — sending starts once approved"
         if (a.inGrace) return ""
         return if (!a.allowed) "Subscription expired — renew to continue sending" else ""
     }

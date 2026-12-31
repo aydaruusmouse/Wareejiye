@@ -56,7 +56,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
             onQuery = { q -> query = q; shown = PAGE; viewLifecycleOwner.lifecycleScope.launch { refresh() } })
         view.findViewById<FloatingActionButton>(R.id.fab).setOnClickListener {
             viewLifecycleOwner.lifecycleScope.launch {
-                DialogForms.addCustomer(repo, packageChoices(), providerChoices()) {
+                DialogForms.addCustomer(repo, packageChoices(), providerChoices(), com.wareejiye.system.data.Exchange.categoryLabels(requireContext())) {
                     viewLifecycleOwner.lifecycleScope.launch { refresh() }
                 }.show(parentFragmentManager, "add_customer")
             }
@@ -85,6 +85,7 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                     c.balance < 0 -> "Owes SLSH " + "%,.0f".format(-c.balance)
                     else -> "SLSH 0"
                 }),
+                DetailRow("Category", com.wareejiye.system.data.Exchange.categoryLabel(requireContext(), c.category)),
                 DetailRow("Notes", c.notes),
                 DetailRow("Date & Time", formatTime(c.created_at))
             ),
@@ -108,7 +109,8 @@ class CustomersFragment : Fragment(R.layout.layout_fab_host) {
                             ?.let { p -> com.wareejiye.system.data.Categories.codeOf(p) }
                             ?.let { code -> com.wareejiye.system.data.Categories.all(host.requireContext(), all)[code] }
                             ?.takeIf { it in choices.keys }.orEmpty()
-                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices()) {
+                        DialogForms.editCustomer(repo, c, current, pkg?.provider.orEmpty(), pkg?.auto_send ?: true, choices, providerChoices(),
+                            com.wareejiye.system.data.Exchange.categoryLabels(host.requireContext())) {
                             host.viewLifecycleOwner.lifecycleScope.launch { refresh() }
                         }.show(host.parentFragmentManager, "edit_customer")
                     }

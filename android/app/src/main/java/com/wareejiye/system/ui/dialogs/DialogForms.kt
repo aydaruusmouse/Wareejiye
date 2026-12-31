@@ -37,12 +37,14 @@ object DialogForms {
         repo: HageRepository,
         packages: Map<String, String>,
         providers: List<String>,
+        categories: List<String>,
         onDone: () -> Unit
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Add customer",
-            listOf("Name", "Sender phone", "Receive number"),
-            listOf("", "", "")
+            listOf("Name", "Sender phone", "Receive number", "Category"),
+            listOf("", "", "", categories.firstOrNull() ?: com.wareejiye.system.data.Exchange.DEFAULT_CATEGORY),
+            dropdowns = if (categories.isNotEmpty()) mapOf(3 to categories) else emptyMap()
         ).apply {
             onSave = { v ->
                 requireActivity().lifecycleScope.launch {
@@ -58,7 +60,8 @@ object DialogForms {
                                 name = v[0].ifBlank { null },
                                 created_at = Instant.now().toString(),
                                 transaction_count = 0,
-                                notes = ""
+                                notes = "",
+                                category = com.wareejiye.system.data.Exchange.categoryKey(com.wareejiye.system.HageApplication.instance, v.getOrElse(3) { "" })
                             )
                         )
                     }
@@ -76,12 +79,15 @@ object DialogForms {
         currentAutoSend: Boolean,
         packages: Map<String, String>,
         providers: List<String>,
+        categories: List<String>,
         onDone: () -> Unit
     ): FormDialogFragment =
         FormDialogFragment.newInstance(
             "Edit customer",
-            listOf("Name", "Receive number", "Notes", "Referred by (phone)"),
-            listOf(existing.name.orEmpty(), existing.recharge_number, existing.notes, existing.referred_by)
+            listOf("Name", "Receive number", "Notes", "Referred by (phone)", "Category"),
+            listOf(existing.name.orEmpty(), existing.recharge_number, existing.notes, existing.referred_by,
+                com.wareejiye.system.data.Exchange.categoryLabel(com.wareejiye.system.HageApplication.instance, existing.category)),
+            dropdowns = if (categories.isNotEmpty()) mapOf(4 to categories) else emptyMap()
         ).apply {
             onSave = { v ->
                 requireActivity().lifecycleScope.launch {
@@ -91,6 +97,7 @@ object DialogForms {
                                 name = v[0].ifBlank { null },
                                 recharge_number = v[1].trim().ifBlank { existing.phone },
                                 notes = v.getOrElse(2) { "" },
+                                category = v.getOrElse(4) { "" }.let { if (it.isBlank()) existing.category else com.wareejiye.system.data.Exchange.categoryKey(com.wareejiye.system.HageApplication.instance, it) },
                                 // A customer cannot refer themselves; changing the referrer after the bonus is paid is not allowed.
                                 referred_by = v.getOrElse(3) { "" }.filter(Char::isDigit).takeLast(9)
                                     .takeIf { it.length >= 7 && it != existing.phone.filter(Char::isDigit).takeLast(9) && !existing.referral_paid }

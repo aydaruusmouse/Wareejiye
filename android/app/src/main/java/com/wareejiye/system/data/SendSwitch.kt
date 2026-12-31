@@ -43,11 +43,14 @@ object SendSwitch {
     fun isOn(ctx: Context): Boolean = manualOn(ctx) && subscriptionOk(ctx)
 
     /** Why it is off, for the header / Home banner; null when on. */
-    fun offReason(ctx: Context): String? = when {
-        !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from Wareejiye admin" }
-        !manualOn(ctx) -> if (captureOn(ctx)) "Wareejiye is OFF — not sending; payment SMS are still recorded as Pending orders"
-                          else "Wareejiye is OFF — no dialling and payment SMS are not captured"
-        else -> null
+    fun offReason(ctx: Context): String? {
+        val brand = ctx.getString(com.wareejiye.system.R.string.app_name)
+        return when {
+            !subscriptionOk(ctx) -> BackendSync.blockedReason(ctx).ifBlank { "Subscription ended — waiting for renewal from $brand admin" }
+            !manualOn(ctx) -> if (captureOn(ctx)) "$brand is OFF — not sending; payment SMS are still recorded as Pending orders"
+                              else "$brand is OFF — no dialling and payment SMS are not captured"
+            else -> null
+        }
     }
 
     /** Engine side: only marks the start of a blocked period (does not consume the renewal). */

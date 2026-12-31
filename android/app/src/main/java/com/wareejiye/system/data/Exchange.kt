@@ -24,7 +24,11 @@ object Exchange {
      * (paid $ = SLSH ÷ sell; the SLSH is matched to the range by its dollar value). 0 = that way is not offered.
      * Old rates with from = "SLSH" have their range in SLSH and use [rate].
      */
-    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double, val sell: Double = 0.0) {
+    /** The category every customer with no category falls back to; its rates are the base rates. */
+    const val DEFAULT_CATEGORY = "Default"
+
+    data class Rate(val from: String, val min: Double, val max: Double, val rate: Double, val sell: Double = 0.0,
+                    val category: String = DEFAULT_CATEGORY) {
         fun covers(currency: String, amount: Double) =
             from.equals(currency, true) && amount >= min && (max <= 0 || amount <= max)
         fun label(): String {
@@ -51,9 +55,73 @@ object Exchange {
     fun rates(ctx: Context): List<Rate> = runCatching {
         val arr = JSONArray(prefs(ctx).getString("rates", "[]"))
         (0 until arr.length()).map { i ->
-            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) }
+            arr.getJSONObject(i).let { Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0),
+                it.optString("category", DEFAULT_CATEGORY).ifBlank { DEFAULT_CATEGORY }) }
         }.filter { it.rate > 0 || it.sell > 0 }
     }.getOrDefault(emptyList())
+
+    /** Rates for one category (its own tiers). Existing rates have no category, so they are "Default". */
+    fun rates(ctx: Context, category: String): List<Rate> {
+        val cat = category.ifBlank { DEFAULT_CATEGORY }
+        return rates(ctx).filter { it.category.equals(cat, true) }
+    }
+
+    /** The base category's DISPLAY name (renameable); its internal key stays "Default" so rates and
+     *  customers never need migrating. */
+    fun defaultLabel(ctx: Context): String = prefs(ctx).getString("default_label", DEFAULT_CATEGORY) ?: DEFAULT_CATEGORY
+    private fun setDefaultLabel(ctx: Context, v: String) = prefs(ctx).edit().putString("default_label", v.trim().ifBlank { DEFAULT_CATEGORY }).apply()
+
+    /** Display name for a stored category key (the base key "Default"/blank → its label; others unchanged). */
+    fun categoryLabel(ctx: Context, key: String): String =
+        if (key.isBlank() || key.equals(DEFAULT_CATEGORY, true)) defaultLabel(ctx) else key
+    /** Stored key for a shown label (inverse of [categoryLabel]). */
+    fun categoryKey(ctx: Context, label: String): String =
+        if (label.equals(defaultLabel(ctx), true) || label.equals(DEFAULT_CATEGORY, true)) DEFAULT_CATEGORY else label
+    /** Category display names (for dropdowns): the base shows its label. */
+    fun categoryLabels(ctx: Context): List<String> = categories(ctx).map { categoryLabel(ctx, it) }
+
+    /** Customer categories (internal keys), "Default" always first. Each can carry its own rate tiers. */
+    fun categories(ctx: Context): List<String> {
+        val arr = runCatching { JSONArray(prefs(ctx).getString("categories", "[]")) }.getOrDefault(JSONArray())
+        val extra = (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() && !it.equals(DEFAULT_CATEGORY, true) }
+        return (listOf(DEFAULT_CATEGORY) + extra.distinct())
+    }
+
+    private fun saveCategories(ctx: Context, list: List<String>) =
+        prefs(ctx).edit().putString("categories", JSONArray(list.filter { !it.equals(DEFAULT_CATEGORY, true) }).toString()).apply()
+
+    /** Add a category (no duplicates, case-insensitive). Returns false if blank or already present. */
+    fun addCategory(ctx: Context, name: String): Boolean {
+        val n = name.trim()
+        if (n.isBlank() || n.equals(defaultLabel(ctx), true) || categories(ctx).any { it.equals(n, true) }) return false
+        saveCategories(ctx, categories(ctx) + n); return true
+    }
+
+    /**
+     * Rename a category. The base (key "Default") can be renamed too — only its label changes, so its
+     * rates and customers are untouched. For others, the key is renamed in the list + rates (the caller
+     * then moves that category's customers). Returns false for a blank or taken name.
+     */
+    fun renameCategory(ctx: Context, old: String, new: String): Boolean {
+        val n = new.trim()
+        if (n.isBlank()) return false
+        if (old.equals(DEFAULT_CATEGORY, true)) {
+            if (categories(ctx).any { !it.equals(DEFAULT_CATEGORY, true) && it.equals(n, true) }) return false
+            setDefaultLabel(ctx, n); return true
+        }
+        if (n.equals(DEFAULT_CATEGORY, true) || n.equals(defaultLabel(ctx), true)) return false
+        if (categories(ctx).any { it.equals(n, true) && !it.equals(old, true) }) return false
+        saveCategories(ctx, categories(ctx).map { if (it.equals(old, true)) n else it })
+        saveRates(ctx, rates(ctx).map { if (it.category.equals(old, true)) it.copy(category = n) else it })
+        return true
+    }
+
+    /** Delete a category and its rates. "Default" cannot be deleted. */
+    fun deleteCategory(ctx: Context, name: String) {
+        if (name.equals(DEFAULT_CATEGORY, true)) return
+        saveCategories(ctx, categories(ctx).filterNot { it.equals(name, true) })
+        saveRates(ctx, rates(ctx).filterNot { it.category.equals(name, true) })
+    }
 
     /** One rate change: when, what (Added / Changed / Deleted), the rate before and after, and who changed it. */
     data class Change(val at: String, val action: String, val before: String, val after: String, val by: String)
@@ -77,7 +145,8 @@ object Exchange {
 
     /** Ranges of the same currency may not overlap; returns the rate it clashes with ([ignore] = the one being edited). */
     fun overlap(ctx: Context, r: Rate, ignore: Rate? = null): Rate? = rates(ctx).filter { it != ignore }.firstOrNull {
-        it.from == r.from && r.min <= (if (it.max > 0) it.max else Double.MAX_VALUE) && (if (r.max > 0) r.max else Double.MAX_VALUE) >= it.min
+        it.from == r.from && it.category.equals(r.category, true) &&
+            r.min <= (if (it.max > 0) it.max else Double.MAX_VALUE) && (if (r.max > 0) r.max else Double.MAX_VALUE) >= it.min
     }
 
     fun addRate(ctx: Context, r: Rate) { saveRates(ctx, rates(ctx) + r); record(ctx, "Added", null, r) }
@@ -92,7 +161,8 @@ object Exchange {
         if (at.isBlank() || at == prefs(ctx).getString("admin_rates_at", "")) return
         val arr = account.optJSONArray("rates") ?: JSONArray()
         val list = (0 until arr.length()).map { i -> arr.getJSONObject(i).let {
-            Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0)) } }
+            Rate(it.optString("from", "USD"), it.optDouble("min", 0.0), it.optDouble("max", 0.0), it.optDouble("rate", 0.0), it.optDouble("sell", 0.0),
+                it.optString("category", DEFAULT_CATEGORY).ifBlank { DEFAULT_CATEGORY }) } }
             .filter { it.rate > 0 || it.sell > 0 }
         val before = rates(ctx)
         saveRates(ctx, list)
@@ -108,8 +178,8 @@ object Exchange {
 
     fun saveRates(ctx: Context, list: List<Rate>) {
         val arr = JSONArray()
-        list.sortedWith(compareBy({ it.from }, { it.min })).forEach {
-            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell))
+        list.sortedWith(compareBy({ it.category }, { it.from }, { it.min })).forEach {
+            arr.put(JSONObject().put("from", it.from).put("min", it.min).put("max", it.max).put("rate", it.rate).put("sell", it.sell).put("category", it.category))
         }
         prefs(ctx).edit().putString("rates", arr.toString()).apply()
     }
@@ -242,11 +312,12 @@ object Exchange {
      * What the sender gets back: dollars received × rate in SLSH (whole shillings, rounded down),
      * or shillings received ÷ rate in dollars (cents, rounded down). Null when no rate covers the amount.
      */
-    fun quote(ctx: Context, currency: String, amount: Double): Quote? {
+    /** Quote using [category]'s own rates (a customer with no category passes "Default"). */
+    fun quote(ctx: Context, currency: String, amount: Double, category: String = DEFAULT_CATEGORY): Quote? {
         // A direction the portal turned off is not paid automatically — the order waits for the operator.
         if (currency.equals("USD", true) && !usdRateAllowed(ctx)) return null
         if (currency.equals("SLSH", true) && !slshRateAllowed(ctx)) return null
-        return quote(rates(ctx), currency, amount)
+        return quote(rates(ctx, category), currency, amount)
     }
 
     fun quote(rates: List<Rate>, currency: String, amount: Double): Quote? {

@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
             val (fragment, title, crumb) = when (item.itemId) {
                 R.id.nav_dashboard -> Triple(DashboardFragment(), "Dashboard", "Home / Dashboard")
                 R.id.nav_rates -> Triple(com.wareejiye.system.ui.rates.ExchangeRatesFragment(), "Exchange rates", "Home / Exchange rates")
+                R.id.nav_online_setting -> Triple(com.wareejiye.system.ui.merchant.OnlineSettingFragment(), "Online setting", "Online setting")
                 R.id.nav_transactions -> Triple(TransactionsFragment(), "All Transactions", "Home / All")
                 R.id.nav_lookup -> Triple(CustomerLookupFragment.newInstance(), "Customer Lookup", "Home / Customer Lookup")
                 R.id.nav_customers -> Triple(CustomersHubFragment(), "Customers", "Home / Customers")
@@ -141,6 +142,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.tab_home -> navigateTo(DashboardFragment(), "Home", "Home")
                 R.id.tab_orders -> navigateTo(TransactionsFragment(), "Transactions", "Transactions")
                 R.id.tab_customers -> navigateTo(CustomersHubFragment(), "Customers", "Customers")
+                R.id.tab_merchant -> navigateTo(com.wareejiye.system.ui.merchant.MerchantFragment(), "Merchant", "Merchant")
                 R.id.tab_more -> {
                     binding.drawerLayout.openDrawer(GravityCompat.START)
                     return@setOnItemSelectedListener false
@@ -154,6 +156,8 @@ class MainActivity : AppCompatActivity() {
         is DashboardFragment -> "Home"
         is TransactionsFragment -> "Transactions"
         is CustomersHubFragment -> "Customers"
+        is com.wareejiye.system.ui.merchant.MerchantFragment -> "Merchant"
+        is com.wareejiye.system.ui.merchant.OnlineSettingFragment -> "Online setting"
         is DevicesHubFragment -> "SIM Setting"
         is com.wareejiye.system.ui.rates.ExchangeRatesFragment -> "Exchange rates"
         is InvoicesFragment -> "Invoices"
@@ -169,6 +173,7 @@ class MainActivity : AppCompatActivity() {
             is DashboardFragment -> R.id.tab_home
             is TransactionsFragment -> R.id.tab_orders
             is CustomersHubFragment -> R.id.tab_customers
+            is com.wareejiye.system.ui.merchant.MerchantFragment -> R.id.tab_merchant
             else -> return
         }
         val item = binding.bottomNav.menu.findItem(id)
@@ -231,13 +236,32 @@ class MainActivity : AppCompatActivity() {
         val detail = overlay.findViewById<android.widget.TextView>(R.id.textLockDetail)
         lifecycleScope.launch {
             com.wareejiye.system.data.DialLock.state.collect { s ->
-                if (s != null) {
+                // When the system overlay (over other apps) is allowed, OverlayLock shows it everywhere;
+                // this in-app overlay is only the fallback for when that permission isn't granted.
+                if (s != null && !com.wareejiye.system.ui.OverlayLock.canOverlay(this@MainActivity)) {
                     title.text = s.title; detail.text = s.detail; overlay.bringToFront()
                     closeOpenDialogs(supportFragmentManager)   // a pop-up (order details …) would cover the lock
-                }
-                overlay.visibility = if (s != null) android.view.View.VISIBLE else android.view.View.GONE
+                    overlay.visibility = android.view.View.VISIBLE
+                } else overlay.visibility = android.view.View.GONE
             }
         }
+        ensureOverlayPermission()
+    }
+
+    /** Ask once for "display over other apps" so the Sending… lock can show over any app and wake the screen. */
+    private fun ensureOverlayPermission() {
+        if (android.provider.Settings.canDrawOverlays(this)) return
+        val p = getSharedPreferences("overlay_prompt", MODE_PRIVATE)
+        if (p.getBoolean("asked", false)) return
+        p.edit().putBoolean("asked", true).apply()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Lock the screen when sending")
+            .setMessage("Allow ${Brand.name} to display over other apps, so the \u201CSending\u2026\u201D lock shows and the screen wakes while a payout dials \u2014 even from a locked screen.")
+            .setNegativeButton("Later", null)
+            .setPositiveButton("Allow") { _, _ ->
+                runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:$packageName"))) }
+            }.show()
     }
 
     /** Header ON/OFF pill: stops/starts automatic dialling; locked OFF while the subscription is not active. */
@@ -273,17 +297,17 @@ class MainActivity : AppCompatActivity() {
             if (!on) {
                 // Turning ON goes direct — no popup.
                 sw.setManual(this, true); paint()
-                Toast.makeText(this, "Wareejiye is ON", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "${Brand.name} is ON", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             // Turning OFF: payment SMS are still recorded as Pending orders, but nothing is dialled until ON.
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle("Turn Wareejiye OFF?")
+                .setTitle("Turn ${Brand.name} OFF?")
                 .setMessage("Payment SMS are still recorded as Pending orders, but nothing is dialled until you turn it ON again.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Turn OFF") { _, _ ->
                     sw.setManual(this, false, capture = true); paint()
-                    Toast.makeText(this, "Wareejiye is OFF", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "${Brand.name} is OFF", Toast.LENGTH_SHORT).show()
                 }.show()
         }
     }

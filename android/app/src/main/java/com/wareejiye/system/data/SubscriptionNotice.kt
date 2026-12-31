@@ -44,7 +44,8 @@ object SubscriptionNotice {
         mgr.createNotificationChannel(NotificationChannel(CHANNEL, "Subscription", NotificationManager.IMPORTANCE_HIGH))
         val open = PendingIntent.getActivity(ctx, ID, Intent(ctx, com.wareejiye.system.RenewActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-        val title = when { !a.allowed -> "Wareejiye: sending is stopped"; a.inGrace -> "Wareejiye: subscription expired"; else -> "Wareejiye: subscription ending soon" }
+        val brand = ctx.getString(com.wareejiye.system.R.string.app_name)
+        val title = when { !a.allowed -> "$brand: sending is stopped"; a.inGrace -> "$brand: subscription expired"; else -> "$brand: subscription ending soon" }
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notification)
             .setContentTitle(title)
@@ -72,7 +73,7 @@ object SubscriptionNotice {
             .format(java.time.Instant.parse(a.expiresAt)) }.getOrDefault("")
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_notification)
-            .setContentTitle("Wareejiye: payment received ✓")
+            .setContentTitle("${com.wareejiye.system.Brand.name}: payment received ✓")
             .setContentText("Subscription active until $until — thank you")
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build()
         runCatching { mgr.notify(ID + 1, n) }

@@ -57,9 +57,9 @@
     "Expiry date and time (sending stops then)": "Taariikhda iyo saacadda dhicitaanka (diristu way joogsanaysaa)", "Referral code": "Koodhka martiqaadka", "Referred by": "Waxaa keenay",
 
     // ---- statuses
-    "Active": "Firfircoon", "Inactive": "Aan firfircoonayn", "Pending": "Sugaya", "Paid": "La bixiyay", "Paid up": "Wax lagu leeyahay ma jiro", "Failed": "Fashilmay",
+    "Active": "Active-ah", "Inactive": "Aan firfircoonayn", "Pending": "Sugaya", "Paid": "La bixiyay", "Paid up": "Wax lagu leeyahay ma jiro", "Failed": "Fashilmay",
     "Success": "Guul", "Successful": "Guulaystay", "Unsuccessful": "Aan guulaysan", "Delivered": "La gaarsiiyay", "Processing": "Socda", "Scheduled": "La qorsheeyay",
-    "Waiting": "Sugaya", "Cancelled": "La joojiyay", "Invalid": "Khaldan", "Expired": "Dhacay", "Expiring": "Dhacaya dhawaan", "Suspended": "Hakad", "Blocked": "Xannibay",
+    "Waiting": "Sugaya", "Cancelled": "La joojiyay", "Invalid": "Khaldan", "Expired": "Dhacay", "Expiring": "Dhacaya dhawaan", "Suspended": "Hakad", "Blocked": "Xanniban",
     "Approved": "La ansixiyay", "Rejected": "La diiday", "Awaiting approval": "Sugaya ansixin", "Requested": "La codsaday", "Marked paid": "Lagu calaamadeeyay la bixiyay",
     "Unassigned": "Aan la qoondayn", "Sent": "La diray", "Paused": "Hakad", "Switched off": "Dami", "Reversed": "Dib loo rogay", "Off": "Dami", "On": "Shid",
     "All": "Dhammaan", "All statuses": "Xaalad walba", "All states": "Xaalad walba", "All businesses": "Ganacsi walba", "All payments": "Lacag-bixin walba", "None yet": "Weli ma jiro",

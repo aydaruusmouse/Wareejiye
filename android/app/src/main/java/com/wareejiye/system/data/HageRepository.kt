@@ -495,6 +495,11 @@ class HageRepository(private val db: HageRoomDatabase) {
         }
     }
 
+    /** Move every customer in category [from] to [to] (used when a category is renamed or deleted). */
+    suspend fun setCategoryForCustomers(from: String, to: String) {
+        db.customerDao().getAll().filter { it.category.equals(from, true) }.forEach { db.customerDao().upsert(it.copy(category = to)) }
+    }
+
     suspend fun cancel(id: String) {
         val tx = db.transactionDao().getById(id) ?: return
         db.transactionDao().upsert(tx.copy(status = "Cancelled"))

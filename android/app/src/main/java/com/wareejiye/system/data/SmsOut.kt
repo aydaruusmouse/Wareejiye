@@ -69,21 +69,24 @@ object SmsOut {
     private fun n(v: Double) = "%,.0f".format(v)
 
     // Plain, friendly wording — no "You sent SLSH", "ZAAD" or "Tix", which Telesom blocks as fake payment receipts.
-    // Editable in Settings → Automatic SMS texts. Placeholders: {bundle} {paid} {missing} {extra} {total} {amount}.
+    // Editable in Settings → Automatic SMS texts. Placeholders: {brand} {bundle} {paid} {missing} {extra} {total} {amount}.
+    // {brand} is replaced with the app's brand name (app_name) at send time, so each flavour signs its own SMS.
     val DEFAULT_TEXTS: Map<String, String> get() = linkedMapOf(
-        AUTO_BELOW_MIN to "Wareejiye: Waxaan helnay {received}. Ugu yaraan {min} ayaa la wareejin karaa; hadda waxaad haysataa {total}. " +
+        AUTO_BELOW_MIN to "{brand}: Waxaan helnay {received}. Ugu yaraan {min} ayaa la wareejin karaa; hadda waxaad haysataa {total}. " +
             "Fadlan ku dar {missing} si laguugu diro.\n" +
-            "Wareejiye: We received {received}. The minimum transfer is {min}; your balance is {total}. Please add {missing} to receive it.",
-        AUTO_TOPUP to "Wareejiye: Mahadsanid. {bundle} wuxuu u baahan yahay {missing} kale. Fadlan ku dar si laguugu shubo.\n" +
-            "Wareejiye: Thank you. {bundle} needs {missing} more. Please add it to receive your bundle.",
-        AUTO_EXTRA to "Wareejiye: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
-            "Wareejiye: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
-        AUTO_REFUND to "Wareejiye: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
-            "Wareejiye: Your saved {amount} has been returned to you. Thank you.",
-        AUTO_REFERRAL to "Wareejiye: Mahadsanid! {friend} oo aad noo keentay ayaa adeeg qaatay. {amount} ayaa lagugu daray, wadartaada waa {total}.\n" +
-            "Wareejiye: Thank you! {friend} whom you referred got a bundle. {amount} was added for you, your total is {total}."
+            "{brand}: We received {received}. The minimum transfer is {min}; your balance is {total}. Please add {missing} to receive it.",
+        AUTO_TOPUP to "{brand}: Mahadsanid. {bundle} wuxuu u baahan yahay {missing} kale. Fadlan ku dar si laguugu shubo.\n" +
+            "{brand}: Thank you. {bundle} needs {missing} more. Please add it to receive your bundle.",
+        AUTO_EXTRA to "{brand}: {bundle} waa laguu diray. {extra} ayaa kuu hartay, wadartaada waa {total}.\n" +
+            "{brand}: Your {bundle} is on its way. {extra} was saved for you, your total is {total}.",
+        AUTO_REFUND to "{brand}: {amount}-kii kuu harsanaa waa laguu soo celiyay. Mahadsanid.\n" +
+            "{brand}: Your saved {amount} has been returned to you. Thank you.",
+        AUTO_REFERRAL to "{brand}: Mahadsanid! {friend} oo aad noo keentay ayaa adeeg qaatay. {amount} ayaa lagugu daray, wadartaada waa {total}.\n" +
+            "{brand}: Thank you! {friend} whom you referred got a bundle. {amount} was added for you, your total is {total}."
     )
-    fun template(ctx: Context, key: String): String = prefs(ctx).getString("text_$key", null) ?: DEFAULT_TEXTS[key].orEmpty()
+    fun template(ctx: Context, key: String): String =
+        (prefs(ctx).getString("text_$key", null) ?: DEFAULT_TEXTS[key].orEmpty())
+            .replace("{brand}", ctx.getString(com.wareejiye.system.R.string.app_name))
     fun setTemplate(ctx: Context, key: String, text: String?) =
         prefs(ctx).edit().apply { if (text.isNullOrBlank()) remove("text_$key") else putString("text_$key", text) }.apply()
 

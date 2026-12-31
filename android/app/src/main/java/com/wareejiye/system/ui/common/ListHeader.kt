@@ -25,11 +25,29 @@ object ListHeader {
         root: View,
         title: String,
         onRefresh: () -> Unit,
-        onQuery: (String) -> Unit
+        onQuery: (String) -> Unit,
+        actionIcon: Int? = null,
+        onAction: (() -> Unit)? = null
     ) {
         val header = root.findViewById<View>(R.id.listHeader) ?: return
         header.visibility = View.VISIBLE
         val titleView = header.findViewById<TextView>(R.id.sectionTitle)
+        // Optional extra action button (e.g. "Categories"), inserted before Refresh.
+        if (actionIcon != null && onAction != null) {
+            val refreshBtn = header.findViewById<View>(R.id.btnRefresh)
+            (refreshBtn.parent as? android.view.ViewGroup)?.let { row ->
+                val ctx0 = fragment.requireContext()
+                val btn = android.widget.ImageButton(ctx0).apply {
+                    setImageResource(actionIcon)
+                    background = refreshBtn.background?.constantState?.newDrawable()?.mutate()
+                    setPadding(refreshBtn.paddingLeft, refreshBtn.paddingTop, refreshBtn.paddingRight, refreshBtn.paddingBottom)
+                    layoutParams = refreshBtn.layoutParams
+                    imageTintList = (refreshBtn as? android.widget.ImageButton)?.imageTintList
+                    setOnClickListener { onAction() }
+                }
+                row.addView(btn, row.indexOfChild(refreshBtn))
+            }
+        }
         val nice = pretty(title)
         titleView.text = nice
         header.findViewById<View>(R.id.btnRefresh).setOnClickListener {

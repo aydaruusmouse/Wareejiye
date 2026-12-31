@@ -26,7 +26,7 @@
                 </FrameLayout>
                 <LinearLayout style="@style/SettingsRowText">
                     <TextView style="@style/SettingsRowTitle" android:text="USSD accessibility" />
-                    <TextView style="@style/SettingsRowSub" android:visibility="gone" android:text="Lets Wareejiye answer the USSD confirmation (1) for you" />
+                    <TextView style="@style/SettingsRowSub" android:visibility="gone" android:text="@string/more_ussd_answer_sub" />
                 </LinearLayout>
                 <TextView
                     android:id="@+id/textAccessibilityState"
@@ -227,6 +227,15 @@
                 android:layout_marginTop="10dp"
                 android:textSize="13sp"
                 android:text="Sync now" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMerchantTest"
+                style="@style/HageButton.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:textSize="13sp"
+                android:text="mymerchant API test" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

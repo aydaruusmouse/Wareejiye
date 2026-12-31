@@ -358,6 +358,125 @@ const range = () => `from=${$("#from").value}&to=${$("#to").value}`;
 
 async function loadSub() {
   const base = `/api/admin/businesses/${S.biz}`;
+  if (S.sub === "merchant") {
+    const curName = (c) => c === "840" ? "Dollar" : c === "706" ? "Shilling" : "\u2014";
+    const symOf = (c) => c === "840" ? "$" : "SLSH";
+    // state -> [label, color, dot class]
+    const SI = {
+      ACTIVE: ["Active", "var(--ok)", "on"],
+      RENEWING: ["Renewing\u2026", "var(--warn)", "warn"],
+      NEEDS_OTP: ["Waiting for code", "var(--warn)", "warn"],
+      NEEDS_LOGIN: ["Logged out", "var(--bad)", "off"],
+      OFF: ["Off", "var(--muted)", "off"],
+    };
+    const initials = (n) => ((n || "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "\u2014");
+    const renderM = (m) => {
+      const online = m.mode === "ONLINE";
+      const src = m.inSource || (online ? "BOTH" : "SMS");
+      const sm = m.sendMode || "OFF";
+      // One operating mode per business: FULL (report-only money-in + merchant-API payout),
+      // VERIFIED (SMS detects, report confirms money-in, USSD pays), SMS (no verify, USSD).
+      const opMode = sm === "LIVE" ? "FULL" : (src === "SMS" ? "SMS" : "VERIFIED");
+      const inCur = m.inCurrency || "840";
+      // One clear session verdict: Live only when every needed leg is Active.
+      const legs = [m.state, online ? m.inState : "OFF"];
+      const sInfo = !m.configured ? ["\u25CF Not set up", "var(--muted)"]
+        : !online ? ["\u25CF SMS only", "var(--muted)"]
+        : (m.state === "ACTIVE" && m.inState === "ACTIVE") ? ["\u25CF Live", "var(--ok)"]
+        : legs.some((s) => s === "RENEWING" || s === "NEEDS_OTP" || s === "NEEDS_LOGIN") ? ["\u25CF Connecting\u2026", "#C77700"]
+        : ["\u25CF Offline", "var(--muted)"];
+      const balText = (c) => {
+        const want = symOf(c) === "$" ? "$" : "SLSH";
+        const b = (m.balances || []).find((x) => (x.symbol || "").toUpperCase().includes(want));
+        return b ? `${esc(b.symbol)}${esc(b.amount)}` : "\u2014";
+      };
+      const leg = (title, cur, state, cap) => {
+        const [lbl, col, dot] = SI[state] || [state || "\u2014", "var(--muted)", "off"];
+        return `<div class="mp-leg" style="--c:${col}">
+          <div class="mp-leg-h"><span class="mp-dot ${dot}"></span>${title}<span class="tag">${curName(cur)}</span></div>
+          <div class="mp-leg-state" style="color:${col}">${esc(lbl)}</div>
+          <div class="mp-leg-bal">${balText(cur)}</div>
+          <div class="mp-leg-cap">${cap}</div>
+        </div>`;
+      };
+      const lastRead = m.lastOkAtMs ? when(new Date(m.lastOkAtMs).toISOString()) : "\u2014";
+      $("#merchantPanel").innerHTML = `<div class="mp">
+        <div class="mp-hero">
+          <div class="mp-ava">${esc(initials(m.merchantName))}</div>
+          <div class="mp-hero-main">
+            <div class="mp-name">${esc(m.merchantName || "Not connected")}</div>
+            <div class="mp-sub">Telesom merchant \u00b7 <b style="color:${sInfo[1]};font-weight:700">${sInfo[0]}</b></div>
+          </div>
+        </div>
+        <div class="mp-legs">
+          ${leg("Payout", m.currency, m.state, "Sends &amp; confirms the payout")}
+          ${leg("Money-in", inCur, online ? m.inState : "OFF", "Reads incoming " + curName(inCur).toLowerCase() + " into orders")}
+        </div>
+        <div class="mp-facts">
+          <div><small>Last read</small><b>${lastRead}</b></div>
+          <div><small>Credentials</small><b>${m.configured ? "Saved" : "Not set"}</b></div>
+          ${m.lastError ? `<div><small>Last note</small><b style="font-size:12px;color:var(--muted);font-weight:500">${esc(m.lastError)}</b></div>` : ""}
+        </div>
+        <div class="mp-send">
+          <span class="mp-send-l">Operating mode</span>
+          <div class="mp-sendseg">
+            <button data-op="SMS" class="${opMode === "SMS" ? "on" : ""}" title="Trust the SMS, USSD pays \u2014 no verification">SMS only</button>
+            <button data-op="VERIFIED" class="${opMode === "VERIFIED" ? "on" : ""}" title="SMS detects, the report confirms money-in, USSD pays">Verified</button>
+            <button data-op="FULL" class="${opMode === "FULL" ? "on" : ""}" title="Report-only money-in, merchant API pays (real money)">Full merchant</button>
+          </div>
+        </div>
+        <div class="mp-send-hint">${opMode === "FULL" ? "Report-only money-in \u00b7 merchant API pays (real money)" : opMode === "VERIFIED" ? "SMS detects \u00b7 report confirms money-in \u00b7 USSD pays" : "SMS trusted \u00b7 USSD pays \u00b7 no verification"}</div>
+        <div class="mp-dry">
+          <div class="mp-dry-h">Dry-run send <span>resolves the recipient &amp; shows what it would send \u2014 no money moves</span></div>
+          <div class="mp-dry-row">
+            <select id="dryType">
+              <option value="person">Person (b2p)</option>
+              <option value="merchant">Merchant (b2b)</option>
+            </select>
+            <input id="dryMobile" placeholder="Recipient mobile (2526\u2026)" />
+            <input id="dryAmount" placeholder="SLSH amount" />
+            <button id="dryBtn">Dry-run</button>
+          </div>
+          <div id="dryOut" class="mp-dry-out"></div>
+        </div>
+      </div>`;
+      $("#dryType").onchange = () => {
+        $("#dryMobile").placeholder = $("#dryType").value === "merchant" ? "Merchant ID (e.g. 490479)" : "Recipient mobile (2526\u2026)";
+      };
+      $("#dryBtn").onclick = async () => {
+        const type = $("#dryType").value, mobile = $("#dryMobile").value.trim(), amount = $("#dryAmount").value.trim();
+        const out = $("#dryOut");
+        if (!mobile || !amount) { out.textContent = "Enter a recipient and amount."; out.style.color = "var(--muted)"; return; }
+        out.textContent = "Checking\u2026"; out.style.color = "var(--muted)";
+        const r = await post(`${base}/merchant/drysend`, { mobile, amount, type });
+        const ok = r.state === "WOULD_SEND";
+        out.textContent = ok ? `\u2713 Would send SLSH ${r.amount} to ${type === "merchant" ? "merchant " : ""}${mobile} \u2014 ${r.name} (no money moved)` : `\u2717 ${r.state}: ${r.text}`;
+        out.style.color = ok ? "var(--ok)" : "#C0392B";
+      };
+      $$("#merchantPanel .mp-sendseg button").forEach((btn) => (btn.onclick = async () => {
+        const mode = btn.dataset.op;
+        if (mode === opMode) return;
+        if (mode === "FULL") {
+          if (!(await ask({ title: "Switch to Full merchant?", message: "The merchant API will pay shilling payouts with REAL money (USSD stops), and money-in comes only from the report. The AdminPin must be set on the phone (Settings \u2192 Security pins).", ok: "Switch to Full", danger: true }))) return;
+        }
+        renderM(await post(`${base}/merchant/opmode`, { mode }));
+      }));
+    };
+    renderM(await api(`${base}/merchant`));
+    $("#mRefresh").onclick = async () => renderM(await api(`${base}/merchant`));
+    $("#mLog").onclick = async () => {
+      const el = $("#merchantLog");
+      if (el.style.display !== "none") { el.style.display = "none"; return; }
+      const r = await api(`${base}/merchant/log`);
+      el.textContent = (r.log || "").trim() || "No session events logged yet.";
+      el.style.display = "block";
+    };
+    $("#mLogout").onclick = async () => {
+      if (await ask({ title: "Log out the Telesom session?", message: "The server drops the session and signs back in (a new OTP is needed). For testing renewal.", ok: "Log out", danger: true }))
+        renderM(await post(`${base}/merchant/logout`));
+    };
+    return;
+  }
   if (S.sub === "summary") {
     const s = await api(`${base}/summary?${range()}`);
     const f = s.flow || {};
@@ -642,8 +761,12 @@ if ($("#renewSettings")) $("#renewSettings").onclick = async () => {
     { name: "renew_edahab_merchant", label: "eDahab merchant number", value: v.renew_edahab_merchant, placeholder: "e.g. 654321" },
     { name: "renew_zaad_ussd", label: "ZAAD pay code (optional, {MERCHANT} {AMOUNT})", value: v.renew_zaad_ussd, placeholder: "blank = app shows the number only" },
     { name: "renew_edahab_ussd", label: "eDahab pay code (optional, {MERCHANT} {AMOUNT})", value: v.renew_edahab_ussd, placeholder: "blank = app shows the number only" },
-    { name: "renew_pct_month", label: "1 month price (% of yearly, 0 = hide)", value: v.renew_pct_month, type: "number", step: "0.1" },
-    { name: "renew_pct_6month", label: "6 months price (% of yearly, 0 = hide)", value: v.renew_pct_6month, type: "number", step: "0.1" },
+    { name: "renew_months_0", label: "Plan 1 — months (e.g. 1)", value: v.renew_months_0, type: "number", step: "1" },
+    { name: "renew_pct_0month", label: "Plan 1 price (% of yearly, 0 = hide)", value: v.renew_pct_0month, type: "number", step: "0.1" },
+    { name: "renew_months_1", label: "Plan 2 — months (e.g. 3)", value: v.renew_months_1, type: "number", step: "1" },
+    { name: "renew_pct_month", label: "Plan 2 price (% of yearly, 0 = hide)", value: v.renew_pct_month, type: "number", step: "0.1" },
+    { name: "renew_months_2", label: "Plan 3 — months (e.g. 6)", value: v.renew_months_2, type: "number", step: "1" },
+    { name: "renew_pct_6month", label: "Plan 3 price (% of yearly, 0 = hide)", value: v.renew_pct_6month, type: "number", step: "0.1" },
     { name: "renew_grace_days", label: "Grace days after expiry (still sending)", value: v.renew_grace_days, type: "number" },
     { name: "renew_remind_days", label: "Daily reminder starts N days before expiry", value: v.renew_remind_days, type: "number" },
     { name: "renew_remind_time", label: "Reminder time (phone's local time)", value: v.renew_remind_time, type: "time" },
@@ -952,9 +1075,15 @@ function cfgPreview() {
   const rate = Number($('#cfgRate [name="slsh_per_usd"]').value) || 0;
   $("#cfgRateEx").textContent = rate ? `Example: a $25 renewal = SLSH ${num(Math.round((25 * rate) / 100) * 100)} · SLSH 100,000 = ${money(100000 / rate)}` : "";
   const yearly = (S.plans || [])[0]?.yearly_price || 0;
-  const m = Number($('#cfgPrices [name="renew_pct_month"]').value) || 0, h = Number($('#cfgPrices [name="renew_pct_6month"]').value) || 0;
-  $("#cfgPreview").innerHTML = yearly ? `<b>${esc(S.plans[0].name)}</b> (${money(yearly)}/year):
-    ${m ? `1 month <b>${money((yearly * m) / 100)}</b>` : "1 month hidden"} · ${h ? `6 months <b>${money((yearly * h) / 100)}</b>` : "6 months hidden"} · 1 year <b>${money(yearly)}</b>` : "";
+  const g = (n) => Number($(`#cfgPrices [name="${n}"]`).value) || 0;
+  const lbl = (n) => (n === 1 ? "1 month" : `${n} months`);
+  const plans = [
+    [g("renew_months_0") || 1, g("renew_pct_0month")],
+    [g("renew_months_1") || 3, g("renew_pct_month")],
+    [g("renew_months_2") || 6, g("renew_pct_6month")],
+  ].sort((a, b) => a[0] - b[0]);
+  const parts = plans.map(([mo, pct]) => (pct ? `${lbl(mo)} <b>${money((yearly * pct) / 100)}</b>` : `${lbl(mo)} hidden`));
+  $("#cfgPreview").innerHTML = yearly ? `<b>${esc(S.plans[0].name)}</b> (${money(yearly)}/year): ${parts.join(" · ")} · 1 year <b>${money(yearly)}</b>` : "";
 }
 $$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input", cfgPreview));
 ["#cfgRate", "#cfgMerchant", "#cfgSupport", "#cfgPrices"].forEach((sel) => {

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Habeeye colour override. Any <color> named here replaces the one in src/main for the habeeye
+  flavour only; everything not listed is inherited. Brand palette:
+    plum #2E1A47  ·  coral #F4552B  ·  yellow #FDB92E  ·  pink #F58CB6
+-->
+<resources>
+    <!-- Primary brand = plum -->
+    <color name="hage_primary">#2E1A47</color>
+    <color name="hage_primary_dark">#1E1030</color>
+    <color name="hage_primary_light">#6D5593</color>
+    <color name="hage_primary_container">#EFE9F5</color>
+    <color name="hage_accent">#F4552B</color>
+
+    <!-- Processing status keys off the primary -->
+    <color name="status_processing">#2E1A47</color>
+    <color name="status_processing_bg">#EFE9F5</color>
+
+    <!-- Hero (balance card) gradient -->
+    <color name="hero_start">#3D2463</color>
+    <color name="hero_end">#241038</color>
+    <color name="hero_text_muted">#D7C9EC</color>
+    <color name="hero_pill">#26FFFFFF</color>
+
+    <!-- Nav + shell -->
+    <color name="nav_selected">#2E1A47</color>
+    <color name="header_bar">#2E1A47</color>
+    <color name="header_gold">#FDB92E</color>
+    <color name="drawer_text">#2E1A47</color>
+
+    <!-- Brand tokens -->
+    <color name="brand_plum">#2E1A47</color>
+    <color name="brand_lavender">#F58CB6</color>
+</resources>

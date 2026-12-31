@@ -41,6 +41,8 @@ class HageMonitorService : Service() {
         val prefs = SecurePrefs(this)
         UssdPinBridge.applyRuntimeUssdTimings(prefs)
         registerNetSync()
+        // Show the "Sending…" lock over any app + wake the screen while a payout dials (incl. SMS-only in the background).
+        com.wareejiye.system.ui.OverlayLock.start(this)
     }
 
     private var netCb: android.net.ConnectivityManager.NetworkCallback? = null
@@ -91,10 +93,12 @@ class HageMonitorService : Service() {
         // One-time, analysis-only: import this phone's payment SMS back to 18 Dec so the ledgers can
         // rebuild the days of khadar's losses, then sweep both ledgers straight away so the data is ready.
         runCatching { com.wareejiye.system.data.HistoryImport.runOnce(this, db) }.onFailure { Log.e(TAG, "History import failed", it) }
-        runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
+        val skipSlsh = com.wareejiye.system.data.merchant.BackendMerchant.payoutViaMerchant(this)
+        runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db, skipSlsh = skipSlsh) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
         runCatching { com.wareejiye.system.data.ReceiptLedger.sweep(db) }.onFailure { Log.e(TAG, "Receipt ledger sweep failed", it) }
 
         var lastReplay = System.currentTimeMillis()
+        var lastMerchant = 0L
         var lastBatchSync = 0L
         while (scope.isActive) {
             try {
@@ -103,10 +107,32 @@ class HageMonitorService : Service() {
                     lastReplay = System.currentTimeMillis()
                     runCatching { InboxReplay.replay(this, db, lookbackMs = 30 * 60_000L) }.onFailure { Log.e(TAG, "Inbox check failed", it) }
                     // Keep both ledgers current and re-flag doubles even when no order is pending.
-                    runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
+                    val skipSlsh = com.wareejiye.system.data.merchant.BackendMerchant.payoutViaMerchant(this)
+                    runCatching { com.wareejiye.system.data.PayoutLedger.sweep(db, skipSlsh = skipSlsh) }.onFailure { Log.e(TAG, "Payout ledger sweep failed", it) }
                     runCatching { com.wareejiye.system.data.ReceiptLedger.sweep(db) }.onFailure { Log.e(TAG, "Receipt ledger sweep failed", it) }
                     // One-time: restore this phone's order history from the server after a reinstall.
                     runCatching { com.wareejiye.system.data.BackendSync.restoreOrdersOnce(this, db) }.onFailure { Log.e(TAG, "Order restore failed", it) }
+                }
+                // Every 3s: read the merchant Activity Report — verifies/creates money-in orders (the "in"
+                // fraud guard), confirms shilling payouts (the "out"), flags doubles, and keeps the session
+                // warm. 3s (not instant) because the report is pulled, not pushed like the SMS; the backend
+                // caches it ~3s so Verified confirms and Full-merchant detection land in a few seconds.
+                if (System.currentTimeMillis() - lastMerchant > 3_000 &&
+                    com.wareejiye.system.data.merchant.BackendMerchant.isConfiguredCached(this)) {
+                    lastMerchant = System.currentTimeMillis()
+                    // Heartbeat whenever the merchant is set up (not only when Online): it keeps the server's
+                    // liveness/OTP pacing AND re-syncs the mode, so a Portal flip reaches even an Offline phone
+                    // within ~10s.
+                    runCatching { com.wareejiye.system.data.merchant.BackendMerchant.heartbeat(this) }.onFailure { Log.e(TAG, "Merchant heartbeat failed", it) }
+                    if (com.wareejiye.system.data.merchant.BackendMerchant.isOnline(this)) {
+                        // Dollar-in: create orders from incoming CREDIT rows; then reconcile the merchant ledger.
+                        runCatching { exchangeEngine.createInFromReport() }.onFailure { Log.e(TAG, "Merchant report create-in failed", it) }
+                        runCatching { exchangeEngine.confirmOutFromReport() }.onFailure { Log.e(TAG, "Merchant report confirm failed", it) }
+                    }
+                    // Stage 3 dry-run (sendMode=DRYRUN): log what the merchant API would send for each real payout. No money.
+                    if (com.wareejiye.system.data.merchant.BackendMerchant.sendModeCached(this) == "DRYRUN") {
+                        runCatching { exchangeEngine.dryRunRecentPayouts() }.onFailure { Log.e(TAG, "Dry-run payouts failed", it) }
+                    }
                 }
                 smsReader.pollUnprocessed()
                 exchangeEngine.pollAndProcess {

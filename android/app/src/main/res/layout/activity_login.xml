@@ -45,7 +45,7 @@
                 android:id="@+id/textLoginSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sign in to your Wareejiye business account"
+                android:text="@string/login_business_subtitle"
                 android:textColor="#FFE3CC"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -212,7 +212,7 @@
                 android:layout_gravity="center_horizontal"
                 android:layout_marginTop="8dp"
                 android:padding="8dp"
-                android:text="New to Wareejiye? Create an account"
+                android:text="@string/login_signup_cta"
                 android:textColor="@color/hage_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -222,7 +222,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:text="New accounts are activated after Wareejiye admin approval (7-day free trial)"
+                android:text="@string/login_trial_note"
                 android:textColor="@color/hage_muted"
                 android:textSize="12sp"
                 android:visibility="gone" />
@@ -247,6 +247,17 @@
                 android:padding="8dp"
                 android:text="Payment collector setup"
                 android:textColor="@color/hage_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btnMerchantTest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:padding="8dp"
+                android:text="mymerchant API test"
+                android:textColor="@color/hage_primary"
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>

@@ -72,6 +72,16 @@
         <item name="startIconTint">@color/hage_muted</item>
     </style>
 
+    <style name="HageDropdown" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu">
+        <item name="boxStrokeColor">@color/hage_input_stroke</item>
+        <item name="hintTextColor">@color/hage_primary</item>
+        <item name="boxBackgroundColor">@color/hage_surface</item>
+        <item name="boxCornerRadiusTopStart">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_sm</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_sm</item>
+    </style>
+
     <style name="HageTab" parent="Widget.MaterialComponents.TabLayout">
         <item name="tabIndicatorColor">@color/hage_primary</item>
         <item name="tabSelectedTextColor">@color/hage_primary</item>

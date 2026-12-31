@@ -28,6 +28,11 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE status = 'PreOrder' AND sender = :sender AND price = :amount AND created_at >= :since ORDER BY created_at ASC LIMIT 1")
     suspend fun findOpenPreOrder(sender: String, amount: Double, since: String): TransactionEntity?
 
+    /** The order that carries this exact payment fingerprint ("txn:<Tix>"), to match a merchant-report
+     *  row back to the SMS order it belongs to (verify-before-pay). */
+    @Query("SELECT * FROM transactions WHERE sms_fingerprint = :fp ORDER BY created_at DESC LIMIT 1")
+    suspend fun getByFingerprint(fp: String): TransactionEntity?
+
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun delete(id: String)
 

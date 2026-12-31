@@ -59,6 +59,10 @@ const val HOLD_NO_RATE = "no_exchange_rate"
 const val HOLD_BELOW_MIN = "below_minimum"
 /** Waiting to be refunded to the sender from the receiving number. */
 const val HOLD_REFUND = "refund_requested"
+/** Merchant-online fraud guard: an incoming SMS order is held until the real Telesom merchant report
+ *  confirms its Transfer Id (Tix). Keeps a possibly-fake SMS from ever triggering a payout. Cleared
+ *  when the report confirms it; flips to a suspected-fake "Unsuccessful" if the report never does. */
+const val HOLD_UNVERIFIED = "unverified"
 const val STATUS_REFUNDED = "Refunded"
 
 /** Operator must assign recharge number + bundle (new customer) or pick a service matching the amount (Invalid). */
@@ -82,7 +86,9 @@ data class CustomerEntity(
     /** Phone of the customer who brought this customer (referral); blank = none. */
     @ColumnInfo(defaultValue = "") val referred_by: String = "",
     /** The referrer's bonus for this customer has been paid (once, on the first delivered order). */
-    @ColumnInfo(defaultValue = "0") val referral_paid: Boolean = false
+    @ColumnInfo(defaultValue = "0") val referral_paid: Boolean = false,
+    /** Rate category: the customer is quoted at this category's rates. "Default" = the base rates. */
+    @ColumnInfo(defaultValue = "Default") val category: String = "Default"
 )
 
 @Entity(tableName = "sim_routes")

@@ -55,6 +55,7 @@ class CustomerAdapter(
             binding.textStatusChip.text = c.status
             StatusColors.applyChip(binding.textStatusChip, if (c.status == "Active") "Successful" else "Blocked")
             binding.textSender.text = c.phone
+            binding.textCategory.text = "Category: ${com.wareejiye.system.data.Exchange.categoryLabel(ctx, c.category)}"
             binding.textRecharge.text = c.recharge_number.ifBlank { "—" }
             binding.btnCopyRecharge.isVisible = c.recharge_number.isNotBlank()
             if (pkg != null) {

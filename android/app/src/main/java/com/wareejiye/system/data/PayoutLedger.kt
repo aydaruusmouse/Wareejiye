@@ -60,7 +60,7 @@ object PayoutLedger {
      * Records payouts from [WINDOW_START] onward and re-flags doubles. Idempotent and cheap to call
      * often; each Tix is stored once. Returns how many payouts are currently flagged as possible doubles.
      */
-    suspend fun sweep(db: HageRoomDatabase): Int {
+    suspend fun sweep(db: HageRoomDatabase, skipSlsh: Boolean = false): Int {
         val now = Instant.now()
         val since = WINDOW_START
         // Orders that already carry a ZAAD Tix in payout_ref → the payout they settled.
@@ -72,6 +72,7 @@ object PayoutLedger {
         for (sms in db.smsDao().getAll()) {   // newest first
             if (runCatching { Instant.parse(sms.timestamp).isBefore(since) }.getOrDefault(false)) break
             val p = parse(sms) ?: continue
+            if (skipSlsh && p.currency == "SLSH") continue   // the merchant report owns shilling payouts
             db.payoutLedgerDao().insertIfNew(
                 PayoutLedgerEntity(
                     tix = p.tix, recipient = p.recipient, amount = p.amount, currency = p.currency,
@@ -85,6 +86,7 @@ object PayoutLedger {
         // 2) Flag doubles: same recipient + amount + currency under 2+ distinct Tix within the window.
         var flagged = 0
         db.payoutLedgerDao().getSince(since.toString())
+            .filter { !(skipSlsh && it.currency == "SLSH") }   // report owns SLSH doubles when configured
             .groupBy { groupKey(it.recipient, it.amount, it.currency) }
             .values.forEach { group ->
                 val distinct = group.distinctBy { it.tix }

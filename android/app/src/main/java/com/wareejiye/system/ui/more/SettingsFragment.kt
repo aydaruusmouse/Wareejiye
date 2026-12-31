@@ -41,6 +41,10 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             }
         }
         showSyncStatus()
+        // Opens the mymerchant API test screen (Phase-1 reachability + login/report test).
+        binding.btnMerchantTest.setOnClickListener {
+            startActivity(android.content.Intent(requireContext(), com.wareejiye.system.ui.merchant.MerchantTestActivity::class.java))
+        }
         binding.btnSaveServer.setOnClickListener {
             if (!sync.isSignedIn(requireContext())) {
                 startActivity(android.content.Intent(requireContext(), com.wareejiye.system.LoginActivity::class.java)); return@setOnClickListener
@@ -730,7 +734,7 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
         val card = ussdCards.firstOrNull() ?: return
         // Steps are set in the portal and downloaded at sync: shown read-only, Merchant / Normal number to view.
         card.addView(android.widget.TextView(ctx).apply {
-            text = "Set in the Wareejiye portal"; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            text = "Set in the ${com.wareejiye.system.Brand.name} portal"; textSize = 12f; setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(ctx.getColor(com.wareejiye.system.R.color.hage_primary))
             setCompoundDrawablesRelativeWithIntrinsicBounds(android.R.drawable.ic_lock_lock, 0, 0, 0); compoundDrawablePadding = (6 * d).toInt()
             compoundDrawablesRelative[0]?.setTint(ctx.getColor(com.wareejiye.system.R.color.hage_primary))

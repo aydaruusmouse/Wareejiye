@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Habeeye brand overrides for the Somali locale. Mirrors src/main/res/values-so brand strings. -->
+<resources>
+    <string name="notify_text">Habeeye wuu socdaa</string>
+    <string name="toast_enable_accessibility">Dar Habeeye hoosta “Downloaded apps” ee dejinta Accessibility.</string>
+    <string name="toast_accessibility_enabled">Accessibility waa loo daray Habeeye.</string>
+    <string name="dialog_trigger_denial_body">Waxaad Habeeye ka soo dejisay link ama fayl (maaha Google Play). Android-ku wuxuu xannibayaa Accessibility ilaa aad dhammaysato 3 tallaabo.\n\nTallaabo 1 — hal mar kicinta diidmada:\n1. Taabo “Fur Accessibility” hoose\n2. Installed apps (ama Downloaded apps) → Habeeye → shid\n3. Waxaad arki doontaa “App was denied access” — taabo Close\n4. Riix Back si aad halkan ugu soo noqoto Tallaabo 2\n\nTan waxaa loo baahan yahay APK-yada Google Drive, WhatsApp, ama USB. Maaha cilad.</string>
+    <string name="dialog_restricted_settings_body">Waa inaad aragtaa “Controlled by restricted setting” hoosta Habeeye ee Accessibility — taas macnaheedu waa Tallaabo 1 way dhammaatay.\n\n1. Taabo “Fur dejinta app-ka” hoose\n2. Bogga xogta app-ka Habeeye, taabo ⋮ (saddex dhibic, sare midig)\n3. Taabo “Allow restricted settings”\n4. Geli PIN-ka taleefankaaga ama farahaaga\n5. Riix Back una noqo Habeeye — Tallaabo 3 si toos ah ayay u furmaysaa\n\nTecno / Infinix: Settings → Apps → Habeeye → App info → ⋮ → Allow restricted settings.</string>
+    <string name="label_accessibility_restricted_hint">Ma aragtaa “Controlled by restricted setting” hoosta Habeeye? Taabo Tallaabo 2 hoose, ama taabo fariintan haddii aad hore u aragtay “App was denied access”.</string>
+    <string name="dialog_enable_accessibility_title">Tallaabo 3 — Dar Habeeye</string>
+    <string name="dialog_enable_accessibility_body">1. Taabo “Fur Accessibility”\n2. Installed apps (ama Downloaded apps) → Habeeye → shid\n3. Taabo Allow ee “Allow Habeeye to have full control of your device?”\n\nTaabo “Baytari: Aan xaddidnayn” si Android uusan app-ka xagga danbe u joojin.</string>
+    <string name="login_hero_title">Gal Habeeye</string>
+    <string name="settings_section_accessibility_sub">Shid tan, kadibna dar Habeeye ee Accessibility-ga Android. Samsung-ga, haddii adeeggu joogsanayo, u dhig isticmaalka baytariga app-kan “Aan xaddidnayn”.</string>
+</resources>

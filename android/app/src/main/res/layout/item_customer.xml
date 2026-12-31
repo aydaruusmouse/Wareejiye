@@ -71,6 +71,7 @@
                     <ImageButton android:id="@+id/btnCopySender" android:layout_width="28dp" android:layout_height="28dp" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="Copy sender" android:src="@drawable/ic_copy" />
                 </LinearLayout>
                 <TextView android:id="@+id/textWallet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:background="@drawable/bg_chip" android:textColor="@color/status_success" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+                <TextView android:id="@+id/textCategory" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="Category: Default" android:textColor="@color/hage_muted" android:textSize="12sp" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">

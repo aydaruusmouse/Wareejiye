@@ -335,7 +335,11 @@ object Portal {
     private val RENEW_DEFAULTS = mapOf(
         "renew_zaad_merchant" to "", "renew_edahab_merchant" to "",
         "renew_zaad_ussd" to "", "renew_edahab_ussd" to "",          // e.g. *223*{MERCHANT}*{AMOUNT}# — blank = show number only
-        "renew_pct_month" to "10", "renew_pct_6month" to "55", "renew_grace_days" to "3",
+        // Three configurable short plans (months + price %); the fourth is always 1 year at 100%.
+        "renew_months_0" to "1", "renew_pct_0month" to "10",
+        "renew_months_1" to "3", "renew_pct_month" to "30",
+        "renew_months_2" to "6", "renew_pct_6month" to "55",
+        "renew_grace_days" to "3",
         "renew_remind_days" to "5", "renew_remind_time" to "09:00",  // daily reminder: N days before expiry, at this local time
         "slsh_per_usd" to "8500",                                      // dollar rate: SLSH for $1 (portal + phones)
         // Support contacts shown on the app's Support page and "Need help?" popup (blank = hidden)
@@ -383,7 +387,8 @@ object Portal {
         renewSettings()
     }
 
-    /** Month / 6 months / year for this business (yearly price from its plan; the others are % of it). */
+    /** Two configurable short plans + 1 year for this business (yearly price from its plan; shorter ones
+     *  are a % of it, over a configurable number of months — e.g. 3 months and 6 months). */
     private fun renewOptions(b: BusinessRow): List<RenewOption> {
         if (b.yearlyPrice <= 0) return emptyList()
         fun opt(label: String, days: Int, pct: Double): RenewOption {
@@ -391,11 +396,17 @@ object Portal {
             val usd = maxOf(1.0, Math.round(b.yearlyPrice * pct / 100).toDouble())
             return RenewOption(label, days, usd, Math.round(usd * SLSH_PER_USD / 100) * 100.0)
         }
-        return listOfNotNull(
-            setting("renew_pct_month").toDoubleOrNull()?.takeIf { it > 0 }?.let { opt("1 month", 30, it) },
-            setting("renew_pct_6month").toDoubleOrNull()?.takeIf { it > 0 }?.let { opt("6 months", 182, it) },
-            opt("1 year", 365, 100.0)
-        )
+        fun monthsLabel(m: Int) = if (m == 1) "1 month" else "$m months"
+        fun daysFor(m: Int) = Math.round(m * 365.0 / 12).toInt()   // 1 → 30, 3 → 91, 6 → 182
+        fun months(key: String, dflt: Int) = setting(key).toIntOrNull()?.coerceIn(1, 11) ?: dflt
+        // Three short plans (shown shortest-first), then the full year. Each plan is hidden when its % is 0.
+        val shorts = listOf(
+            months("renew_months_0", 1) to "renew_pct_0month",
+            months("renew_months_1", 3) to "renew_pct_month",
+            months("renew_months_2", 6) to "renew_pct_6month"
+        ).sortedBy { it.first }
+            .mapNotNull { (m, key) -> setting(key).toDoubleOrNull()?.takeIf { it > 0 }?.let { opt(monthsLabel(m), daysFor(m), it) } }
+        return shorts + opt("1 year", 365, 100.0)
     }
 
     /** Business says in the app "I paid from another number": saved as unassigned, admin confirms with Assign. */

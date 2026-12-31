@@ -110,6 +110,8 @@ fun isPaymentSender(from: String): Boolean = from.filter { it.isDigit() } in PAY
 
 class SmsPaymentReader(private val db: HageRoomDatabase) {
     private val tag = "HageModuleA"
+    /** How long an SMS order waits for the merchant report to confirm its Tix before it's a suspected fake. */
+    private val VERIFY_TIMEOUT_MIN = 10L
 
     suspend fun processSms(sms: SmsMessageEntity): String? {
         if (sms.processed || sms.sim_type != "provider_a") return null
@@ -148,6 +150,16 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
                 runCatching { engine.failFromSms(sms.body) }.getOrDefault(false)
             if (used) { db.smsDao().markProcessed(sms.id); return null }
             Log.w(tag, "Not a payment SMS (from=${sms.phone}): payer='${parsed.senderNumber}' amount=${parsed.amount} — ignored")
+            db.smsDao().markProcessed(sms.id)
+            return null
+        }
+
+        // Money-in = "Merchant only": the merchant report owns incoming orders. An incoming receive
+        // SMS must not create one here — and must not claim the shared "txn:<Tix>" fingerprint, or the
+        // report would dedup against it and create nothing. Payout/refund confirmations are handled
+        // above (blank payer / amount<=0), so only a real incoming receive reaches this point.
+        if (!com.wareejiye.system.data.merchant.BackendMerchant.smsCreatesOrders(com.wareejiye.system.HageApplication.instance)) {
+            Log.i(tag, "Money-in = Merchant only: SMS receive not turned into an order (report owns it) — txn=${parsed.transactionId}")
             db.smsDao().markProcessed(sms.id)
             return null
         }
@@ -208,7 +220,9 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
 
         // Exchange mode: pay the sender back in the other currency at the saved rate — no bundle logic.
         if (com.wareejiye.system.data.Exchange.enabled(com.wareejiye.system.HageApplication.instance)) {
-            val id = createExchangeTx(parsed, fp)
+            // When Merchant online is on, an SMS alone must not pay: hold it until the real report confirms it.
+            val needsVerify = com.wareejiye.system.data.merchant.BackendMerchant.isOnline(com.wareejiye.system.HageApplication.instance)
+            val id = createExchangeTx(parsed, fp, needsVerify)
             // Every sender is a customer: new ones are saved (receive number = their own number).
             if (customer != null) db.customerDao().upsert(customer.copy(transaction_count = customer.transaction_count + 1))
             else com.wareejiye.system.data.HageRepository(db).ensureCustomer(parsed.senderNumber)
@@ -417,14 +431,23 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
      * Exchange order: sender, amount, currency, time and Tix from the SMS; payout = amount × rate (USD → SLSH)
      * or amount ÷ rate (SLSH → USD). Paid to the same number by ExchangeEngine. No rate for the amount → held.
      */
-    private suspend fun createExchangeTx(parsed: ParsedPayment, fp: String): String {
+    private suspend fun createExchangeTx(parsed: ParsedPayment, fp: String, needsVerify: Boolean = false): String {
         val ex = com.wareejiye.system.data.Exchange
-        val q = ex.quote(com.wareejiye.system.HageApplication.instance, parsed.currency, parsed.amount)
+        val cat = db.customerDao().getByPhone(parsed.senderNumber)?.category ?: ex.DEFAULT_CATEGORY
+        val q = ex.quote(com.wareejiye.system.HageApplication.instance, parsed.currency, parsed.amount, cat)
         val received = ex.money(parsed.amount, parsed.currency)
+        // Merchant-online fraud guard: an SMS order is held UNVERIFIED (no payout) until the real merchant
+        // report confirms its Tix. A no-rate order is held for the rate first; it then re-enters verification.
+        val hold = when {
+            q == null -> com.wareejiye.system.data.HOLD_NO_RATE
+            needsVerify -> com.wareejiye.system.data.HOLD_UNVERIFIED
+            else -> null
+        }
         val note = if (q != null) "Exchange: received $received" + (parsed.transactionId?.let { " (Tix $it)" } ?: "") +
-            " → pays ${ex.money(q.amount, q.currency)} to ${parsed.senderNumber} at rate ${"%,.0f".format(q.rate)}"
+            " → pays ${ex.money(q.amount, q.currency)} to ${parsed.senderNumber} at rate ${"%,.0f".format(q.rate)}" +
+            (if (needsVerify) " — waiting for the merchant report to confirm" else "")
             else "No exchange rate covers $received — add one in Settings → Exchange; it is paid then"
-        val id = createTx(parsed, "Pending", if (q == null) com.wareejiye.system.data.HOLD_NO_RATE else null, parsed.senderNumber,
+        val id = createTx(parsed, "Pending", hold, parsed.senderNumber,
             com.wareejiye.system.data.SERVICE_EXCHANGE, "", parsed.amount, fp, note)
         if (q != null) db.transactionDao().getById(id)?.let {
             db.transactionDao().upsert(it.copy(exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency, failure_reason = null))
@@ -486,6 +509,76 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         )
         Log.i(tag, "Created transaction $id status=$status hold=$hold sender=${parsed.senderNumber}")
         return id
+    }
+
+    /**
+     * One incoming (CREDIT) row of the merchant Activity Report — the real Telesom record. This is the
+     * verify-before-pay heart of Merchant Online:
+     *   • If an SMS already created an order with this Tix and it is held UNVERIFIED → the report confirms
+     *     it: clear the hold so it can be paid. A fake SMS whose Tix never appears here is never released.
+     *   • If no order carries this Tix → the money landed in the merchant account with no SMS (or the phone
+     *     is Merchant-only) → create the order straight from the report; it is real by origin.
+     * Dedup is by the Transfer Id (Tix) alone — the one field unique per transaction — so two genuine
+     * same-amount payments (different Tix) each get their own order. Returns the order id, or null.
+     */
+    suspend fun verifyOrCreateFromReportRow(sender: String, amount: Double, currency: String, tix: String, at: String): String? {
+        if (sender.isBlank() || amount <= 0.0) return null
+        val appCtx = com.wareejiye.system.HageApplication.instance
+        if (!com.wareejiye.system.data.Exchange.enabled(appCtx)) return null
+        val fp = SmsPaymentParser.fingerprint(sender, amount, tix.ifBlank { null }, at)
+
+        // Does an order already carry this Tix? (The SMS path stores the same "txn:<Tix>" fingerprint.)
+        val existing = if (tix.isNotBlank()) db.transactionDao().getByFingerprint(fp) else null
+        if (existing != null) {
+            if (existing.hold_reason == com.wareejiye.system.data.HOLD_UNVERIFIED &&
+                kotlin.math.abs(existing.price - amount) < 0.0001) {
+                // Confirmed by the real report → release it for payout (restore the no-rate hold if unpriced).
+                val newHold = if (existing.payout_amount > 0.0) null else com.wareejiye.system.data.HOLD_NO_RATE
+                db.transactionDao().upsert(existing.copy(
+                    hold_reason = newHold,
+                    failure_reason = if (newHold == null) null else existing.failure_reason,
+                    activity_json = appendEvent(existing.activity_json, "Confirmed in the merchant report (Tix $tix) → released for payout")))
+                Log.i(tag, "Verified order ${existing.id} against merchant report Tix $tix")
+            }
+            return existing.id   // already known — verified above, or already live/paid
+        }
+
+        // No order for this Tix: a merchant-account receive with no SMS, or Merchant-only mode.
+        if (db.fingerprintDao().exists(fp) != null) return null
+        if (com.wareejiye.system.data.Providers.find(appCtx, sender) != null) return null   // provider top-up, not a customer
+        db.fingerprintDao().insert(SmsFingerprintEntity(fp, Instant.now().toString()))
+        val parsed = ParsedPayment(
+            senderNumber = sender, amount = amount, currency = currency,
+            channel = if (currency == "USD") "898" else "222", transactionId = tix.ifBlank { null })
+        val id = createExchangeTx(parsed, fp, needsVerify = false)   // from the report → real by origin
+        db.customerDao().getByPhone(sender)?.let { db.customerDao().upsert(it.copy(transaction_count = it.transaction_count + 1)) }
+            ?: com.wareejiye.system.data.HageRepository(db).ensureCustomer(sender)
+        Log.i(tag, "Exchange order from report row: sender=$sender amount=$amount $currency tix=$tix id=$id")
+        return id
+    }
+
+    /**
+     * An SMS order held UNVERIFIED whose Tix never appeared in the report ([presentTix]) after
+     * [VERIFY_TIMEOUT_MIN] is a suspected fake SMS: mark it Unsuccessful and hold it for review — it is
+     * never paid. Only call this while the dollar leg is ACTIVE, so an outage never mislabels a real one.
+     */
+    suspend fun flagUnverifiedFakes(presentTix: Set<String>) {
+        val cutoff = Instant.now().minus(VERIFY_TIMEOUT_MIN, ChronoUnit.MINUTES)
+        db.transactionDao().getByStatus("Pending")
+            .filter { it.service == com.wareejiye.system.data.SERVICE_EXCHANGE && it.hold_reason == com.wareejiye.system.data.HOLD_UNVERIFIED }
+            .forEach { tx ->
+                val fpr = tx.sms_fingerprint.orEmpty()
+                val tix = if (fpr.startsWith("txn:")) fpr.removePrefix("txn:") else ""
+                if (tix.isBlank() || tix in presentTix) return@forEach
+                val created = runCatching { Instant.parse(tx.created_at) }.getOrNull() ?: return@forEach
+                if (created.isBefore(cutoff)) {
+                    db.transactionDao().upsert(tx.copy(
+                        status = "Unsuccessful", hold_reason = null,
+                        failure_reason = "Not found in the merchant report within $VERIFY_TIMEOUT_MIN min — possible fake SMS (held for review, not paid)",
+                        activity_json = appendEvent(tx.activity_json, "Not confirmed by the merchant report → suspected fake SMS, not paid")))
+                    Log.w(tag, "Unverified order ${tx.id} (Tix $tix) absent from report after timeout → suspected fake")
+                }
+            }
     }
 
     private fun appendEvent(json: String, message: String, type: String = "system"): String =

@@ -15,11 +15,11 @@ class OnboardingActivity : AppCompatActivity() {
     private data class Slide(val icon: Int, val title: String, val body: String, val needs: String)
 
     private val slides = listOf(
-        Slide(R.drawable.ic_refresh, "Welcome to Wareejiye",
-            "Automatic money exchange. A customer sends you money, Wareejiye pays them back in the other currency at your rate — no typing USSD codes by hand.",
+        Slide(R.drawable.ic_refresh, "Welcome to ${Brand.name}",
+            "Automatic money exchange. A customer sends you money, ${Brand.name} pays them back in the other currency at your rate — no typing USSD codes by hand.",
             "Dollar ⇄ Shilling"),
         Slide(R.drawable.ic_nav_transactions, "Reads every payment",
-            "When a customer pays your number or merchant, Wareejiye reads the 898 / 222 SMS: who sent it, how much, the time and the Tix.",
+            "When a customer pays your number or merchant, ${Brand.name} reads the 898 / 222 SMS: who sent it, how much, the time and the Tix.",
             "Needs: SMS permission"),
         Slide(R.drawable.ic_send, "Pays back at your rate",
             "Example: $10 at 11,500 → SLSH 115,000 to the same number, with two USSD steps. The order is marked Transferred when ZAAD confirms.",
@@ -35,7 +35,8 @@ class OnboardingActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityOnboardingBinding.inflate(layoutInflater)
         setContentView(b.root)
-        b.btnNext.setOnClickListener { if (index < slides.lastIndex) show(index + 1) else finishIntro(signUp = true) }
+        // Accounts are created on the admin portal; the app only signs in.
+        b.btnNext.setOnClickListener { if (index < slides.lastIndex) show(index + 1) else finishIntro(signUp = false) }
         b.btnHaveAccount.setOnClickListener { finishIntro(signUp = false) }
         b.btnSkip.setOnClickListener { show(slides.lastIndex) }
         show(0)
@@ -49,8 +50,8 @@ class OnboardingActivity : AppCompatActivity() {
         b.textSlideBody.text = s.body
         b.textSlideNeeds.text = s.needs
         val last = i == slides.lastIndex
-        b.btnNext.text = if (last) "Create an account" else "Next"
-        b.btnHaveAccount.isVisible = last
+        b.btnNext.text = if (last) "Sign in" else "Next"
+        b.btnHaveAccount.isVisible = false   // sign-up removed; the single button goes to sign in
         b.btnSkip.visibility = if (last) View.INVISIBLE else View.VISIBLE
         // Last slide has two buttons: smaller banner + circle so both fit on screen.
         val px = resources.displayMetrics.density

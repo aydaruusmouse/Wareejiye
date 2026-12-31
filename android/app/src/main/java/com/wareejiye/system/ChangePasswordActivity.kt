@@ -24,7 +24,8 @@ class ChangePasswordActivity : AppCompatActivity() {
         setContentView(b.root)
         val known = intent.getStringExtra(EXTRA_CURRENT)
         b.layoutCurrent.isVisible = known == null
-        b.textBusiness.text = BackendSync.account(this)?.businessName?.ifBlank { null }?.let { "$it · Wareejiye" } ?: "Wareejiye"
+        val brand = getString(R.string.app_name)
+        b.textBusiness.text = BackendSync.account(this)?.businessName?.ifBlank { null }?.let { "$it · $brand" } ?: brand
         b.btnSupport.setOnClickListener { com.wareejiye.system.ui.more.SupportDialog.show(this) }
         b.btnSignOut.setOnClickListener {
             BackendSync.signOut(this)
