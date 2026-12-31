@@ -437,6 +437,8 @@ object MerchantSessions {
     /**
      * LIVE shilling payout via the merchant API (b2p person / b2b merchant). Money-critical guards:
      *   • **Idempotent per order** — a SENDING/SENT/UNKNOWN record for [orderId] is never sent again (DUP).
+     *     Checked again under the session lock, so two simultaneous requests cannot both pay.
+     *   • **Only when sendMode is LIVE** — enforced here, whatever the phone's cached mode says.
      *   • **SENDING is written BEFORE the call**, so a crash mid-send cannot become a resend.
      *   • **Timeout / no reply → UNKNOWN**: the money may have left, so it is NEVER resent — the shilling
      *     report reconciles it. A reply with resultCode 2001 = SENT; any other code = FAILED (nothing left).
@@ -454,11 +456,16 @@ object MerchantSessions {
         if (amt.toDoubleOrNull() == null || amt.toDouble() <= 0.0) return MerchantSendResultDto("BAD_INPUT", text = "bad amount")
         val short = orderId.take(8)
         synchronized(s.lock) {
+            // Re-check under the lock: a simultaneous request for this order may have sent it while we waited.
+            sendState(orderId)?.let { st -> if (st != "FAILED") return MerchantSendResultDto("DUP", text = "already $st") }
+            if (s.sendMode != "LIVE") return MerchantSendResultDto("NOT_READY", text = "payout channel is ${s.sendMode}, not LIVE")
             val api = s.api
             if (api == null || s.state != "ACTIVE") return MerchantSendResultDto("NOT_READY", text = "payout session is ${s.state}")
             val f = runCatching { if (merchant) api.findMerchant(target) else api.findReceiver(target) }
                 .getOrElse { return MerchantSendResultDto("NO_RECEIVER", text = it.message ?: "find failed") }
             if (!f.ok) return MerchantSendResultDto("NO_RECEIVER", text = f.error ?: "receiver not found")
+            // Last look before money moves: the admin may have switched LIVE off during the lookup.
+            if (s.sendMode != "LIVE") return MerchantSendResultDto("NOT_READY", text = "payout channel is ${s.sendMode}, not LIVE")
             // Crash-safe: mark SENDING before the money call. A SENDING left behind blocks any resend.
             recordSend(businessId, orderId, "SENDING")
             val r = try {
