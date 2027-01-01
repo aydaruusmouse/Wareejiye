@@ -150,7 +150,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiInvalid, txs.count { it.status == "Pending" && it.hold_reason == com.wareejiye.system.data.HOLD_NO_RATE }.toString(), "No rate", R.color.kpi_invalid)
         setKpi(binding.kpiPending, (counts["Pending"] ?: 0).toString(), "Pending", R.color.kpi_pending)
         setKpi(binding.kpiBlocked, (counts["Blocked"] ?: 0).toString(), "Blocked", R.color.kpi_blocked)
-        setKpi(binding.kpiPreorders, (counts["Transferred"] ?: 0).toString(), "Transferred", R.color.kpi_sales)
+        setKpi(binding.kpiPreorders, (counts["Transferred"] ?: 0).toString(), "Transferred", R.color.kpi_transferred)
 
         renderBalance(routes)
         fitStatusPanel()
@@ -166,6 +166,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val icon = when (fg) {
             R.color.kpi_customers -> R.drawable.ic_nav_customers
             R.color.kpi_sales -> R.drawable.ic_nav_transactions
+            R.color.kpi_transferred -> R.drawable.ic_save
             R.color.kpi_failed -> R.drawable.ic_close
             R.color.kpi_processing -> R.drawable.ic_refresh
             R.color.kpi_invalid -> R.drawable.ic_info
