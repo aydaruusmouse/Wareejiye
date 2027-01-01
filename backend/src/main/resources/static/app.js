@@ -704,8 +704,29 @@ async function loadPayments() {
 $$("[data-pay]").forEach((b) => (b.onclick = () => { S.payFilter = b.dataset.pay; $$("[data-pay]").forEach((x) => x.classList.toggle("active", x === b)); loadPayments(); }));
 $("#addPayment").onclick = () => paymentModal(null);
 
+// The 1-month / 3-month / 6-month / 1-year plans for a business: amounts are a % of its yearly
+// price (same maths as the phone app's Renew page), days are the period length.
+function periodPlans(biz) {
+  const y = Number(biz?.yearly_price || 0); if (!y) return [];
+  const cfg = S.cfg || {};
+  const gm = (k, d) => Number(cfg[k]) || d;
+  const gp = (k) => Number(cfg[k]) || 0;
+  const daysFor = (m) => Math.round((m * 365) / 12);
+  const amtFor = (pct) => Math.max(1, Math.round((y * pct) / 100));
+  const shorts = [
+    [gm("renew_months_0", 1), gp("renew_pct_0month")],
+    [gm("renew_months_1", 3), gp("renew_pct_month")],
+    [gm("renew_months_2", 6), gp("renew_pct_6month")],
+  ].sort((a, b) => a[0] - b[0]).filter(([, pct]) => pct > 0)
+    .map(([m, pct]) => ({ label: m === 1 ? "1 month" : `${m} months`, amount: amtFor(pct), days: daysFor(m) }));
+  shorts.push({ label: "1 year", amount: Math.round(y), days: 365 });
+  return shorts;
+}
+const periodOpts = (ps) => [{ value: "", label: "Custom amount" }, ...ps.map((p, i) => ({ value: String(i), label: `${p.label} — ${money(p.amount)}` }))];
+
 async function paymentModal(bizId) {
   S.businesses = await api("/api/admin/businesses");
+  if (!S.cfg) S.cfg = await api("/api/admin/renew-settings").catch(() => ({}));
   const fields = [];
   const owe = (x) => Number(x?.balance_usd || 0);
   const balLine = (x) => !x ? "" : owe(x) > 0.004 ? `Outstanding: <b style="color:#DC2626">${money(owe(x))}</b> — anything paid above this is kept as advance credit.`
@@ -713,7 +734,9 @@ async function paymentModal(bizId) {
   const first = bizId ? (S.current?.id === bizId ? S.current : S.businesses.find((x) => x.id === bizId)) : S.businesses[0];
   if (!bizId) fields.push({ name: "business_id", label: "Business", options: S.businesses.map((x) => ({ value: x.id, label: `${x.name}${owe(x) > 0.004 ? ` — owes ${money(owe(x))}` : ""}` })) });
   fields.push({ html: `<div class="callout wide" id="payBal">${balLine(first)}</div>` });
+  let periods = periodPlans(first);
   fields.push(
+    { name: "period", label: "Period (fills amount + days)", options: periodOpts(periods), value: "" },
     { name: "amount", label: "Amount", type: "number", step: "0.01", required: true, value: owe(first) > 0.004 ? owe(first).toFixed(2) : "" },
     { name: "currency", label: "Currency", options: [{ value: "USD", label: "USD ($)" }, { value: "SLSH", label: "SLSH" }], value: "USD" },
     { name: "method", label: "Method", options: ["Cash", "ZAAD", "EVC", "Bank"].map((m) => ({ value: m, label: m })), value: "Cash" },
@@ -722,12 +745,21 @@ async function paymentModal(bizId) {
     { name: "note", label: "Note" },
   );
   modal("Record payment", fields, async (d) => {
-    await post("/api/admin/payments", { ...d, business_id: bizId || d.business_id, amount: Number(d.amount), days_added: d.days_added ? Number(d.days_added) : null });
+    const { period, ...rest } = d;
+    await post("/api/admin/payments", { ...rest, business_id: bizId || d.business_id, amount: Number(d.amount), days_added: d.days_added ? Number(d.days_added) : null });
     closeModal(); load();
   });
+  const amtEl = $('#modalBody [name="amount"]'), daysEl = $('#modalBody [name="days_added"]'), curEl = $('#modalBody [name="currency"]'), perSel = $('#modalBody [name="period"]');
+  if (perSel) perSel.onchange = () => { const p = periods[Number(perSel.value)]; if (p) { amtEl.value = p.amount.toFixed(2); daysEl.value = p.days; if (curEl) curEl.value = "USD"; } };
   const sel = $('#modalBody [name="business_id"]');
-  if (sel) sel.onchange = () => { const x = S.businesses.find((y) => y.id === sel.value); $("#payBal").innerHTML = balLine(x);
-    $('#modalBody [name="amount"]').value = owe(x) > 0.004 ? owe(x).toFixed(2) : ""; };
+  if (sel) sel.onchange = () => {
+    const x = S.businesses.find((y) => y.id === sel.value);
+    $("#payBal").innerHTML = balLine(x);
+    periods = periodPlans(x);
+    if (perSel) { perSel.innerHTML = periodOpts(periods).map((o) => `<option value="${o.value}">${esc(o.label)}</option>`).join(""); perSel.value = ""; }
+    amtEl.value = owe(x) > 0.004 ? owe(x).toFixed(2) : "";
+    daysEl.value = "";
+  };
 }
 
 // ---------------- Plans ----------------
@@ -1097,6 +1129,15 @@ function cfgPreview() {
   $("#cfgPreview").innerHTML = yearly ? `<b>${esc(S.plans[0].name)}</b> (${money(yearly)}/year): ${parts.join(" · ")} · 1 year <b>${money(yearly)}</b>` : "";
 }
 $$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input", cfgPreview));
+// One-time cleanup: erase every business's old overdue and bill a fresh year at its plan price.
+$("#cfgResetBalances")?.addEventListener("click", async () => {
+  if (!(await ask({ title: "Reset all balances?", message: "Every business's old overdue is erased and a fresh year is billed at its plan price, so each owes exactly its yearly price. Payments already recorded are kept. This cannot be undone.", ok: "Reset all balances", danger: true, typeToConfirm: "RESET" }))) return;
+  const ok = $("#cfgResetOk"); ok.className = "cfg-ok"; ok.textContent = "Resetting…";
+  try {
+    const r = await post("/api/admin/reset-balances");
+    ok.classList.add("good"); ok.textContent = `✓ Done — ${r.count} business(es) now owe their yearly price`;
+  } catch (e) { ok.classList.add("bad"); ok.textContent = e.message; }
+});
 ["#cfgRate", "#cfgMerchant", "#cfgSupport", "#cfgPrices"].forEach((sel) => {
   $(sel).addEventListener("submit", async (e) => {
     e.preventDefault();

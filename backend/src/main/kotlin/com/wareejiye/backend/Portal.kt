@@ -184,6 +184,23 @@ object Portal {
         business(id)
     }
 
+    /** One-time cleanup: erase every business's old overdue and bill a fresh year at its plan price,
+     *  so each business owes exactly its plan's yearly price now. Payments already recorded are kept.
+     *  Idempotent — it sets the billed figure absolutely (billed = paid + yearly), so running it again
+     *  lands on the same balance instead of billing another year. */
+    fun resetBalancesFreshYear(actor: String): Map<String, Any> = transaction {
+        migrateBilling()
+        var count = 0
+        Businesses.selectAll().forEach { r ->
+            val bid = r[Businesses.id]
+            val yearly = Plans.selectAll().where { Plans.id eq r[Businesses.planId] }.firstOrNull()?.get(Plans.yearlyPrice) ?: 0.0
+            Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = round2(paidUsd(bid) + maxOf(0.0, yearly)) }
+            count++
+        }
+        audit(actor, "billing.reset_fresh_year", null, "Erased old overdue; billed a fresh year at plan price for $count business(es)")
+        mapOf("ok" to true, "count" to count)
+    }
+
     fun setPortalAccess(id: String, on: Boolean, actor: String): BusinessRow = transaction {
         business(id)
         Businesses.update({ Businesses.id eq id }) { it[portalAccess] = on }

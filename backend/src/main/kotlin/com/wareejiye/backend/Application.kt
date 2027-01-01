@@ -312,6 +312,14 @@ fun Application.module(cfg: Config) {
                         return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission for this"))
                     call.respond(Portal.savePlan(p, call.actor()))
                 }
+                // One-time cleanup: wipe every business's old overdue and bill a fresh year at its plan price.
+                post("/reset-balances") {
+                    if (!Staff.can(call.actor(), "payments.add"))
+                        return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "You don't have permission for this"))
+                    StepUp.verify(call, call.actor())
+                    Alerts.raise(call.actor(), "balances_reset", "All business balances reset — fresh year billed at plan price")
+                    call.respond(Portal.resetBalancesFreshYear(call.actor()))
+                }
 
                 get("/businesses") { call.respond(Portal.businesses()) }
                 post("/businesses") { call.respond(Portal.createBusiness(call.receive(), call.actor())) }
