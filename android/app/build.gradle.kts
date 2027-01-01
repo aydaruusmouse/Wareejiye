@@ -24,8 +24,8 @@ android {
         // Hage cloud address used by sign-in / sign-up / sync. Change to the online (https) server before release.
         buildConfigField("String", "DEFAULT_SERVER", "\"https://nasiye.net/wareejiye\"")
         targetSdk = 34
-        versionCode = 45
-        versionName = "3.20"
+        versionCode = 47
+        versionName = "3.22"
     }
 
     // One codebase, one branded APK per flavor. Each flavor gets its own applicationId (so both can be

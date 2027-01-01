@@ -454,6 +454,10 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         if (q != null) db.transactionDao().getById(id)?.let {
             db.transactionDao().upsert(it.copy(exchange_rate = q.rate, payout_amount = q.amount, payout_currency = q.currency, failure_reason = null))
         }
+        // A report-only order came from the real merchant report itself → confirmed by merchant by origin.
+        if (heldForReview) db.transactionDao().getById(id)?.let {
+            db.transactionDao().upsert(it.copy(merchant_confirmed = true))
+        }
         return id
     }
 
@@ -538,6 +542,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
                 val newHold = if (existing.payout_amount > 0.0) null else com.wareejiye.system.data.HOLD_NO_RATE
                 db.transactionDao().upsert(existing.copy(
                     hold_reason = newHold,
+                    merchant_confirmed = true,
                     failure_reason = if (newHold == null) null else existing.failure_reason,
                     activity_json = appendEvent(existing.activity_json, "Confirmed in the merchant report (Tix $tix) → released for payout")))
                 Log.i(tag, "Verified order ${existing.id} against merchant report Tix $tix")

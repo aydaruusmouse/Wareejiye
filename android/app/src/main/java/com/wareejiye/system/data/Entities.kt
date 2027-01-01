@@ -37,7 +37,10 @@ data class TransactionEntity(
     @ColumnInfo(defaultValue = "0") val exchange_rate: Double = 0.0,
     @ColumnInfo(defaultValue = "0") val payout_amount: Double = 0.0,
     @ColumnInfo(defaultValue = "") val payout_currency: String = "",
-    @ColumnInfo(defaultValue = "") val payout_ref: String = ""
+    @ColumnInfo(defaultValue = "") val payout_ref: String = "",
+    /** True once the real Telesom merchant report confirmed this order's money-in (Verified / Full merchant):
+     *  the report confirmed a held SMS order's Tix, or the order originated from a report row. */
+    @ColumnInfo(defaultValue = "0") val merchant_confirmed: Boolean = false
 )
 
 /** Service name of an exchange order: money received is paid back to the sender at the saved rate. */

@@ -503,10 +503,19 @@ async function loadSub() {
     const amt = (v, cur) => (cur === "SLSH" ? slsh(v) : usd(v));
     const tix = (r) => (r && !r.startsWith("await:") ? esc(r) : "—");
     const held = { below_minimum: "Kept in wallet", refund_requested: "Refund queued", no_exchange_rate: "No rate", auto_send_off: "Sending off" };
-    $("#txTable").innerHTML = `<tr><th>Time</th><th>Status</th><th>Sender</th><th>Receive number</th><th>Category</th><th class="num">Received</th><th class="num">Rate</th><th class="num">Paid out</th><th>Tix</th><th>Note</th></tr>` +
-      (rows.map((t) => `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span></td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td><td>${catChip(t.category)}</td>
-        <td class="num"><b>${amt(t.price, t.currency)}</b>${t.pay_in_ref ? `<div class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.pay_in_ref)}</div>` : ""}</td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td><td class="num">${t.payout_amount ? amt(t.payout_amount, t.payout_currency) : "—"}</td>
-        <td>${tix(t.payout_ref)}</td><td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`).join("") || `<tr><td colspan="10" class="empty">No orders</td></tr>`);
+    const mBadge = `<span style="display:inline-block;background:#D1FAE5;color:#059669;font-size:.72em;font-weight:700;padding:1px 6px;border-radius:6px;margin-top:3px">&#10003; merchant</span>`;
+    $("#txTable").innerHTML = `<tr><th>Received at</th><th>Status</th><th>Sender</th><th>Receive number</th><th>Category</th><th class="num">Received &rarr; Paid out</th><th class="num">Rate</th><th>Note</th></tr>` +
+      (rows.map((t) => {
+        const payinTix = t.pay_in_ref ? ` <span class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.pay_in_ref)}</span>` : "";
+        const payoutTix = t.payout_ref && !t.payout_ref.startsWith("await:") ? ` <span class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.payout_ref)}</span>` : "";
+        const payoutAt = t.process_time ? ` <span class="muted" style="font-weight:400;font-size:.8em">${when(t.process_time)}</span>` : "";
+        const payoutLine = t.payout_amount
+          ? `<div style="margin-top:3px"><span style="opacity:.55">&rarr;</span> <b>${amt(t.payout_amount, t.payout_currency)}</b>${payoutTix}${payoutAt}</div>`
+          : "";
+        return `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span>${t.merchant_confirmed ? `<div>${mBadge}</div>` : ""}</td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td><td>${catChip(t.category)}</td>
+        <td class="num"><b>${amt(t.price, t.currency)}</b>${payinTix}${payoutLine}</td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td>
+        <td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`;
+      }).join("") || `<tr><td colspan="8" class="empty">No orders</td></tr>`);
   }
   if (S.sub === "duplicates") {
     const groups = await api(`${base}/duplicates?${range()}`);

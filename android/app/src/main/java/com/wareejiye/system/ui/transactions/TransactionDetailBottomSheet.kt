@@ -302,6 +302,24 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 } else addRow(rows, "Rate", "No rate for this amount")
                 if (tx.payout_ref.isNotBlank()) addRow(rows, "Payout Tix", tx.payout_ref, copyable = true)
                 tx.process_time?.let { addRow(rows, if (tx.status == "Refunded") "Refunded at" else "Transferred at", formatTime(it)) }
+                if (tx.merchant_confirmed) {
+                    val d = resources.displayMetrics.density
+                    val badge = android.widget.TextView(ctx).apply {
+                        text = "\u2713 Confirmed by merchant online"
+                        setTextColor(android.graphics.Color.WHITE)
+                        textSize = 12.5f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setPadding((12 * d).toInt(), (7 * d).toInt(), (12 * d).toInt(), (7 * d).toInt())
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = 10 * d
+                            setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.status_success))
+                        }
+                    }
+                    badge.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (9 * d).toInt() }
+                    rows.addView(badge)
+                }
                 // Kept below the minimum / no rate / failed before sending: send the customer's money back.
                 val canRefund = tx.status in listOf("Pending", "Unsuccessful") && tx.hold_reason != com.wareejiye.system.data.HOLD_REFUND && tx.price > 0
                 if (canRefund) rows.addView(actionButton(

@@ -171,6 +171,9 @@ object Transactions : Table("transactions") {
     val holdReason = varchar("hold_reason", 64).default("")
     /** Pay-in reference: the received-money SMS's own Tix; two orders sharing it are the same payment. Blank = none. */
     val payInRef = varchar("pay_in_ref", 64).default("")
+    /** True once the money-in was confirmed by the real Telesom merchant report (Verified / Full merchant),
+     *  either by the report confirming an SMS order's Tix or by the order originating from a report row. */
+    val merchantConfirmed = bool("merchant_confirmed").default(false)
     override val primaryKey = PrimaryKey(id)
 }
 

@@ -107,6 +107,8 @@ data class TxDto(
     @SerialName("payout_ref") val payoutRef: String = "",
     @SerialName("hold_reason") val holdReason: String = "",
     @SerialName("pay_in_ref") val payInRef: String = "",
+    /** True once the Telesom merchant report confirmed this order's money-in (Verified / Full merchant). */
+    @SerialName("merchant_confirmed") val merchantConfirmed: Boolean = false,
     /** Sender's customer category (filled by the portal when listing orders; not sent by the phone). */
     val category: String = ""
 )

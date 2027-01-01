@@ -613,7 +613,7 @@ object Portal {
                 it[simNo] = t.simNo; it[failureReason] = t.failureReason; it[createdAt] = t.createdAt; it[processTime] = t.processTime
                 it[currency] = t.currency.ifBlank { "USD" }; it[exchangeRate] = t.exchangeRate; it[payoutAmount] = t.payoutAmount
                 it[payoutCurrency] = t.payoutCurrency; it[payoutRef] = t.payoutRef.take(64); it[holdReason] = t.holdReason.take(64)
-                it[payInRef] = t.payInRef.take(64)
+                it[payInRef] = t.payInRef.take(64); it[merchantConfirmed] = t.merchantConfirmed
             }
         }
         req.logs.forEach { l ->
@@ -859,7 +859,7 @@ object Portal {
         this[Transactions.simNo], this[Transactions.failureReason], this[Transactions.createdAt], this[Transactions.processTime],
         this[Transactions.currency], this[Transactions.exchangeRate], this[Transactions.payoutAmount],
         this[Transactions.payoutCurrency], this[Transactions.payoutRef], this[Transactions.holdReason],
-        this[Transactions.payInRef]
+        this[Transactions.payInRef], this[Transactions.merchantConfirmed]
     )
 
     /** Only exchange orders count; bundle-era records from the old system are ignored. */

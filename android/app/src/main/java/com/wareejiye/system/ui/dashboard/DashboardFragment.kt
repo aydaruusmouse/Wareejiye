@@ -356,11 +356,16 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             val rows = if (isHabeeye) 2 else 3
             val d = resources.displayMetrics.density
             if (isHabeeye) {
-                // Habeeye: the 4 tiles auto-flow into a 2×2. Grow each with minimumHeight to fill the space left
-                // below the cards; height stays WRAP_CONTENT so the number is never clipped.
-                val free = scroll.height - content.height
+                // Habeeye: the 4 tiles auto-flow into a 2×2. Size each to exactly the space left below the cards
+                // (minus a little slack so the greeting above is never pushed into a scroll). Applied as
+                // minimumHeight with height WRAP_CONTENT, so the number is never clipped.
+                val others = content.height - grid.height
+                val availForGrid = scroll.height - others
+                if (availForGrid <= 0) return@post
+                val lp0 = tiles.first().layoutParams as? android.view.ViewGroup.MarginLayoutParams
+                val vMargin = (lp0?.topMargin ?: 0) + (lp0?.bottomMargin ?: 0)
+                val target = (availForGrid / rows - vMargin - (8 * d).toInt()).coerceAtLeast((84 * d).toInt())
                 val cur = tiles.first().height
-                val target = (cur + free / rows).coerceAtLeast((92 * d).toInt())
                 if (kotlin.math.abs(target - cur) < 2) return@post   // already right — stop
                 tiles.forEach { v ->
                     v.minimumHeight = target

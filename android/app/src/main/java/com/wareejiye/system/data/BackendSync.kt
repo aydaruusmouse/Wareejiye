@@ -467,6 +467,7 @@ object BackendSync {
                     // Pay-in reference: the received-money SMS's own Tix ("txn:<Tix>"), so the portal can tell
                     // two genuine payments apart from the same payment paid twice. Blank when the pay-in had none.
                     .put("pay_in_ref", t.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.removePrefix("txn:").orEmpty())
+                    .put("merchant_confirmed", t.merchant_confirmed)
             }))
             // Every ZAAD payout seen on this phone (payout ledger) — lets the portal catch a double even
             // when the second payout never became an order (an orphan payout).
