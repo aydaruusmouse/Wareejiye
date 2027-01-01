@@ -108,8 +108,13 @@ object Portal {
     fun savePlan(p: PlanDto, actor: String): PlanDto = transaction {
         require(p.name.isNotBlank() && p.yearlyPrice > 0) { "Name and a yearly price above 0 are required" }
         val pid = p.id.ifBlank { newId() }
+        migrateBilling()
+        val oldYearly = Plans.selectAll().where { Plans.id eq pid }.firstOrNull()?.get(Plans.yearlyPrice)
         Plans.upsert { it[id] = pid; it[name] = p.name.trim(); it[yearlyPrice] = p.yearlyPrice; it[maxDevices] = p.maxDevices.coerceAtLeast(1) }
         audit(actor, "plan.save", null, "${p.name} ${p.yearlyPrice}/year, ${p.maxDevices} phone(s)")
+        // Businesses on this plan follow the new price.
+        if (oldYearly != null) Businesses.selectAll().where { Businesses.planId eq pid }.map { it[Businesses.id] }
+            .forEach { repriceBill(it, oldYearly, p.yearlyPrice, actor) }
         p.copy(id = pid)
     }
 
@@ -184,21 +189,37 @@ object Portal {
         business(id)
     }
 
-    /** One-time cleanup: erase every business's old overdue and bill a fresh year at its plan price,
-     *  so each business owes exactly its plan's yearly price now. Payments already recorded are kept.
-     *  Idempotent — it sets the billed figure absolutely (billed = paid + yearly), so running it again
-     *  lands on the same balance instead of billing another year. */
-    fun resetBalancesFreshYear(actor: String): Map<String, Any> = transaction {
+    /** Starts this calendar year's billing: every business is billed one year at its plan price and
+     *  anything still due from earlier years is erased. Payments made this year count towards this year's
+     *  bill (billed = paid before this year + yearly), so running it again in the same year changes nothing. */
+    fun resetBalancesFreshYear(actor: String): Map<String, String> = transaction {
         migrateBilling()
+        val zone = java.time.ZoneId.systemDefault()
+        val yearStart = java.time.LocalDate.now(zone).withDayOfYear(1).atStartOfDay(zone).toInstant()
         var count = 0
-        Businesses.selectAll().forEach { r ->
+        Businesses.selectAll().toList().forEach { r ->
             val bid = r[Businesses.id]
             val yearly = Plans.selectAll().where { Plans.id eq r[Businesses.planId] }.firstOrNull()?.get(Plans.yearlyPrice) ?: 0.0
-            Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = round2(paidUsd(bid) + maxOf(0.0, yearly)) }
+            val paidBefore = Payments.selectAll().where { Payments.businessId eq bid }
+                .filter { p -> runCatching { Instant.parse(p[Payments.paidAt]).isBefore(yearStart) }.getOrDefault(false) }
+                .sumOf { usdOf(it[Payments.amount], it[Payments.currency]) }
+            Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = round2(paidBefore + maxOf(0.0, yearly)) }
             count++
         }
-        audit(actor, "billing.reset_fresh_year", null, "Erased old overdue; billed a fresh year at plan price for $count business(es)")
-        mapOf("ok" to true, "count" to count)
+        audit(actor, "billing.reset_fresh_year", null, "Erased old overdue; billed this year at plan price for $count business(es), this year's payments counted")
+        mapOf("ok" to "true", "count" to count.toString())   // one value type: a mixed map cannot be serialized
+    }
+
+    /** The yearly price of a business changed (plan re-priced, or moved to another plan): an unpaid bill moves by
+     *  the difference, never below what is already paid. A fully paid business keeps its bill until it renews. */
+    private fun repriceBill(bid: String, oldYearly: Double, newYearly: Double, actor: String) {
+        val billed = Businesses.selectAll().where { Businesses.id eq bid }.firstOrNull()?.get(Businesses.billedUsd) ?: return
+        val paid = paidUsd(bid)
+        if (Math.abs(newYearly - oldYearly) < 0.005 || billed - paid < 0.005) return
+        val next = round2(maxOf(paid, billed + newYearly - oldYearly))
+        Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = next }
+        audit(actor, "billing.reprice", bid, "Yearly price $" + "%.2f".format(oldYearly) + " → $" + "%.2f".format(newYearly) +
+            "; now owes $" + "%.2f".format(next - paid) + " (was $" + "%.2f".format(billed - paid) + ")")
     }
 
     fun setPortalAccess(id: String, on: Boolean, actor: String): BusinessRow = transaction {
@@ -269,6 +290,8 @@ object Portal {
             r.sendDelaySeconds?.let { d -> it[sendDelaySeconds] = d.coerceIn(0, 600) }
             r.exchangeRates?.takeIf { v -> v in listOf("both", "usd", "slsh") }?.let { v -> it[exchangeRates] = v }
         }
+        if (r.planId != old.planId) Plans.selectAll().where { Plans.id eq r.planId }.firstOrNull()
+            ?.let { repriceBill(id, old.yearlyPrice, it[Plans.yearlyPrice], actor) }
         r.sendDelaySeconds?.coerceIn(0, 600)?.takeIf { it != old.sendDelaySeconds }
             ?.let { audit(actor, "business.send_delay", id, "Send delay after payment: ${it}s (was ${old.sendDelaySeconds}s)") }
         r.exchangeRates?.takeIf { it in listOf("both", "usd", "slsh") && it != old.exchangeRates }

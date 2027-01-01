@@ -1131,11 +1131,11 @@ function cfgPreview() {
 $$("#cfgRate input, #cfgPrices input").forEach((i) => i.addEventListener("input", cfgPreview));
 // One-time cleanup: erase every business's old overdue and bill a fresh year at its plan price.
 $("#cfgResetBalances")?.addEventListener("click", async () => {
-  if (!(await ask({ title: "Reset all balances?", message: "Every business's old overdue is erased and a fresh year is billed at its plan price, so each owes exactly its yearly price. Payments already recorded are kept. This cannot be undone.", ok: "Reset all balances", danger: true, typeToConfirm: "RESET" }))) return;
+  if (!(await ask({ title: "Reset all balances?", message: "Every business's old overdue is erased and this year is billed at its plan price. Payments made this year count towards it. This cannot be undone.", ok: "Reset all balances", danger: true, typeToConfirm: "RESET" }))) return;
   const ok = $("#cfgResetOk"); ok.className = "cfg-ok"; ok.textContent = "Resetting…";
   try {
     const r = await post("/api/admin/reset-balances");
-    ok.classList.add("good"); ok.textContent = `✓ Done — ${r.count} business(es) now owe their yearly price`;
+    ok.classList.add("good"); ok.textContent = `✓ Done — ${r.count} business(es) billed for this year at their plan price`;
   } catch (e) { ok.classList.add("bad"); ok.textContent = e.message; }
 });
 ["#cfgRate", "#cfgMerchant", "#cfgSupport", "#cfgPrices"].forEach((sel) => {
