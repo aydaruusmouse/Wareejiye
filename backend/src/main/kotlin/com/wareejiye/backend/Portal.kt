@@ -911,7 +911,7 @@ object Portal {
         class Classified(val e: PayEvent) { var payment: RcptEvent? = null; var ret: RcptEvent? = null }
         fun sameAmount(a: Double, b: Double, currency: String) = kotlin.math.abs(a - b) <= (if (currency.equals("USD", true)) 0.01 else 1.0)
 
-        payouts.groupBy { cust(it.recipient) }.flatMap { (customer, custOuts) ->
+        val amountBased = payouts.groupBy { cust(it.recipient) }.flatMap { (customer, custOuts) ->
             val all = receiptsByCust[customer] ?: emptyList()
             val usdIn = all.filter { it.currency.equals("USD", true) }.toMutableList()   // dollars paid to buy
             val slshIn = all.filter { !it.currency.equals("USD", true) }.toMutableList()  // shillings in (exchange input or a return)
@@ -966,6 +966,36 @@ object Portal {
                     )
                 }
         }
+        // --- Additive pass: the same incoming payment (pay_in_ref = the received dollar Tix) paid out on
+        // 2+ orders IS a double — caught across different days and rate changes, and without needing the
+        // receipt ledger. This is the deterministic signal the amount-vs-receipt pass above can miss (it
+        // buckets by shilling amount and needs the window to hold both sides). Groups already shown are skipped.
+        val seen = amountBased.flatMap { grp -> grp.orders.mapNotNull { it.id.ifBlank { null } } }.toSet()
+        val byPayIn = orderById.values
+            .filter { it.payInRef.isNotBlank() }
+            .groupBy { it.payInRef }
+            .filter { (_, g) -> g.count { it.status in DONE && it.payoutAmount > 0 } >= 2 && g.any { inRange(it.processTime ?: it.createdAt) } }
+            .mapNotNull dup@{ (ref, g) ->
+                val paid = g.filter { it.status in DONE && it.payoutAmount > 0 }.sortedBy { it.processTime ?: it.createdAt }
+                if (paid.all { it.id in seen }) return@dup null          // already listed by the amount pass
+                val head = paid.first()
+                if (cust(head.sender) in providerKeys) return@dup null   // provider top-up, not a customer
+                val pu = usd(head.price, head.currency)                  // dollars the customer actually paid
+                DuplicateGroup(
+                    sender = head.sender,
+                    recipient = cust(head.recharge.ifBlank { head.sender }),
+                    received = round2(pu), currency = "USD",
+                    payoutAmount = head.payoutAmount, payoutCurrency = head.payoutCurrency,
+                    count = paid.size, lostUsd = round2((paid.size - 1) * pu), recoveredUsd = 0.0,
+                    orders = paid.map { o ->
+                        DuplicateOrder(
+                            id = o.id, createdAt = o.processTime ?: o.createdAt, status = o.status,
+                            payoutRef = o.payoutRef, payInRef = ref, returnRef = "", returned = false,
+                            received = usd(o.price, o.currency), receivedCurrency = "USD",
+                            payoutAmount = o.payoutAmount, payoutCurrency = o.payoutCurrency)
+                    })
+            }
+        (amountBased + byPayIn)
             .sortedByDescending { it.lostUsd + it.recoveredUsd * 0.001 }
     }
 
