@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         // Refill whenever the menu starts to open, so a renewal shows without restarting the app.
         binding.drawerLayout.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerStateChanged(newState: Int) {
-                if (newState != androidx.drawerlayout.widget.DrawerLayout.STATE_IDLE) fillDrawerHeader()
+                if (newState != androidx.drawerlayout.widget.DrawerLayout.STATE_IDLE) { fillDrawerHeader(); applyMerchantVisibility() }
             }
         })
 
@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
         setupHeader()
         setupBottomNav()
+        applyMerchantVisibility()
         // Somali: translate menus, the shell and every page/form as it appears.
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.bottomNav.menu, this)
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.navView.menu, this)
@@ -139,6 +140,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         requestPermissionsIfNeeded()
+    }
+
+    /** The Online setting (merchant login + SMS/Verified/Full choice) and the Merchant tab are shown only
+     *  when an admin has granted this business the merchant feature (account.merchant_show, cached on sync). */
+    private fun applyMerchantVisibility() {
+        val show = getSharedPreferences("wareejiye_exchange", MODE_PRIVATE).getBoolean("merchant_show", false)
+        runCatching { binding.navView.menu.findItem(R.id.nav_online_setting)?.isVisible = show }
+        runCatching { binding.bottomNav.menu.findItem(R.id.tab_merchant)?.isVisible = show }
     }
 
     /** Bottom tabs for the main pages; "More" opens the drawer with everything else. */

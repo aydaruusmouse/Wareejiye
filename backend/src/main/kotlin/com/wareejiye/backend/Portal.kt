@@ -147,7 +147,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], merchantVisible = this[Businesses.merchantVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -163,6 +163,15 @@ object Portal {
         Businesses.selectAll().forEach { r -> val bid = r[Businesses.id]
             if (r[Businesses.billedUsd] == 0.0) Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = paidUsd(bid) } }
         Settings.upsert { it[key] = "billing_v1"; it[value] = "done" }
+    }
+
+    /** Businesses that already set up a merchant login keep the Online setting when it became admin-gated;
+     *  new ones start off (an admin grants it). Runs once. */
+    private fun migrateMerchantVisible() {
+        if (setting("merchant_visible_v1") == "done") return
+        val configured = MerchantAccounts.selectAll().map { it[MerchantAccounts.businessId] }.toSet()
+        configured.forEach { bid -> Businesses.update({ Businesses.id eq bid }) { it[merchantVisible] = true } }
+        Settings.upsert { it[key] = "merchant_visible_v1"; it[value] = "done" }
     }
 
     /** Bills the business (a renewal): the plan's yearly price unless another amount is given. */
@@ -183,12 +192,12 @@ object Portal {
     }
 
     fun businesses(): List<BusinessRow> = transaction {
-        migrateBilling()
+        migrateBilling(); migrateMerchantVisible()
         Businesses.selectAll().orderBy(Businesses.name).map { it.toBusiness() }
     }
 
     fun business(id: String): BusinessRow = transaction {
-        migrateBilling()
+        migrateBilling(); migrateMerchantVisible()
         Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.toBusiness() ?: throw PortalError("Business not found")
     }
 
@@ -239,6 +248,7 @@ object Portal {
             bundleModeOf(r.bundleMode)?.let { m -> it[bundleMode] = m }
             when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
             when (r.minVisible) { "show" -> it[minVisible] = true; "hide" -> it[minVisible] = false }
+            when (r.merchantVisible) { "show" -> it[merchantVisible] = true; "hide" -> it[merchantVisible] = false }
             r.sendDelaySeconds?.let { d -> it[sendDelaySeconds] = d.coerceIn(0, 600) }
             r.exchangeRates?.takeIf { v -> v in listOf("both", "usd", "slsh") }?.let { v -> it[exchangeRates] = v }
         }
@@ -255,6 +265,8 @@ object Portal {
         if (minVis != null && minVis != old.minVisible) audit(actor, "business.min_visible", id, if (minVis) "Minimum to receive shown" else "Minimum to receive hidden")
         val vis = when (r.stepsVisible) { "show" -> true; "hide" -> false; else -> null }
         if (vis != null && vis != old.stepsVisible) audit(actor, "business.steps_visible", id, if (vis) "USSD step details shown" else "USSD step details hidden")
+        val mVis = when (r.merchantVisible) { "show" -> true; "hide" -> false; else -> null }
+        if (mVis != null && mVis != old.merchantVisible) audit(actor, "business.merchant_visible", id, if (mVis) "Online/merchant setting shown" else "Online/merchant setting hidden")
         bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
         val day = r.expiresOn.trim()
         if (day.isNotEmpty()) {
@@ -444,7 +456,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, merchantShow = b.merchantVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

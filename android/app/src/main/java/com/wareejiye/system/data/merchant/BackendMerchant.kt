@@ -105,15 +105,27 @@ object BackendMerchant {
         return post(ctx, "/api/app/merchant/mode", JSONObject().put("mode", mode))?.let { cacheFrom(ctx, parseStatus(it)) }
     }
 
+    // After a local mode change, a status poll can still briefly carry the server's OLD value. These hold the
+    // phone's pending choice so the poll can't revert it (or reset the online-since watermark) before it lands.
+    @Volatile private var pendingInSource: String? = null
+    @Volatile private var pendingUntil = 0L
+
     /** Set the money-in source (SMS | MERCHANT | BOTH). The server derives online/offline from it. */
     suspend fun setInSource(ctx: Context, inSource: String): Status? {
+        pendingInSource = inSource; pendingUntil = System.currentTimeMillis() + 8_000L
         cacheInSource(ctx, inSource); cacheMode(ctx, if (inSource == "SMS") "OFFLINE" else "ONLINE")   // optimistic
         return post(ctx, "/api/app/merchant/insource", JSONObject().put("inSource", inSource))?.let { cacheFrom(ctx, parseStatus(it)) }
     }
 
     /** Persist the non-secret flags a status carries, so gating works offline. Returns the status. */
     private fun cacheFrom(ctx: Context, s: Status): Status {
-        cacheConfigured(ctx, s.configured); cacheMode(ctx, s.mode); cacheInSource(ctx, s.inSource)
+        cacheConfigured(ctx, s.configured)
+        // Two-master guard: keep the phone's just-chosen mode until the server echoes it or the window passes,
+        // so a stale poll neither flickers the mode back nor resets the watermark.
+        val pend = pendingInSource
+        val keepLocal = pend != null && System.currentTimeMillis() < pendingUntil && s.inSource != pend
+        if (pend != null && (s.inSource == pend || System.currentTimeMillis() >= pendingUntil)) pendingInSource = null
+        if (!keepLocal) { cacheMode(ctx, s.mode); cacheInSource(ctx, s.inSource) }
         cacheSendMode(ctx, s.sendMode); return s
     }
 

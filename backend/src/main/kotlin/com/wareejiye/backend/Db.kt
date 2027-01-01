@@ -75,6 +75,9 @@ object Businesses : Table("businesses") {
     val stepsVisible = bool("steps_visible").default(true)
     /** The business sees "Minimum to receive" in the app settings. */
     val minVisible = bool("min_visible").default(true)
+    /** The business may open the Online setting (merchant login) and pick its money-in mode (SMS/Verified/Full).
+     *  Off by default — an admin grants it per business (existing merchant users are back-filled on first run). */
+    val merchantVisible = bool("merchant_visible").default(false)
     /** Minimum received before an exchange is paid (set by admin; 0 = no minimum). [minAt] = when admin last changed it. */
     val minSlsh = double("min_slsh").default(0.0)
     val minUsd = double("min_usd").default(0.0)
