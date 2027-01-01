@@ -642,7 +642,7 @@ $("#bEdit").onclick = async () => {
         </div></div>
       <div class="appctl-min"><div class="appctl-sub">Send delay after payment <small>The order stays Pending this long before it is sent — time to cancel</small></div>
         <select name="send_delay_seconds" class="appctl-sel">
-          ${[[0,"Send immediately"],[30,"30 seconds"],[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"]].map(([v,t])=>`<option value="${v}" ${(+(b.send_delay_seconds||0))===v?"selected":""}>${t}</option>`).join("")}
+          ${[[0,"Send immediately"],[5,"5 seconds"],[10,"10 seconds"],[15,"15 seconds"],[20,"20 seconds"],[25,"25 seconds"],[30,"30 seconds"],[60,"1 minute"],[120,"2 minutes"],[180,"3 minutes"]].map(([v,t])=>`<option value="${v}" ${(+(b.send_delay_seconds||0))===v?"selected":""}>${t}</option>`).join("")}
         </select></div>
       <div class="appctl-min"><div class="appctl-sub">Rates the app can set <small>Which exchange the business can offer and configure in its app</small></div>
         <select name="exchange_rates" class="appctl-sel">
