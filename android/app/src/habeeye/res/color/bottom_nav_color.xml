@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Habeeye: tab colours on the plum floating pill — gold when active, light lilac when not. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#FFB870" android:state_checked="true" />
+    <item android:color="#CBBBD6" />
+</selector>

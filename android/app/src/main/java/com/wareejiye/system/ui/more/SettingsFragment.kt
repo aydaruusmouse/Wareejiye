@@ -634,6 +634,14 @@ class SettingsFragment : Fragment(com.wareejiye.system.R.layout.fragment_more) {
             (v as? android.widget.TextView)?.text?.toString()?.let { sectionTab[it] }?.let { cur = it }
             v.tag = "tab:$cur"
         }
+        // No automatic customer SMS — hide that whole section (header + card), both brands.
+        run {
+            val smsHeader = (0 until root.childCount).map { root.getChildAt(it) }.firstOrNull { (it as? android.widget.TextView)?.text == "Automatic customer SMS" }
+            if (smsHeader != null) {
+                root.getChildAt(root.indexOfChild(smsHeader) + 1)?.tag = "tab:none"
+                smsHeader.tag = "tab:none"
+            }
+        }
         val primary = ctx.getColor(com.wareejiye.system.R.color.hage_primary); val muted = ctx.getColor(com.wareejiye.system.R.color.hage_muted)
         // All five tabs fit across the screen: fixed width, small titles.
         // Minimum to receive sits below the PINs in the Security tab.

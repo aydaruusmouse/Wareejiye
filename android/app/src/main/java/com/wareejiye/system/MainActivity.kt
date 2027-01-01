@@ -123,6 +123,8 @@ class MainActivity : AppCompatActivity() {
         // Somali: translate menus, the shell and every page/form as it appears.
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.bottomNav.menu, this)
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.navView.menu, this)
+        // No customer-SMS messaging hub in the drawer (both brands).
+        runCatching { binding.navView.menu.findItem(R.id.nav_messaging)?.isVisible = false }
         com.wareejiye.system.ui.SomaliText.keepTranslated(binding.root)
         supportFragmentManager.registerFragmentLifecycleCallbacks(object :
             androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {

@@ -31,6 +31,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
     private var _binding: FragmentDashboardBinding? = null
     private val binding get() = _binding!!
     private lateinit var repo: HageRepository
+    private val isHabeeye = com.wareejiye.system.BuildConfig.FLAVOR == "habeeye"
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -46,7 +47,11 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         // Every KPI card drills into the matching list.
         // Customers = their orders in the selected period; each status tile = Orders filtered to that status, same period.
         binding.kpiCustomers.root.setOnClickListener { openOrders("All") }
-        binding.kpiSales.root.setOnClickListener { openOrders("Successful") }
+        // Sales card → all of today's orders on the Orders page (always the current day, whatever period is selected).
+        binding.kpiSales.root.setOnClickListener {
+            val today = java.time.LocalDate.now()
+            (requireActivity() as MainActivity).openTransactions("All", today, today, "Today")
+        }
         binding.kpiUnsuccessful.root.setOnClickListener { openOrders("Unsuccessful") }
         binding.kpiProcessing.root.setOnClickListener { openOrders("Processing") }
         binding.kpiInvalid.root.setOnClickListener { (requireActivity() as MainActivity).openRates() }
@@ -56,6 +61,9 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         binding.balanceCard.setOnClickListener { main.openDevices(1) }
         binding.textDevicesTitle.setOnClickListener { main.openDevices(0) }
         binding.btnPeriod.setOnClickListener { showPeriodMenu(it) }
+
+        // Habeeye home: drop the "No rate" and "Blocked" status tiles, lay the rest out as a clean 2×2.
+        if (isHabeeye) layoutHabeeyeStatusGrid()
 
         viewLifecycleOwner.lifecycleScope.launch {
             while (isActive) {
@@ -147,10 +155,13 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         }
         setKpi(binding.kpiUnsuccessful, (counts["Unsuccessful"] ?: 0).toString(), "Unsuccessful", R.color.kpi_failed)
         setKpi(binding.kpiProcessing, (counts["Processing"] ?: 0).toString(), "Processing", R.color.kpi_processing)
-        setKpi(binding.kpiInvalid, txs.count { it.status == "Pending" && it.hold_reason == com.wareejiye.system.data.HOLD_NO_RATE }.toString(), "No rate", R.color.kpi_invalid)
         setKpi(binding.kpiPending, (counts["Pending"] ?: 0).toString(), "Pending", R.color.kpi_pending)
-        setKpi(binding.kpiBlocked, (counts["Blocked"] ?: 0).toString(), "Blocked", R.color.kpi_blocked)
         setKpi(binding.kpiPreorders, (counts["Transferred"] ?: 0).toString(), "Transferred", R.color.kpi_transferred)
+        // "No rate" and "Blocked" are hidden on Habeeye home (see layoutHabeeyeStatusGrid).
+        if (!isHabeeye) {
+            setKpi(binding.kpiInvalid, txs.count { it.status == "Pending" && it.hold_reason == com.wareejiye.system.data.HOLD_NO_RATE }.toString(), "No rate", R.color.kpi_invalid)
+            setKpi(binding.kpiBlocked, (counts["Blocked"] ?: 0).toString(), "Blocked", R.color.kpi_blocked)
+        }
 
         renderBalance(routes)
         fitStatusPanel()
@@ -201,25 +212,33 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
                 (kpi.root as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
             }
         } else {
-            // Compact status tile: centred, number in the status colour, small label.
+            // Status tile (both brands): icon + label on top, big number below — stacked and centred.
+            // Wareejiye shows 6 tiles (3 rows) vs Habeeye's 4 (2 rows), so it uses a more compact size
+            // so all six fit the screen without scrolling.
+            val compact = !isHabeeye
+            val padV = if (compact) 6 else 10
+            val iconSz = if (compact) 16 else 20
+            val labelSz = if (compact) 11f else 13f
+            val numSz = if (compact) 17f else 22f
+            val topM = if (compact) 1 else 4
             kpi.root.background = GradientDrawable().apply {
                 cornerRadius = 12 * d
                 setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 18))
             }
-            // Two per row, one line: [icon] label ……… number (tall enough to fill the page).
-            kpi.root.setPadding((12 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
-            (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            (kpi.kpiIcon.parent as? android.view.View)?.layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER_VERTICAL
-            kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (18 * d).toInt(); height = (18 * d).toInt() }
+            kpi.root.setPadding((12 * d).toInt(), (padV * d).toInt(), (12 * d).toInt(), (padV * d).toInt())
+            (kpi.root as? android.widget.LinearLayout)?.apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER }
+            (kpi.kpiIcon.parent as? android.view.View)?.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
+            (kpi.kpiIcon.parent as? android.widget.LinearLayout)?.gravity = android.view.Gravity.CENTER
+            kpi.kpiIcon.layoutParams = kpi.kpiIcon.layoutParams.apply { width = (iconSz * d).toInt(); height = (iconSz * d).toInt() }
             kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
-            kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
-            kpi.kpiLabel.textSize = 13f
-            kpi.kpiValue.textSize = 18f
-            kpi.kpiValue.setTypeface(null, android.graphics.Typeface.NORMAL)
+            kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (6 * d).toInt() }
+            kpi.kpiLabel.textSize = labelSz
+            kpi.kpiValue.gravity = android.view.Gravity.CENTER
+            kpi.kpiValue.textSize = numSz
+            kpi.kpiValue.setTypeface(null, android.graphics.Typeface.BOLD)
             kpi.kpiValue.setTextColor(color)
             kpi.kpiValue.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
-                .apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+                .apply { topMargin = (topM * d).toInt(); gravity = android.view.Gravity.CENTER_HORIZONTAL }
         }
     }
 
@@ -304,22 +323,68 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         }
     }
 
-    /** Stretch the status tiles so the panel ends right above the bottom menu (no scrolling, no gap). */
+    /** Places the four Habeeye status tiles in a clean 2×2 grid and drops "No rate" / "Blocked". */
+    private fun layoutHabeeyeStatusGrid() {
+        val grid = binding.statusGrid
+        val d = resources.displayMetrics.density
+        // Physically remove the two tiles Habeeye doesn't show, so the remaining four auto-flow into a clean
+        // 2×2 (columnCount=2) with no manual row/column specs to fight.
+        listOf(binding.kpiInvalid.root, binding.kpiBlocked.root).forEach { if (it.parent === grid) grid.removeView(it) }
+        listOf(binding.kpiPending.root, binding.kpiProcessing.root, binding.kpiUnsuccessful.root, binding.kpiPreorders.root).forEach { v ->
+            val lp = android.widget.GridLayout.LayoutParams()
+            lp.width = 0
+            lp.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f)
+            val m = (3 * d).toInt(); lp.setMargins(m, m, m, m)
+            v.layoutParams = lp
+            v.minimumHeight = (92 * d).toInt()
+            (v as? android.widget.LinearLayout)?.minimumHeight = (92 * d).toInt()
+        }
+    }
+
+    /** Size the status tiles so the grid occupies exactly the space left below the cards — the page fits
+     *  the screen with no scrolling and no gap, whatever else is above it. */
     private fun fitStatusPanel() {
         val grid = binding.statusGrid
         grid.post {
             if (_binding == null) return@post
             val scroll = binding.root as? android.view.ViewGroup ?: return@post
             val content = scroll.getChildAt(0) ?: return@post
-            val free = scroll.height - content.height
-            if (free == 0) return@post
-            val rows = 3
-            val tiles = (0 until grid.childCount).map { grid.getChildAt(it) }
-            val cur = tiles.firstOrNull()?.height ?: return@post
-            val target = (cur + free / rows).coerceAtLeast((48 * resources.displayMetrics.density).toInt())
-            if (kotlin.math.abs(target - cur) < 2) return@post
-            tiles.forEach { it.minimumHeight = target; (it as? android.widget.LinearLayout)?.minimumHeight = target }
-            tiles.forEach { v -> v.layoutParams = v.layoutParams.apply { height = target } }
+            if (scroll.height == 0 || grid.height == 0) return@post
+            val tiles = (0 until grid.childCount).map { grid.getChildAt(it) }.filter { it.visibility != View.GONE }
+            if (tiles.isEmpty()) return@post
+            val rows = if (isHabeeye) 2 else 3
+            val d = resources.displayMetrics.density
+            if (isHabeeye) {
+                // Habeeye: the 4 tiles auto-flow into a 2×2. Grow each with minimumHeight to fill the space left
+                // below the cards; height stays WRAP_CONTENT so the number is never clipped.
+                val free = scroll.height - content.height
+                val cur = tiles.first().height
+                val target = (cur + free / rows).coerceAtLeast((92 * d).toInt())
+                if (kotlin.math.abs(target - cur) < 2) return@post   // already right — stop
+                tiles.forEach { v ->
+                    v.minimumHeight = target
+                    (v as? android.widget.LinearLayout)?.minimumHeight = target
+                    v.layoutParams = v.layoutParams.apply { height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT }
+                }
+                grid.requestLayout()
+                return@post
+            }
+            // Wareejiye: 6 tiles (3 rows) are tight, so size them to exactly the space left below the cards
+            // (shrink or grow) — the page fits with no scrolling and no gap.
+            val others = content.height - grid.height
+            val availForGrid = scroll.height - others
+            if (availForGrid <= 0) return@post
+            val lp0 = tiles.first().layoutParams as? android.view.ViewGroup.MarginLayoutParams
+            val vMargin = (lp0?.topMargin ?: 0) + (lp0?.bottomMargin ?: 0)
+            val target = (availForGrid / rows - vMargin).coerceAtLeast((44 * d).toInt())
+            val cur = tiles.first().height
+            if (kotlin.math.abs(target - cur) < 2) return@post   // already the right size — stop (no oscillation)
+            tiles.forEach { v ->
+                v.minimumHeight = target
+                (v as? android.widget.LinearLayout)?.minimumHeight = target
+                v.layoutParams = v.layoutParams.apply { height = target }
+            }
             grid.requestLayout()
         }
     }

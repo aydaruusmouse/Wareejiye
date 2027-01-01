@@ -185,19 +185,23 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             if (tx.isExchange() && tx.status in listOf("Pending", "Unsuccessful") && tx.price > 0) {
                 val money = com.wareejiye.system.data.Exchange.money(tx.price, tx.currency)
                 val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout actually went through, don't refund." else ""
-                val opts = arrayOf("Refund $money to ${tx.sender}", "Keep $money in the customer's balance", "Cancel only (no money back)")
-                com.wareejiye.system.ui.SoDialog(requireContext())
-                    .setTitle("Cancel order — $money not paid out$warn")
-                    .setItems(opts) { _, which ->
-                        lifecycleScope.launch {
-                            repo.cancelExchange(txId, listOf("refund", "keep", "cancel")[which]); load()
-                            android.widget.Toast.makeText(requireContext(), when (which) {
-                                0 -> "Refund queued — sent from the receiving number"
-                                1 -> "$money kept — paid with ${tx.sender}'s next payment"
-                                else -> "Order cancelled" }, android.widget.Toast.LENGTH_SHORT).show()
-                        }
+                val ctx = requireContext()
+                showButtonChoices(
+                    "Cancel order — $money not paid out",
+                    "Choose what happens to the money.$warn",
+                    listOf(
+                        Triple("Refund $money to ${tx.sender}", android.graphics.Color.parseColor("#F59E0B"), R.drawable.ic_refresh),
+                        Triple("Keep $money in the customer's balance", androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_primary), R.drawable.ic_save),
+                        Triple("Cancel only (no money back)", androidx.core.content.ContextCompat.getColor(ctx, R.color.status_failed), R.drawable.ic_close))
+                ) { which ->
+                    lifecycleScope.launch {
+                        repo.cancelExchange(txId, listOf("refund", "keep", "cancel")[which]); load()
+                        android.widget.Toast.makeText(ctx, when (which) {
+                            0 -> "Refund queued — sent from the receiving number"
+                            1 -> "$money kept — paid with ${tx.sender}'s next payment"
+                            else -> "Order cancelled" }, android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    .setNegativeButton("Back", null).show()
+                }
                 return@launch
             }
             val notSent = tx.status in listOf("Pending", "Invalid", "Unsuccessful") && tx.currency == "SLSH" && tx.price > 0
@@ -288,64 +292,58 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
                 // Exchange: money in from the sender → paid back to the same number at the saved rate.
                 val ex = com.wareejiye.system.data.Exchange
                 addSection(rows, "Exchange")
-                addRow(rows, "Sender", tx.sender, copyable = true)
-                addRow(rows, "Received", ex.money(tx.price, tx.currency))
-                tx.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.let { addRow(rows, "Received Tix", it.removePrefix("txn:"), copyable = true) }
-                addRow(rows, "Received at", formatTime(tx.created_at))
+                addRow2(rows, "Sender", tx.sender, "Received", ex.money(tx.price, tx.currency), copy1 = true)
+                val tix = tx.sms_fingerprint?.takeIf { it.startsWith("txn:") }?.removePrefix("txn:")
+                if (!tix.isNullOrBlank()) addRow2(rows, "Received Tix", tix, "Received at", formatTime(tx.created_at), copy1 = true)
+                else addRow(rows, "Received at", formatTime(tx.created_at))
                 if (tx.exchange_rate > 0) {
-                    addRow(rows, "Rate", "1 $ = " + "%,.0f".format(tx.exchange_rate) + " SLSH")
-                    addRow(rows, "Pays back", ex.money(tx.payout_amount, tx.payout_currency) + " → " + tx.recharge.ifBlank { tx.sender })
+                    addRow2(rows, "Rate", "1 $ = " + "%,.0f".format(tx.exchange_rate) + " SLSH",
+                        "Pays back", ex.money(tx.payout_amount, tx.payout_currency) + " → " + tx.recharge.ifBlank { tx.sender })
                 } else addRow(rows, "Rate", "No rate for this amount")
                 if (tx.payout_ref.isNotBlank()) addRow(rows, "Payout Tix", tx.payout_ref, copyable = true)
                 tx.process_time?.let { addRow(rows, if (tx.status == "Refunded") "Refunded at" else "Transferred at", formatTime(it)) }
                 // Kept below the minimum / no rate / failed before sending: send the customer's money back.
                 val canRefund = tx.status in listOf("Pending", "Unsuccessful") && tx.hold_reason != com.wareejiye.system.data.HOLD_REFUND && tx.price > 0
-                if (canRefund) rows.addView(com.google.android.material.button.MaterialButton(ctx,
-                    null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                    text = "Refund ${ex.money(tx.price, tx.currency)} to ${tx.sender}"; isAllCaps = false
-                    setOnClickListener {
-                        val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout already went out, do not refund." else ""
-                        com.wareejiye.system.ui.SoDialog(ctx)
-                            .setTitle("Refund?")
-                            .setMessage("Sends ${ex.money(tx.price, tx.currency)} back to ${tx.sender} from the receiving number.$warn")
-                            .setNegativeButton("Back", null)
-                            .setPositiveButton("Refund") { _, _ ->
-                                lifecycleScope.launch {
-                                    repo.transaction(txId)?.let { t ->
-                                        com.wareejiye.system.HageApplication.instance.db.transactionDao().upsert(
-                                            t.copy(status = "Pending", hold_reason = com.wareejiye.system.data.HOLD_REFUND, failure_reason = "Refund requested"))
-                                    }
-                                    load()
-                                    android.widget.Toast.makeText(ctx, "Refund queued — sends in a few seconds", android.widget.Toast.LENGTH_SHORT).show()
+                if (canRefund) rows.addView(actionButton(
+                    "Refund ${ex.money(tx.price, tx.currency)} to ${tx.sender}",
+                    android.graphics.Color.parseColor("#F59E0B"), R.drawable.ic_refresh) {
+                    val warn = if (tx.status == "Unsuccessful") "\n\nCheck the ZAAD statement first: if the payout already went out, do not refund." else ""
+                    com.wareejiye.system.ui.SoDialog(ctx)
+                        .setTitle("Refund?")
+                        .setMessage("Sends ${ex.money(tx.price, tx.currency)} back to ${tx.sender} from the receiving number.$warn")
+                        .setNegativeButton("Back", null)
+                        .setPositiveButton("Refund") { _, _ ->
+                            lifecycleScope.launch {
+                                repo.transaction(txId)?.let { t ->
+                                    com.wareejiye.system.HageApplication.instance.db.transactionDao().upsert(
+                                        t.copy(status = "Pending", hold_reason = com.wareejiye.system.data.HOLD_REFUND, failure_reason = "Refund requested"))
                                 }
-                            }.show()
-                    }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                                load()
+                                android.widget.Toast.makeText(ctx, "Refund queued — sends in a few seconds", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }.show()
+                }, actionLp())
                 // Customer paid us from a merchant account (the sender number has no ZAAD account), or the
                 // payout number needs correcting: set the right number / pay as a merchant. Remembered next time.
                 if (tx.status in listOf("Pending", "Unsuccessful") && tx.hold_reason != com.wareejiye.system.data.HOLD_REFUND) {
-                    rows.addView(com.google.android.material.button.MaterialButton(ctx,
-                        null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = "Fix payout number / pay as merchant"; isAllCaps = false
-                        setOnClickListener { showPayoutFix(tx) }
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    rows.addView(actionButton("Fix payout number / pay as merchant",
+                        androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_primary), R.drawable.ic_form_order) {
+                        showPayoutFix(tx)
+                    }, actionLp())
                     // Operator paid this order by hand (worked manually): settle it without sending any money.
-                    rows.addView(com.google.android.material.button.MaterialButton(ctx,
-                        null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = "Mark as already sent (manual)"; isAllCaps = false
-                        setOnClickListener {
-                            com.wareejiye.system.ui.SoDialog(ctx)
-                                .setTitle("Already sent by hand?")
-                                .setMessage("Marks this order as paid outside the system. No money is sent. Use this only if you already paid ${tx.sender} manually.")
-                                .setNegativeButton("Back", null)
-                                .setPositiveButton("Mark as sent") { _, _ ->
-                                    lifecycleScope.launch {
-                                        repo.markSentManually(txId); load()
-                                        android.widget.Toast.makeText(ctx, "Settled manually — no money sent", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }.show()
-                        }
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                    rows.addView(actionButton("Mark as already sent (manual)",
+                        androidx.core.content.ContextCompat.getColor(ctx, R.color.status_success), R.drawable.ic_save) {
+                        com.wareejiye.system.ui.SoDialog(ctx)
+                            .setTitle("Already sent by hand?")
+                            .setMessage("Marks this order as paid outside the system. No money is sent. Use this only if you already paid ${tx.sender} manually.")
+                            .setNegativeButton("Back", null)
+                            .setPositiveButton("Mark as sent") { _, _ ->
+                                lifecycleScope.launch {
+                                    repo.markSentManually(txId); load()
+                                    android.widget.Toast.makeText(ctx, "Settled manually — no money sent", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }.show()
+                    }, actionLp())
                 }
             } else {
                 addSection(rows, "Customer")
@@ -451,6 +449,52 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         parent.addView(row)
     }
 
+    /** Two detail fields side by side on one row (label above its value in each half). */
+    private fun addRow2(parent: LinearLayout, l1: String, v1: String, l2: String, v2: String, copy1: Boolean = false, copy2: Boolean = false) {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundResource(R.drawable.bg_row_divider)
+            minimumHeight = (32 * d).toInt()
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, (5 * d).toInt(), 0, (5 * d).toInt())
+        }
+        row.addView(detailCell(l1, v1, copy1))
+        row.addView(detailCell(l2, v2, copy2))
+        parent.addView(row)
+    }
+
+    /** One half of a paired row: muted label on top, bold value (with an optional copy button) below. */
+    private fun detailCell(label: String, value: String, copyable: Boolean): View {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        val col = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, 0, (10 * d).toInt(), 0)
+        }
+        col.addView(TextView(ctx).apply {
+            text = label; textSize = 12f
+            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_muted))
+        })
+        val valRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        valRow.addView(TextView(ctx).apply {
+            text = value.ifBlank { "—" }; textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_on_surface))
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (copyable && value.isNotBlank()) valRow.addView(android.widget.ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_copy)
+            background = null; setPadding((4 * d).toInt(), (4 * d).toInt(), 0, (4 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams((22 * d).toInt(), (22 * d).toInt())
+            contentDescription = "Copy"
+            setOnClickListener { copyToClipboard(ctx, label, value) }
+        })
+        col.addView(valRow)
+        return col
+    }
+
     private fun readActivity(json: String): String {
         return try {
             val arr = JSONArray(json)
@@ -481,29 +525,68 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
      * merchant number using the pay-a-merchant USSD (*205*). The choice is remembered per sender so the next
      * payment from the same number is paid the right way automatically.
      */
+    /** A full-width, coloured action button (Refund / Fix payout / Mark as sent) — filled, white text, rounded. */
+    private fun actionButton(label: String, bgColor: Int, iconRes: Int, onClick: () -> Unit): com.google.android.material.button.MaterialButton {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        return com.google.android.material.button.MaterialButton(ctx).apply {
+            text = label; isAllCaps = false; textSize = 15f
+            setTextColor(android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(bgColor)
+            cornerRadius = (12 * d).toInt()
+            minHeight = (50 * d).toInt(); insetTop = 0; insetBottom = 0
+            gravity = android.view.Gravity.CENTER
+            runCatching {
+                icon = androidx.core.content.ContextCompat.getDrawable(ctx, iconRes)
+                iconTint = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+                iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
+                iconPadding = (8 * d).toInt()
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    /** Layout params for a full-width action button, with spacing above it. */
+    private fun actionLp(): LinearLayout.LayoutParams {
+        val d = resources.displayMetrics.density
+        return LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = (10 * d).toInt() }
+    }
+
+    /** A dialog whose choices are full-width coloured buttons (not a plain text list). */
+    private fun showButtonChoices(title: String, message: String?, choices: List<Triple<String, Int, Int>>, onPick: (Int) -> Unit) {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (20 * d).toInt(); setPadding(p, (4 * d).toInt(), p, (8 * d).toInt())
+        }
+        val builder = com.wareejiye.system.ui.SoDialog(ctx).setTitle(title).setView(box).setNegativeButton("Back", null)
+        if (!message.isNullOrBlank()) builder.setMessage(message)
+        val dialog = builder.create()
+        choices.forEachIndexed { i, (label, color, icon) ->
+            box.addView(actionButton(label, color, icon) { dialog.dismiss(); onPick(i) }, actionLp())
+        }
+        dialog.show()
+        dialog.window?.decorView?.let { com.wareejiye.system.ui.SomaliText.keepTranslated(it) }
+    }
+
     private fun showPayoutFix(tx: com.wareejiye.system.data.TransactionEntity) {
         val ctx = requireContext()
         val saved = com.wareejiye.system.data.MerchantPay.get(ctx, tx.sender)
-        val options = mutableListOf(
-            "Pay as merchant (merchant number)",
-            "Change payout number (normal number)"
-        )
-        if (saved != null) options.add("Clear — pay ${tx.sender} normally")
-        com.wareejiye.system.ui.SoDialog(ctx)
-            .setTitle("How should ${tx.sender} be paid?")
-            .setItems(options.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> askPayoutNumber("Merchant number",
-                        "The customer's 6-digit ZAAD merchant number. Paid with the merchant USSD; remembered for this customer.",
-                        saved?.takeIf { it.asMerchant }?.number.orEmpty(), 6) { num -> savePayoutFix(num, asMerchant = true) }
-                    1 -> askPayoutNumber("Payout number",
-                        "A normal ZAAD number (8 or 9 digits) that has an account. Remembered for this customer.",
-                        (saved?.takeUnless { it.asMerchant }?.number ?: tx.recharge).ifBlank { tx.sender }, 8) { num -> savePayoutFix(num, asMerchant = false) }
-                    2 -> clearPayoutFix()
-                }
+        val choices = mutableListOf(
+            Triple("Pay as merchant (merchant number)", androidx.core.content.ContextCompat.getColor(ctx, R.color.hage_primary), R.drawable.ic_form_order),
+            Triple("Change payout number (normal number)", androidx.core.content.ContextCompat.getColor(ctx, R.color.status_success), R.drawable.ic_save))
+        if (saved != null) choices.add(Triple("Clear — pay ${tx.sender} normally", androidx.core.content.ContextCompat.getColor(ctx, R.color.status_failed), R.drawable.ic_close))
+        showButtonChoices("How should ${tx.sender} be paid?", null, choices) { which ->
+            when (which) {
+                0 -> askPayoutNumber("Merchant number",
+                    "The customer's 6-digit ZAAD merchant number. Paid with the merchant USSD; remembered for this customer.",
+                    saved?.takeIf { it.asMerchant }?.number.orEmpty(), 6, "e.g. 490479") { num -> savePayoutFix(num, asMerchant = true) }
+                1 -> askPayoutNumber("Payout number",
+                    "A normal ZAAD number (8 or 9 digits) that has an account. Remembered for this customer.",
+                    (saved?.takeUnless { it.asMerchant }?.number ?: tx.recharge).ifBlank { tx.sender }, 8, "e.g. 63xxxxxxx") { num -> savePayoutFix(num, asMerchant = false) }
+                2 -> clearPayoutFix()
             }
-            .setNegativeButton("Back", null)
-            .show()
+        }
     }
 
     private fun savePayoutFix(number: String, asMerchant: Boolean) {
@@ -541,16 +624,23 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    private fun askPayoutNumber(title: String, message: String, prefill: String, minDigits: Int, onOk: (String) -> Unit) {
-        val ctx = requireContext()
-        val input = com.google.android.material.textfield.TextInputEditText(ctx).apply {
-            hint = "Number"; setSingleLine()
+    private fun askPayoutNumber(title: String, message: String, prefill: String, minDigits: Int, placeholder: String, onOk: (String) -> Unit) {
+        val ctx = requireContext(); val d = resources.displayMetrics.density
+        val til = com.google.android.material.textfield.TextInputLayout(ctx, null,
+            com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            hint = title
+            placeholderText = placeholder
+            boxBackgroundMode = com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
+        }
+        val input = com.google.android.material.textfield.TextInputEditText(til.context).apply {
+            setSingleLine()
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            textSize = 17f
             setText(prefill.filter { it.isDigit() })
         }
+        til.addView(input)
         val box = android.widget.FrameLayout(ctx).apply {
-            val pad = (20 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0); addView(input)
+            val p = (20 * d).toInt(); setPadding(p, (8 * d).toInt(), p, 0); addView(til)
         }
         com.wareejiye.system.ui.SoDialog(ctx)
             .setTitle(title).setMessage(message).setView(box)
