@@ -51,7 +51,9 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
     private fun render() {
         val ctx = requireContext()
         val a = BackendSync.account(ctx)
-        val name = a?.ownerName?.ifBlank { null } ?: a?.businessName?.ifBlank { null }
+        // Show the account (business) name, e.g. "Araabi Exchange" → avatar "A", matching the home greeting;
+        // the owner's personal name is only a fallback when the business name is blank.
+        val name = a?.businessName?.ifBlank { null } ?: a?.ownerName?.ifBlank { null }
             ?: if (BackendSync.collectorEnabled(ctx)) "Payment collector" else "${com.wareejiye.system.Brand.name} account"
         b.textName.text = name
         b.textAvatar.text = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }

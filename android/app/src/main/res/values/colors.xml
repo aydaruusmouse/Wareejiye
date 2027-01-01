@@ -41,6 +41,7 @@
     <color name="kpi_customers_bg">#E2E8F0</color>
     <color name="kpi_sales">#059669</color>
     <color name="kpi_sales_bg">#D1FAE5</color>
+    <color name="kpi_transferred">#059669</color>
     <color name="kpi_failed">#DC2626</color>
     <color name="kpi_failed_bg">#FEE2E2</color>
     <color name="kpi_processing">#2563EB</color>

@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         // Refill whenever the menu starts to open, so a renewal shows without restarting the app.
         binding.drawerLayout.addDrawerListener(object : androidx.drawerlayout.widget.DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerStateChanged(newState: Int) {
-                if (newState != androidx.drawerlayout.widget.DrawerLayout.STATE_IDLE) fillDrawerHeader()
+                if (newState != androidx.drawerlayout.widget.DrawerLayout.STATE_IDLE) { fillDrawerHeader(); applyMerchantVisibility() }
             }
         })
 
@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity() {
 
         setupHeader()
         setupBottomNav()
+        applyMerchantVisibility()
         // Somali: translate menus, the shell and every page/form as it appears.
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.bottomNav.menu, this)
         com.wareejiye.system.ui.SomaliText.translateMenu(binding.navView.menu, this)
@@ -139,6 +140,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         requestPermissionsIfNeeded()
+    }
+
+    /** The Online setting (merchant login + SMS/Verified/Full choice) and the Merchant tab are shown only
+     *  when an admin has granted this business the merchant feature (account.merchant_show, cached on sync). */
+    private fun applyMerchantVisibility() {
+        val show = getSharedPreferences("wareejiye_exchange", MODE_PRIVATE).getBoolean("merchant_show", false)
+        runCatching { binding.navView.menu.findItem(R.id.nav_online_setting)?.isVisible = show }
+        runCatching { binding.bottomNav.menu.findItem(R.id.tab_merchant)?.isVisible = show }
     }
 
     /** Bottom tabs for the main pages; "More" opens the drawer with everything else. */
@@ -189,7 +198,11 @@ class MainActivity : AppCompatActivity() {
     /** Header actions: settings, language toggle, profile avatar menu. */
     private fun setupHeader() {
         val op = OperatorPrefs(this)
-        binding.btnHeaderAvatar.text = op.displayName.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
+        // Avatar follows the account (business) name shown in the greeting, e.g. "Araabi Exchange" → "A",
+        // not the operator/device name; falls back to the operator name only when there is no account.
+        val avatarName = com.wareejiye.system.data.BackendSync.account(this)?.businessName?.takeIf { it.isNotBlank() }
+            ?: op.displayName
+        binding.btnHeaderAvatar.text = avatarName.firstOrNull()?.uppercaseChar()?.toString() ?: "D"
         // Settings is in the bottom bar now; the left menu (☰) holds everything else.
         binding.btnHeaderSettings.visibility = android.view.View.GONE
         binding.btnHeaderLanguage.setOnClickListener {

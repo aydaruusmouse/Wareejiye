@@ -124,8 +124,10 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val receivedUsd = txs.filter { it.currency != "SLSH" && it.status !in listOf("Cancelled", "Blocked", "Refunded") }.sumOf { it.price }
         val sentSlsh = txs.filter { it.status == "Transferred" && it.payout_currency == "SLSH" }.sumOf { it.payout_amount }
         binding.kpiSales.kpiValue.isSingleLine = false
-        binding.kpiSales.kpiValue.maxLines = 2
-        binding.kpiSales.kpiValue.textSize = 18f
+        // Two lines of content (dollars in / shillings out), but a big shilling amount wraps, so allow a
+        // third visual line — otherwise maxLines=2 clips the number and only "↑ SLSH" shows.
+        binding.kpiSales.kpiValue.maxLines = 3
+        binding.kpiSales.kpiValue.textSize = 16f
         binding.kpiSales.kpiValue.setLineSpacing(6f * resources.displayMetrics.density, 1f)
         val green = ContextCompat.getColor(requireContext(), R.color.status_success)
         val red = ContextCompat.getColor(requireContext(), R.color.status_failed)
@@ -148,7 +150,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         setKpi(binding.kpiInvalid, txs.count { it.status == "Pending" && it.hold_reason == com.wareejiye.system.data.HOLD_NO_RATE }.toString(), "No rate", R.color.kpi_invalid)
         setKpi(binding.kpiPending, (counts["Pending"] ?: 0).toString(), "Pending", R.color.kpi_pending)
         setKpi(binding.kpiBlocked, (counts["Blocked"] ?: 0).toString(), "Blocked", R.color.kpi_blocked)
-        setKpi(binding.kpiPreorders, (counts["Transferred"] ?: 0).toString(), "Transferred", R.color.kpi_sales)
+        setKpi(binding.kpiPreorders, (counts["Transferred"] ?: 0).toString(), "Transferred", R.color.kpi_transferred)
 
         renderBalance(routes)
         fitStatusPanel()
@@ -164,6 +166,7 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
         val icon = when (fg) {
             R.color.kpi_customers -> R.drawable.ic_nav_customers
             R.color.kpi_sales -> R.drawable.ic_nav_transactions
+            R.color.kpi_transferred -> R.drawable.ic_save
             R.color.kpi_failed -> R.drawable.ic_close
             R.color.kpi_processing -> R.drawable.ic_refresh
             R.color.kpi_invalid -> R.drawable.ic_info
@@ -212,7 +215,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
             kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
             kpi.kpiLabel.textSize = 13f
-            kpi.kpiValue.textSize = 24f
+            kpi.kpiValue.textSize = 18f
+            kpi.kpiValue.setTypeface(null, android.graphics.Typeface.NORMAL)
             kpi.kpiValue.setTextColor(color)
             kpi.kpiValue.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { gravity = android.view.Gravity.CENTER_VERTICAL }

@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 /**
  * "Online setting": the mymerchant (Telesom) portal login. Saved once to the Wareejiye SERVER, which
  * then holds the session, signs in, and renews it on its own; this phone only enters the login and
- * relays the OTP SMS. The money-in mode (SMS only / Merchant / Both) is chosen in the Wareejiye PORTAL;
- * this screen only shows it. Not the Wareejiye account.
+ * relays the OTP SMS. The money-in mode (SMS only / Verified / Full) can be picked here by tapping it
+ * (the admin grants this screen per business); the choice is pushed to the server. Not the Wareejiye account.
  */
 class OnlineSettingFragment : Fragment() {
 
@@ -43,6 +43,7 @@ class OnlineSettingFragment : Fragment() {
         b.btnConnect.text = if (BackendMerchant.isConfiguredCached(requireContext())) "Reconnect" else "Save & connect"
         b.btnConnect.setOnClickListener { saveAndConnect() }
         showMode(BackendMerchant.inSourceCached(requireContext()))
+        b.textMode.setOnClickListener { pickMode() }
 
         // One status read to set the currency; then a light loop for the badge + the relayed OTP.
         viewLifecycleOwner.lifecycleScope.launch {
@@ -57,14 +58,41 @@ class OnlineSettingFragment : Fragment() {
         }
     }
 
-    /** The money-in mode is read-only here (set in the portal); just show what it is. */
+    /** The money-in mode — tap to change between SMS / Verified / Full (when the admin has granted it). */
     private fun showMode(src: String) {
-        val label = when (src) {
-            "SMS" -> "SMS only"
-            "MERCHANT" -> "Merchant report only"
-            else -> "Both — SMS + report"
-        }
-        _b?.textMode?.text = "Money in: $label"
+        _b?.textMode?.text = "Money in: ${modeLabel(src)}  ▾"
+    }
+
+    private fun modeLabel(src: String) = when (src) {
+        "SMS" -> "SMS only"
+        "MERCHANT" -> "Full — report only"
+        else -> "Verified — SMS + report"
+    }
+
+    /** Let the operator pick the money-in mode on the phone. setInSource stamps the online-since watermark
+     *  (so Verified/Full never back-fill past receipts) and pushes the choice to the server. */
+    private fun pickMode() {
+        if (busy) return
+        val ctx = requireContext().applicationContext
+        val sources = arrayOf("SMS", "BOTH", "MERCHANT")
+        val labels = sources.map { modeLabel(it) }.toTypedArray()
+        val current = BackendMerchant.inSourceCached(requireContext())
+        val checked = sources.indexOf(current).coerceAtLeast(0)
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("Money in")
+            .setSingleChoiceItems(labels, checked) { dlg, which ->
+                dlg.dismiss()
+                val src = sources[which]
+                if (src == current) return@setSingleChoiceItems
+                showMode(src)   // optimistic; the status loop confirms
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val st = BackendMerchant.setInSource(ctx, src)
+                    if (st == null) { setChip("Not saved", "#C62828"); _b?.textMerchant?.text = "Couldn't reach the server — try again" }
+                    else renderStatus(st)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun renderStatus(st: BackendMerchant.Status?) {

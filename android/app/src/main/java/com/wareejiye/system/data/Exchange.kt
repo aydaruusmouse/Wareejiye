@@ -184,6 +184,7 @@ object Exchange {
         ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE).edit()
             .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
             .putBoolean("min_show", account.optBoolean("min_show", true))
+            .putBoolean("merchant_show", account.optBoolean("merchant_show", false))
             .putInt("send_delay_seconds", account.optInt("send_delay_seconds", 0))
             .putString("exchange_rates", account.optString("exchange_rates", "both").let { if (it in listOf("both", "usd", "slsh")) it else "both" })
             .apply()

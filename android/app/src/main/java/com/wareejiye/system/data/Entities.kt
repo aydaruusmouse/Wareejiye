@@ -63,6 +63,11 @@ const val HOLD_REFUND = "refund_requested"
  *  confirms its Transfer Id (Tix). Keeps a possibly-fake SMS from ever triggering a payout. Cleared
  *  when the report confirms it; flips to a suspected-fake "Unsuccessful" if the report never does. */
 const val HOLD_UNVERIFIED = "unverified"
+
+/** A payout order created purely from a merchant-report row (no SMS backing it). It is NEVER paid
+ *  automatically — it waits for the operator to approve ("Send now") or cancel it. This stops the
+ *  report from originating a payout on its own (e.g. a whole day re-ingested when Online is switched on). */
+const val HOLD_REPORT_REVIEW = "report_review"
 const val STATUS_REFUNDED = "Refunded"
 
 /** Operator must assign recharge number + bundle (new customer) or pick a service matching the amount (Invalid). */

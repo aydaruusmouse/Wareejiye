@@ -36,15 +36,23 @@ object OverlayLock {
         started = true
         val app = ctx.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-            DialLock.state.collect { s -> if (s != null) show(app, s.title, s.detail) else hide() }
+            DialLock.state.collect { s ->
+                if (s != null) show(app, s.title, s.detail) else hide()
+            }
         }
     }
 
     private fun show(ctx: Context, title: String, detail: String) {
-        if (!canOverlay(ctx)) return   // permission not granted → fall back to the in-app overlay
+        if (!canOverlay(ctx)) return   // permission not granted → fall back to the in-app overlay (MainActivity)
         val mgr = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         if (view == null) {
-            val v = runCatching { LayoutInflater.from(ctx).inflate(R.layout.overlay_ussd_running, null) }.getOrNull() ?: return
+            // Inflate under the app's Material theme explicitly: the application context's theme is not
+            // reliably the manifest theme on some OEM builds, so the Material widgets in this layout
+            // (MaterialCardView, LinearProgressIndicator) can't resolve their attributes and inflation
+            // throws — which left the screen unlocked during sends. A ContextThemeWrapper fixes that.
+            val themed = android.view.ContextThemeWrapper(ctx, R.style.Theme_HageSystem)
+            val v = runCatching { LayoutInflater.from(themed).inflate(R.layout.overlay_ussd_running, null) }
+                .onFailure { android.util.Log.e("OverlayLock", "overlay inflate failed", it) }.getOrNull() ?: return
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
             val flags = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
@@ -54,7 +62,8 @@ object OverlayLock {
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
                 type, flags, PixelFormat.TRANSLUCENT)
-            runCatching { mgr.addView(v, lp) }.onFailure { return }
+            val added = runCatching { mgr.addView(v, lp) }.onFailure { android.util.Log.e("OverlayLock", "overlay addView failed", it) }.isSuccess
+            if (!added) return
             view = v; wm = mgr
             // Wake the screen so the USSD accessibility runs (SMS-only fires with the screen off).
             runCatching {

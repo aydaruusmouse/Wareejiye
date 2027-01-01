@@ -131,6 +131,14 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         fun fill(s: String) = s.replace("{PHONE}", phone).replace("{RECIPIENT}", phone).replace("{AMOUNT}", amount).replace("{ADMINPIN}", PlaceholderUssd.resolvePinDigitsForUssd(admin)).replace("{PIN}", pinDigits)
 
         before(route)   // claimed as Processing before dialling: never sent twice
+        // Fresh per-send cause for the phone log. The accessibility layer fills it in if a PIN step
+        // can't be completed; a preflight note covers the case where the service is off entirely.
+        com.wareejiye.system.data.SendDiag.reset()
+        if (steps.any { it.contains("{PIN}") || it.contains("{ADMINPIN}") } &&
+            !com.wareejiye.system.ussd.UssdAccessibilityService.isEnabled(context)) {
+            com.wareejiye.system.data.SendDiag.note(
+                "Accessibility is OFF — the app can't type the ZAAD PIN (turn on ${com.wareejiye.system.Brand.name} in Settings → Accessibility)")
+        }
         val money = Exchange.money(amountValue, currency)
         addActivity(txId, "$what $money to $phone from ${route.sim_no} (${Wallets.label(type)})")
         com.wareejiye.system.data.LoopHealth.beat("dialling ${txId.take(8)}")
@@ -145,9 +153,9 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
                 SendMoneyUssdInteractive.dialThenReplies(context, UssdExecutor(context, route.subscription_id), fill(steps[0]), steps.drop(1).map { fill(it) })
             } ?: run {
                 Log.w(tag, "$what ${txId.take(8)}: USSD did not finish in ${DIAL_TIMEOUT_MS / 1000}s — closing the popup")
-                com.wareejiye.system.data.DiagLog.error("Order ${txId.take(8)}: USSD did not finish in ${DIAL_TIMEOUT_MS / 1000}s — popup closed, order marked to check on ZAAD")
+                com.wareejiye.system.data.DiagLog.error("Order ${txId.take(8)}: USSD did not finish in ${DIAL_TIMEOUT_MS / 1000}s — popup closed, order marked to check on ZAAD" + com.wareejiye.system.data.SendDiag.suffix())
                 runCatching { com.wareejiye.system.ussd.UssdAccessibilityService.forceDismissDialog() }
-                listOf(UssdResult.Failure(-7, "USSD did not finish in ${DIAL_TIMEOUT_MS / 1000} s"))
+                listOf(UssdResult.Failure(-7, "USSD did not finish in ${DIAL_TIMEOUT_MS / 1000} s" + com.wareejiye.system.data.SendDiag.suffix()))
             }
         }
         com.wareejiye.system.data.LoopHealth.beat("dialled ${txId.take(8)}")
@@ -175,7 +183,7 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
             listOf("kuguma filna", "guma filna").any { lc.contains(it) } -> "Not sent — the balance is not enough. $clean"
             listOf("ma laha", "waanu ka xunahay").any { lc.contains(it) } -> "Not sent — the recipient has no ZAAD account. $clean"
             notSent(d) -> "Not sent: " + (d.failed?.message?.takeIf { it.isNotBlank() } ?: BundleUssdDispatcher.cleanCarrierText(d.text))
-            else -> "No ZAAD confirmation — check the ZAAD statement before resending" + (d.failed?.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+            else -> "No ZAAD confirmation — check the ZAAD statement before resending" + (d.failed?.message?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: com.wareejiye.system.data.SendDiag.suffix())
         }
     }
 
@@ -509,10 +517,16 @@ class ExchangeEngine(private val db: HageRoomDatabase, private val context: Cont
         if (reported.first != "ACTIVE") return   // only trust a live dollar session
         val reader = com.wareejiye.system.moduleA.SmsPaymentReader(db)
         val present = reported.second.filter { it.credit > 0.0 && it.recipient.length >= 5 }.sortedBy { it.at }
+        // Back-fill guard: only rows received AFTER report money-in was switched on may originate a new
+        // (held) order; earlier rows can still verify existing orders, but never create one. A row whose
+        // timestamp can't be parsed is treated as pre-watermark (no create) — fail safe, never pay.
+        val onlineSince = BackendMerchant.onlineSinceMs(context)
+        fun afterWatermark(at: String): Boolean =
+            onlineSince > 0L && runCatching { Instant.parse(at).toEpochMilli() >= onlineSince }.getOrDefault(false)
         val presentTix = HashSet<String>()
         present.forEach { r ->
             if (r.tix.isNotBlank()) presentTix.add(r.tix)
-            runCatching { reader.verifyOrCreateFromReportRow(r.recipient, r.credit, "USD", r.tix, r.at) }
+            runCatching { reader.verifyOrCreateFromReportRow(r.recipient, r.credit, "USD", r.tix, r.at, allowCreate = afterWatermark(r.at)) }
                 .onFailure { Log.e(tag, "Verify/create from report row failed", it) }
         }
         // Anything the report never confirmed, past the timeout → suspected fake SMS, held for review.

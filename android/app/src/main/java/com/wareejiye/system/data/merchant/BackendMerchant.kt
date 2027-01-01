@@ -49,8 +49,23 @@ object BackendMerchant {
     /** The money-in source: SMS (offline), MERCHANT (report only) or BOTH. Default SMS (existing
      *  customers stay on the SMS + USSD path until an operator picks Verified or Full). */
     fun inSourceCached(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("inSource", "SMS") ?: "SMS"
-    private fun cacheInSource(ctx: Context, v: String) =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("inSource", v).apply()
+    private fun cacheInSource(ctx: Context, v: String) {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prev = p.getString("inSource", "SMS") ?: "SMS"
+        val e = p.edit().putString("inSource", v)
+        // Back-fill guard: stamp the moment report-based money-in (Verified/Full) is switched on, so the
+        // report reader can never reach BEHIND it and turn a whole day of past receipts into fresh payouts.
+        // Cleared when the source returns to SMS, so a later re-enable stamps a new "online since".
+        when {
+            v == "SMS" -> e.putLong("onlineSince", 0L)
+            prev == "SMS" || p.getLong("onlineSince", 0L) == 0L -> e.putLong("onlineSince", System.currentTimeMillis())
+        }
+        e.apply()
+    }
+
+    /** Epoch millis when report-based money-in was last switched on (0 in SMS mode). Report rows older
+     *  than this are only used to verify existing orders, never to create a new paid one. */
+    fun onlineSinceMs(ctx: Context): Long = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("onlineSince", 0L)
 
     /** IN-detection gate: merchant configured AND the source uses the report (MERCHANT or BOTH) — the
      *  phone reads the merchant report for incoming payments. */
@@ -90,15 +105,27 @@ object BackendMerchant {
         return post(ctx, "/api/app/merchant/mode", JSONObject().put("mode", mode))?.let { cacheFrom(ctx, parseStatus(it)) }
     }
 
+    // After a local mode change, a status poll can still briefly carry the server's OLD value. These hold the
+    // phone's pending choice so the poll can't revert it (or reset the online-since watermark) before it lands.
+    @Volatile private var pendingInSource: String? = null
+    @Volatile private var pendingUntil = 0L
+
     /** Set the money-in source (SMS | MERCHANT | BOTH). The server derives online/offline from it. */
     suspend fun setInSource(ctx: Context, inSource: String): Status? {
+        pendingInSource = inSource; pendingUntil = System.currentTimeMillis() + 8_000L
         cacheInSource(ctx, inSource); cacheMode(ctx, if (inSource == "SMS") "OFFLINE" else "ONLINE")   // optimistic
         return post(ctx, "/api/app/merchant/insource", JSONObject().put("inSource", inSource))?.let { cacheFrom(ctx, parseStatus(it)) }
     }
 
     /** Persist the non-secret flags a status carries, so gating works offline. Returns the status. */
     private fun cacheFrom(ctx: Context, s: Status): Status {
-        cacheConfigured(ctx, s.configured); cacheMode(ctx, s.mode); cacheInSource(ctx, s.inSource)
+        cacheConfigured(ctx, s.configured)
+        // Two-master guard: keep the phone's just-chosen mode until the server echoes it or the window passes,
+        // so a stale poll neither flickers the mode back nor resets the watermark.
+        val pend = pendingInSource
+        val keepLocal = pend != null && System.currentTimeMillis() < pendingUntil && s.inSource != pend
+        if (pend != null && (s.inSource == pend || System.currentTimeMillis() >= pendingUntil)) pendingInSource = null
+        if (!keepLocal) { cacheMode(ctx, s.mode); cacheInSource(ctx, s.inSource) }
         cacheSendMode(ctx, s.sendMode); return s
     }
 

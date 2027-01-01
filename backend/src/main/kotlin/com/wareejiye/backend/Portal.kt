@@ -147,7 +147,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], merchantVisible = this[Businesses.merchantVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -163,6 +163,15 @@ object Portal {
         Businesses.selectAll().forEach { r -> val bid = r[Businesses.id]
             if (r[Businesses.billedUsd] == 0.0) Businesses.update({ Businesses.id eq bid }) { it[billedUsd] = paidUsd(bid) } }
         Settings.upsert { it[key] = "billing_v1"; it[value] = "done" }
+    }
+
+    /** Businesses that already set up a merchant login keep the Online setting when it became admin-gated;
+     *  new ones start off (an admin grants it). Runs once. */
+    private fun migrateMerchantVisible() {
+        if (setting("merchant_visible_v1") == "done") return
+        val configured = MerchantAccounts.selectAll().map { it[MerchantAccounts.businessId] }.toSet()
+        configured.forEach { bid -> Businesses.update({ Businesses.id eq bid }) { it[merchantVisible] = true } }
+        Settings.upsert { it[key] = "merchant_visible_v1"; it[value] = "done" }
     }
 
     /** Bills the business (a renewal): the plan's yearly price unless another amount is given. */
@@ -183,12 +192,12 @@ object Portal {
     }
 
     fun businesses(): List<BusinessRow> = transaction {
-        migrateBilling()
+        migrateBilling(); migrateMerchantVisible()
         Businesses.selectAll().orderBy(Businesses.name).map { it.toBusiness() }
     }
 
     fun business(id: String): BusinessRow = transaction {
-        migrateBilling()
+        migrateBilling(); migrateMerchantVisible()
         Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.toBusiness() ?: throw PortalError("Business not found")
     }
 
@@ -239,6 +248,7 @@ object Portal {
             bundleModeOf(r.bundleMode)?.let { m -> it[bundleMode] = m }
             when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
             when (r.minVisible) { "show" -> it[minVisible] = true; "hide" -> it[minVisible] = false }
+            when (r.merchantVisible) { "show" -> it[merchantVisible] = true; "hide" -> it[merchantVisible] = false }
             r.sendDelaySeconds?.let { d -> it[sendDelaySeconds] = d.coerceIn(0, 600) }
             r.exchangeRates?.takeIf { v -> v in listOf("both", "usd", "slsh") }?.let { v -> it[exchangeRates] = v }
         }
@@ -255,6 +265,8 @@ object Portal {
         if (minVis != null && minVis != old.minVisible) audit(actor, "business.min_visible", id, if (minVis) "Minimum to receive shown" else "Minimum to receive hidden")
         val vis = when (r.stepsVisible) { "show" -> true; "hide" -> false; else -> null }
         if (vis != null && vis != old.stepsVisible) audit(actor, "business.steps_visible", id, if (vis) "USSD step details shown" else "USSD step details hidden")
+        val mVis = when (r.merchantVisible) { "show" -> true; "hide" -> false; else -> null }
+        if (mVis != null && mVis != old.merchantVisible) audit(actor, "business.merchant_visible", id, if (mVis) "Online/merchant setting shown" else "Online/merchant setting hidden")
         bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
         val day = r.expiresOn.trim()
         if (day.isNotEmpty()) {
@@ -444,7 +456,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, merchantShow = b.merchantVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,
@@ -911,7 +923,7 @@ object Portal {
         class Classified(val e: PayEvent) { var payment: RcptEvent? = null; var ret: RcptEvent? = null }
         fun sameAmount(a: Double, b: Double, currency: String) = kotlin.math.abs(a - b) <= (if (currency.equals("USD", true)) 0.01 else 1.0)
 
-        payouts.groupBy { cust(it.recipient) }.flatMap { (customer, custOuts) ->
+        val amountBased = payouts.groupBy { cust(it.recipient) }.flatMap { (customer, custOuts) ->
             val all = receiptsByCust[customer] ?: emptyList()
             val usdIn = all.filter { it.currency.equals("USD", true) }.toMutableList()   // dollars paid to buy
             val slshIn = all.filter { !it.currency.equals("USD", true) }.toMutableList()  // shillings in (exchange input or a return)
@@ -966,6 +978,36 @@ object Portal {
                     )
                 }
         }
+        // --- Additive pass: the same incoming payment (pay_in_ref = the received dollar Tix) paid out on
+        // 2+ orders IS a double — caught across different days and rate changes, and without needing the
+        // receipt ledger. This is the deterministic signal the amount-vs-receipt pass above can miss (it
+        // buckets by shilling amount and needs the window to hold both sides). Groups already shown are skipped.
+        val seen = amountBased.flatMap { grp -> grp.orders.mapNotNull { it.id.ifBlank { null } } }.toSet()
+        val byPayIn = orderById.values
+            .filter { it.payInRef.isNotBlank() }
+            .groupBy { it.payInRef }
+            .filter { (_, g) -> g.count { it.status in DONE && it.payoutAmount > 0 } >= 2 && g.any { inRange(it.processTime ?: it.createdAt) } }
+            .mapNotNull dup@{ (ref, g) ->
+                val paid = g.filter { it.status in DONE && it.payoutAmount > 0 }.sortedBy { it.processTime ?: it.createdAt }
+                if (paid.all { it.id in seen }) return@dup null          // already listed by the amount pass
+                val head = paid.first()
+                if (cust(head.sender) in providerKeys) return@dup null   // provider top-up, not a customer
+                val pu = usd(head.price, head.currency)                  // dollars the customer actually paid
+                DuplicateGroup(
+                    sender = head.sender,
+                    recipient = cust(head.recharge.ifBlank { head.sender }),
+                    received = round2(pu), currency = "USD",
+                    payoutAmount = head.payoutAmount, payoutCurrency = head.payoutCurrency,
+                    count = paid.size, lostUsd = round2((paid.size - 1) * pu), recoveredUsd = 0.0,
+                    orders = paid.map { o ->
+                        DuplicateOrder(
+                            id = o.id, createdAt = o.processTime ?: o.createdAt, status = o.status,
+                            payoutRef = o.payoutRef, payInRef = ref, returnRef = "", returned = false,
+                            received = usd(o.price, o.currency), receivedCurrency = "USD",
+                            payoutAmount = o.payoutAmount, payoutCurrency = o.payoutCurrency)
+                    })
+            }
+        (amountBased + byPayIn)
             .sortedByDescending { it.lostUsd + it.recoveredUsd * 0.001 }
     }
 

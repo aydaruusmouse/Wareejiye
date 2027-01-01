@@ -633,6 +633,8 @@ $("#bEdit").onclick = async () => {
         <span class="switch"><input type="checkbox" name="steps_visible" value="show" ${b.steps_visible === false ? "" : "checked"}/><i></i></span></label>
       <label class="appctl-row"><span><b>Minimum to receive in the app</b><small>On = the business can see and change it</small></span>
         <span class="switch"><input type="checkbox" name="min_visible" value="show" ${b.min_visible === false ? "" : "checked"}/><i></i></span></label>
+      <label class="appctl-row"><span><b>Online / merchant setting</b><small>On = the business can connect the merchant login and pick SMS / Verified / Full</small></span>
+        <span class="switch"><input type="checkbox" name="merchant_visible" value="show" ${b.merchant_visible === true ? "checked" : ""}/><i></i></span></label>
       <div class="appctl-min"><div class="appctl-sub">Minimum to receive <small>0 = no minimum</small></div>
         <div class="appctl-grid">
           <div class="appctl-amt"><span class="cur slsh">SLSH</span><input name="min_slsh" type="number" step="any" min="0" value="${esc(b.min_slsh ?? 0)}"/></div>
@@ -653,6 +655,7 @@ $("#bEdit").onclick = async () => {
     d.send_delay_seconds = parseInt(d.send_delay_seconds, 10) || 0;
     if (!["both","usd","slsh"].includes(d.exchange_rates)) d.exchange_rates = "both";
     d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
+    d.merchant_visible = d.merchant_visible ? "show" : "hide";
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
 $("#bReset").onclick = async () => {

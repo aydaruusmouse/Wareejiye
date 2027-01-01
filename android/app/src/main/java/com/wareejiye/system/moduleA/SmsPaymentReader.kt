@@ -431,20 +431,23 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
      * Exchange order: sender, amount, currency, time and Tix from the SMS; payout = amount × rate (USD → SLSH)
      * or amount ÷ rate (SLSH → USD). Paid to the same number by ExchangeEngine. No rate for the amount → held.
      */
-    private suspend fun createExchangeTx(parsed: ParsedPayment, fp: String, needsVerify: Boolean = false): String {
+    private suspend fun createExchangeTx(parsed: ParsedPayment, fp: String, needsVerify: Boolean = false, heldForReview: Boolean = false): String {
         val ex = com.wareejiye.system.data.Exchange
         val q = ex.quote(com.wareejiye.system.HageApplication.instance, parsed.currency, parsed.amount, parsed.senderNumber)
         val received = ex.money(parsed.amount, parsed.currency)
         // Merchant-online fraud guard: an SMS order is held UNVERIFIED (no payout) until the real merchant
         // report confirms its Tix. A no-rate order is held for the rate first; it then re-enters verification.
+        // A report-only order (no SMS) is held for the operator to approve — never auto-paid.
         val hold = when {
             q == null -> com.wareejiye.system.data.HOLD_NO_RATE
+            heldForReview -> com.wareejiye.system.data.HOLD_REPORT_REVIEW
             needsVerify -> com.wareejiye.system.data.HOLD_UNVERIFIED
             else -> null
         }
         val note = if (q != null) "Exchange: received $received" + (parsed.transactionId?.let { " (Tix $it)" } ?: "") +
             " → pays ${ex.money(q.amount, q.currency)} to ${parsed.senderNumber} at rate ${"%,.0f".format(q.rate)}" +
-            (if (needsVerify) " — waiting for the merchant report to confirm" else "")
+            (if (heldForReview) " — found only in the merchant report (no SMS); approve or cancel before it pays"
+             else if (needsVerify) " — waiting for the merchant report to confirm" else "")
             else "No exchange rate covers $received — add one in Settings → Exchange; it is paid then"
         val id = createTx(parsed, "Pending", hold, parsed.senderNumber,
             com.wareejiye.system.data.SERVICE_EXCHANGE, "", parsed.amount, fp, note)
@@ -520,7 +523,7 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
      * Dedup is by the Transfer Id (Tix) alone — the one field unique per transaction — so two genuine
      * same-amount payments (different Tix) each get their own order. Returns the order id, or null.
      */
-    suspend fun verifyOrCreateFromReportRow(sender: String, amount: Double, currency: String, tix: String, at: String): String? {
+    suspend fun verifyOrCreateFromReportRow(sender: String, amount: Double, currency: String, tix: String, at: String, allowCreate: Boolean): String? {
         if (sender.isBlank() || amount <= 0.0) return null
         val appCtx = com.wareejiye.system.HageApplication.instance
         if (!com.wareejiye.system.data.Exchange.enabled(appCtx)) return null
@@ -543,13 +546,17 @@ class SmsPaymentReader(private val db: HageRoomDatabase) {
         }
 
         // No order for this Tix: a merchant-account receive with no SMS, or Merchant-only mode.
+        // Back-fill guard: a row received BEFORE report-based money-in was switched on was already
+        // handled on the SMS path (and likely paid). Never originate a payout for it.
+        if (!allowCreate) { Log.i(tag, "Report row pre-dates online-enabled watermark — not creating (sender=$sender tix=$tix)"); return null }
         if (db.fingerprintDao().exists(fp) != null) return null
         if (com.wareejiye.system.data.Providers.find(appCtx, sender) != null) return null   // provider top-up, not a customer
         db.fingerprintDao().insert(SmsFingerprintEntity(fp, Instant.now().toString()))
         val parsed = ParsedPayment(
             senderNumber = sender, amount = amount, currency = currency,
             channel = if (currency == "USD") "898" else "222", transactionId = tix.ifBlank { null })
-        val id = createExchangeTx(parsed, fp, needsVerify = false)   // from the report → real by origin
+        // A report-only order is NEVER auto-paid — it is held for the operator to approve or cancel.
+        val id = createExchangeTx(parsed, fp, needsVerify = false, heldForReview = true)
         db.customerDao().getByPhone(sender)?.let { db.customerDao().upsert(it.copy(transaction_count = it.transaction_count + 1)) }
             ?: com.wareejiye.system.data.HageRepository(db).ensureCustomer(sender)
         Log.i(tag, "Exchange order from report row: sender=$sender amount=$amount $currency tix=$tix id=$id")

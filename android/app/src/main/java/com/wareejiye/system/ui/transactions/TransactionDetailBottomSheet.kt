@@ -375,7 +375,8 @@ class TransactionDetailBottomSheet : BottomSheetDialogFragment() {
             val above = tx.status == "Pending" && tx.hold_reason == HOLD_KEPT_BALANCE && tx.service == "Unknown"
             aboveRange = above
             val manualSend = tx.status == "Pending" && tx.service != "Unknown" &&
-                (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_KEPT_BALANCE)   // waiting for top-up: no send on credit
+                (tx.hold_reason == HOLD_AUTO_SEND_OFF || tx.hold_reason == HOLD_KEPT_BALANCE ||
+                    tx.hold_reason == com.wareejiye.system.data.HOLD_REPORT_REVIEW)   // report-only: approve before it pays
             val scheduled = tx.status == "Scheduled"
             // Unsuccessful: Resend · Reschedule · Cancel.  Scheduled: Send now · Reschedule · Cancel.
             val waiting = tx.status == "Pending"   // any order not yet dialled (no SIM, waiting for top-up, queued) can be cancelled
