@@ -214,7 +214,8 @@ class DashboardFragment : Fragment(R.layout.fragment_dashboard) {
             kpi.kpiIcon.setPadding((3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt(), (3 * d).toInt())
             kpi.kpiLabel.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (4 * d).toInt() }
             kpi.kpiLabel.textSize = 13f
-            kpi.kpiValue.textSize = 24f
+            kpi.kpiValue.textSize = 18f
+            kpi.kpiValue.setTypeface(null, android.graphics.Typeface.NORMAL)
             kpi.kpiValue.setTextColor(color)
             kpi.kpiValue.layoutParams = android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { gravity = android.view.Gravity.CENTER_VERTICAL }
