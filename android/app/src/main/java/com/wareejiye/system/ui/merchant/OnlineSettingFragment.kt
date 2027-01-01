@@ -74,9 +74,12 @@ class OnlineSettingFragment : Fragment() {
     private fun pickMode() {
         if (busy) return
         val ctx = requireContext().applicationContext
-        val sources = arrayOf("SMS", "BOTH", "MERCHANT")
-        val labels = sources.map { modeLabel(it) }.toTypedArray()
         val current = BackendMerchant.inSourceCached(requireContext())
+        // Only the modes the admin allows this business to pick (the current one is always kept visible).
+        val allowed = com.wareejiye.system.data.Exchange.allowedModes(requireContext())
+        fun token(src: String) = when (src) { "MERCHANT" -> "FULL"; "BOTH" -> "VERIFIED"; else -> "SMS" }
+        val sources = arrayOf("SMS", "BOTH", "MERCHANT").filter { token(it) in allowed || it == current }.toTypedArray()
+        val labels = sources.map { modeLabel(it) }.toTypedArray()
         val checked = sources.indexOf(current).coerceAtLeast(0)
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("Money in")

@@ -504,18 +504,18 @@ async function loadSub() {
     const tix = (r) => (r && !r.startsWith("await:") ? esc(r) : "—");
     const held = { below_minimum: "Kept in wallet", refund_requested: "Refund queued", no_exchange_rate: "No rate", auto_send_off: "Sending off" };
     const mBadge = `<span style="display:inline-block;background:#D1FAE5;color:#059669;font-size:.72em;font-weight:700;padding:1px 6px;border-radius:6px;margin-top:3px">&#10003; merchant</span>`;
-    $("#txTable").innerHTML = `<tr><th>Received at</th><th>Status</th><th>Sender</th><th>Receive number</th><th>Category</th><th class="num">Received &rarr; Paid out</th><th class="num">Rate</th><th>Note</th></tr>` +
+    $("#txTable").innerHTML = `<tr><th>Received at</th><th>Status</th><th>Sender</th><th>Receive number</th><th>Category</th><th class="num">Received</th><th class="num">Paid out</th><th class="num">Rate</th><th>Note</th></tr>` +
       (rows.map((t) => {
-        const payinTix = t.pay_in_ref ? ` <span class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.pay_in_ref)}</span>` : "";
-        const payoutTix = t.payout_ref && !t.payout_ref.startsWith("await:") ? ` <span class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.payout_ref)}</span>` : "";
-        const payoutAt = t.process_time ? ` <span class="muted" style="font-weight:400;font-size:.8em">${when(t.process_time)}</span>` : "";
-        const payoutLine = t.payout_amount
-          ? `<div style="margin-top:3px"><span style="opacity:.55">&rarr;</span> <b>${amt(t.payout_amount, t.payout_currency)}</b>${payoutTix}${payoutAt}</div>`
-          : "";
+        const payinTix = t.pay_in_ref ? `<div class="muted" style="font-weight:400;font-size:.85em">Tix ${esc(t.pay_in_ref)}</div>` : "";
+        const payoutTix = t.payout_ref && !t.payout_ref.startsWith("await:") ? ` <span>Tix ${esc(t.payout_ref)}</span>` : "";
+        const payoutAt = t.process_time ? ` <span>${when(t.process_time)}</span>` : "";
+        const paidOut = t.payout_amount
+          ? `<b>${amt(t.payout_amount, t.payout_currency)}</b><div class="muted" style="font-weight:400;font-size:.85em">${payoutTix}${payoutAt}</div>`
+          : "\u2014";
         return `<tr><td>${when(t.created_at)}</td><td><span class="badge s-${esc(stLabel(t.status))}">${esc(stLabel(t.status))}</span>${t.merchant_confirmed ? `<div>${mBadge}</div>` : ""}</td><td>${esc(t.sender)}</td><td>${esc(t.recharge) || "—"}</td><td>${catChip(t.category)}</td>
-        <td class="num"><b>${amt(t.price, t.currency)}</b>${payinTix}${payoutLine}</td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td>
+        <td class="num"><b>${amt(t.price, t.currency)}</b>${payinTix}</td><td class="num">${paidOut}</td><td class="num">${t.exchange_rate ? num(t.exchange_rate) : "—"}</td>
         <td class="muted">${esc(held[t.hold_reason] || t.failure_reason || "")}</td></tr>`;
-      }).join("") || `<tr><td colspan="8" class="empty">No orders</td></tr>`);
+      }).join("") || `<tr><td colspan="9" class="empty">No orders</td></tr>`);
   }
   if (S.sub === "duplicates") {
     const groups = await api(`${base}/duplicates?${range()}`);
@@ -644,6 +644,10 @@ $("#bEdit").onclick = async () => {
         <span class="switch"><input type="checkbox" name="min_visible" value="show" ${b.min_visible === false ? "" : "checked"}/><i></i></span></label>
       <label class="appctl-row"><span><b>Online / merchant setting</b><small>On = the business can connect the merchant login and pick SMS / Verified / Full</small></span>
         <span class="switch"><input type="checkbox" name="merchant_visible" value="show" ${b.merchant_visible === true ? "checked" : ""}/><i></i></span></label>
+      <div class="appctl-min"><div class="appctl-sub">Modes the business may pick <small>Applies when Online / merchant is on \u2014 tick the ones this business is allowed to choose</small></div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px">
+          ${[["SMS","SMS only"],["VERIFIED","Verified"],["FULL","Full merchant"]].map(([v,t]) => { const on = (b.allowed_modes || "SMS,VERIFIED,FULL").split(",").includes(v); return `<label style="display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer"><input type="checkbox" name="mode_${v}" value="1" ${on ? "checked" : ""}/> ${t}</label>`; }).join("")}
+        </div></div>
       <div class="appctl-min"><div class="appctl-sub">Minimum to receive <small>0 = no minimum</small></div>
         <div class="appctl-grid">
           <div class="appctl-amt"><span class="cur slsh">SLSH</span><input name="min_slsh" type="number" step="any" min="0" value="${esc(b.min_slsh ?? 0)}"/></div>
@@ -665,6 +669,8 @@ $("#bEdit").onclick = async () => {
     if (!["both","usd","slsh"].includes(d.exchange_rates)) d.exchange_rates = "both";
     d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
     d.merchant_visible = d.merchant_visible ? "show" : "hide";
+    d.allowed_modes = ["SMS","VERIFIED","FULL"].filter((m) => d["mode_" + m]).join(",") || "SMS,VERIFIED,FULL";
+    ["SMS","VERIFIED","FULL"].forEach((m) => delete d["mode_" + m]);
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
 $("#bReset").onclick = async () => {

@@ -152,7 +152,7 @@ object Portal {
             expiresAt = this[Businesses.expiresAt], daysLeft = daysLeft(this[Businesses.expiresAt]),
             username = user?.get(AppUsers.username).orEmpty(), devices = devices.size, lastSync = lastSync, online = online,
             notes = this[Businesses.notes], createdAt = this[Businesses.createdAt],
-            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], merchantVisible = this[Businesses.merchantVisible], minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
+            portalAccess = this[Businesses.portalAccess], bundleMode = this[Businesses.bundleMode], stepsVisible = this[Businesses.stepsVisible], minVisible = this[Businesses.minVisible], merchantVisible = this[Businesses.merchantVisible], allowedModes = normModes(this[Businesses.allowedModes]), minSlsh = this[Businesses.minSlsh], minUsd = this[Businesses.minUsd], minAt = this[Businesses.minAt], sendDelaySeconds = this[Businesses.sendDelaySeconds], exchangeRates = this[Businesses.exchangeRates], billedUsd = round2(this[Businesses.billedUsd]), paidUsd = round2(paidUsd(bid)), balanceUsd = round2(this[Businesses.billedUsd] - paidUsd(bid))
         )
     }
 
@@ -267,6 +267,18 @@ object Portal {
 
     private fun bundleModeOf(v: String): String? = v.trim().lowercase().takeIf { it in setOf("category", "amount", "both") }
     private fun rateModeLabel(v: String) = when (v) { "usd" -> "Dollar only"; "slsh" -> "Shilling only"; else -> "Both" }
+    /** Normalize an allowed-modes allowlist to an ordered, de-duplicated subset of SMS,VERIFIED,FULL.
+     *  Empty or all-invalid falls back to all three, so a business is never locked out of every mode. */
+    private fun normModes(v: String): String {
+        val valid = listOf("SMS", "VERIFIED", "FULL")
+        val picked = v.uppercase().split(",").map { it.trim() }.filter { it in valid }.distinct()
+        return (picked.ifEmpty { valid }).sortedBy { valid.indexOf(it) }.joinToString(",")
+    }
+    /** True when [opMode] (SMS | VERIFIED | FULL) is in the business's allowlist. */
+    fun modeAllowed(businessId: String, opMode: String): Boolean = transaction {
+        val row = Businesses.selectAll().where { Businesses.id eq businessId }.firstOrNull() ?: return@transaction true
+        normModes(row[Businesses.allowedModes]).split(",").contains(opMode.uppercase())
+    }
 
     fun updateBusiness(id: String, r: BusinessRequest, actor: String): BusinessRow = transaction {
         val old = business(id)
@@ -287,6 +299,7 @@ object Portal {
             when (r.stepsVisible) { "show" -> it[stepsVisible] = true; "hide" -> it[stepsVisible] = false }
             when (r.minVisible) { "show" -> it[minVisible] = true; "hide" -> it[minVisible] = false }
             when (r.merchantVisible) { "show" -> it[merchantVisible] = true; "hide" -> it[merchantVisible] = false }
+            if (r.allowedModes.isNotBlank()) it[allowedModes] = normModes(r.allowedModes)
             r.sendDelaySeconds?.let { d -> it[sendDelaySeconds] = d.coerceIn(0, 600) }
             r.exchangeRates?.takeIf { v -> v in listOf("both", "usd", "slsh") }?.let { v -> it[exchangeRates] = v }
         }
@@ -307,6 +320,8 @@ object Portal {
         if (vis != null && vis != old.stepsVisible) audit(actor, "business.steps_visible", id, if (vis) "USSD step details shown" else "USSD step details hidden")
         val mVis = when (r.merchantVisible) { "show" -> true; "hide" -> false; else -> null }
         if (mVis != null && mVis != old.merchantVisible) audit(actor, "business.merchant_visible", id, if (mVis) "Online/merchant setting shown" else "Online/merchant setting hidden")
+        if (r.allowedModes.isNotBlank() && normModes(r.allowedModes) != old.allowedModes)
+            audit(actor, "business.allowed_modes", id, "Modes the business may pick: ${normModes(r.allowedModes).replace(",", ", ")}")
         bundleModeOf(r.bundleMode)?.takeIf { it != old.bundleMode }?.let { audit(actor, "business.bundle_mode", id, "${old.bundleMode} → $it") }
         val day = r.expiresOn.trim()
         if (day.isNotEmpty()) {
@@ -496,7 +511,7 @@ object Portal {
             graceDays = graceDays(),
             slshPerUsd = SLSH_PER_USD,
             bundleMode = b.bundleMode,
-            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, merchantShow = b.merchantVisible, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
+            ussdSteps = ussdSteps().steps, ussdStepsAt = ussdSteps().updatedAt, ussdStepsShow = b.stepsVisible, minShow = b.minVisible, merchantShow = b.merchantVisible, allowedModes = b.allowedModes, supportPhone = setting("support_phone"), supportWhatsapp = setting("support_whatsapp"), supportEmail = setting("support_email"), minSlsh = b.minSlsh, minUsd = b.minUsd, minAt = b.minAt, sendDelaySeconds = b.sendDelaySeconds, exchangeRates = b.exchangeRates,
             renew = RenewInfo(setting("renew_zaad_merchant"), setting("renew_edahab_merchant"),
                 setting("renew_zaad_ussd"), setting("renew_edahab_ussd"), renewOptions(b),
                 setting("renew_remind_days").toIntOrNull()?.coerceIn(0, 30) ?: 5,

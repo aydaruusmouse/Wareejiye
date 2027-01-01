@@ -367,6 +367,8 @@ fun Application.module(cfg: Config) {
                     post("/merchant/insource") {
                         val id = call.parameters["id"]!!
                         val dto = call.receive<com.wareejiye.backend.merchant.MerchantInSourceDto>()
+                        val opm = when (dto.inSource) { "MERCHANT" -> "FULL"; "BOTH" -> "VERIFIED"; else -> "SMS" }
+                        if (!Portal.modeAllowed(id, opm)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
                         com.wareejiye.backend.merchant.MerchantSessions.setInSource(id, dto.inSource)
                         val label = when (dto.inSource) { "SMS" -> "SMS only"; "MERCHANT" -> "Merchant report only"; else -> "Both (SMS + merchant)" }
                         Portal.audit(call.actor(), "merchant.insource", id, "money-in: $label")
@@ -393,6 +395,7 @@ fun Application.module(cfg: Config) {
                     post("/merchant/opmode") {
                         val id = call.parameters["id"]!!
                         val mode = call.receive<Map<String, String>>()["mode"].orEmpty()
+                        if (mode.isNotBlank() && !Portal.modeAllowed(id, mode)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
                         com.wareejiye.backend.merchant.MerchantSessions.setOpMode(id, mode)
                         Portal.audit(call.actor(), "merchant.opmode", id, "operating mode → $mode")
                         call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))

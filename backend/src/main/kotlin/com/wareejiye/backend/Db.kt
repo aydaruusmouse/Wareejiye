@@ -78,6 +78,9 @@ object Businesses : Table("businesses") {
     /** The business may open the Online setting (merchant login) and pick its money-in mode (SMS/Verified/Full).
      *  Off by default — an admin grants it per business (existing merchant users are back-filled on first run). */
     val merchantVisible = bool("merchant_visible").default(false)
+    /** Which operating modes this business may pick, comma-joined subset of SMS,VERIFIED,FULL.
+     *  Admin-set allowlist; blank/empty is treated as all three. Honored by the app's mode picker. */
+    val allowedModes = varchar("allowed_modes", 40).default("SMS,VERIFIED,FULL")
     /** Minimum received before an exchange is paid (set by admin; 0 = no minimum). [minAt] = when admin last changed it. */
     val minSlsh = double("min_slsh").default(0.0)
     val minUsd = double("min_usd").default(0.0)

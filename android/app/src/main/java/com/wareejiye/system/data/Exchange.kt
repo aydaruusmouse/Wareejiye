@@ -185,6 +185,7 @@ object Exchange {
             .putBoolean("ussd_steps_show", account.optBoolean("ussd_steps_show", true))
             .putBoolean("min_show", account.optBoolean("min_show", true))
             .putBoolean("merchant_show", account.optBoolean("merchant_show", false))
+            .putString("allowed_modes", account.optString("allowed_modes", "SMS,VERIFIED,FULL").ifBlank { "SMS,VERIFIED,FULL" })
             .putInt("send_delay_seconds", account.optInt("send_delay_seconds", 0))
             .putString("exchange_rates", account.optString("exchange_rates", "both").let { if (it in listOf("both", "usd", "slsh")) it else "both" })
             .apply()
@@ -204,6 +205,15 @@ object Exchange {
             list("bsteps_SLSH")?.let { saveBalanceSteps(ctx, "SLSH", type, it) }
             list("bsteps_USD")?.let { saveBalanceSteps(ctx, "USD", type, it) }
         }
+    }
+
+    /** Operating modes the admin allows this business to pick (subset of SMS / VERIFIED / FULL).
+     *  Empty or missing falls back to all three, so a business is never left with no choice. */
+    fun allowedModes(ctx: Context): Set<String> {
+        val raw = ctx.getSharedPreferences("wareejiye_exchange", Context.MODE_PRIVATE)
+            .getString("allowed_modes", "SMS,VERIFIED,FULL") ?: "SMS,VERIFIED,FULL"
+        val set = raw.uppercase().split(",").map { it.trim() }.filter { it in setOf("SMS", "VERIFIED", "FULL") }.toSet()
+        return set.ifEmpty { setOf("SMS", "VERIFIED", "FULL") }
     }
 
     fun saveSteps(ctx: Context, currency: String, type: String, steps: List<String>, network: String = "Telesom") {
