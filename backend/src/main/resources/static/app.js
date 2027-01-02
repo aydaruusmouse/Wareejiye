@@ -471,12 +471,14 @@ async function loadSub() {
         if (mode === "FULL") {
           if (!(await ask({ title: "Switch to Full merchant?", message: "The merchant API will pay shilling payouts with REAL money (USSD stops), and money-in comes only from the report. The AdminPin must be set on the phone (Settings \u2192 Security pins).", ok: "Switch to Full", danger: true }))) return;
         }
-        renderM(await post(`${base}/merchant/opmode`, { mode }));
+        try { renderM(await post(`${base}/merchant/opmode`, { mode })); }
+        catch (e) { notify("Mode not changed", e.message || String(e)); }
       }));
       $$("#merchantPanel .mp-sendseg [data-keep]").forEach((btn) => (btn.onclick = async () => {
         const v = btn.dataset.keep;
         if (v === keep) return;
-        renderM(await post(`${base}/merchant/offlinekeep`, { offlineKeep: v }));
+        try { renderM(await post(`${base}/merchant/offlinekeep`, { offlineKeep: v })); }
+        catch (e) { notify("Setting not changed", e.message || String(e)); }
       }));
     };
     renderM(await api(`${base}/merchant`));
