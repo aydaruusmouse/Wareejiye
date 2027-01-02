@@ -345,7 +345,7 @@ object Db {
             SchemaUtils.createMissingTablesAndColumns(
                 Admins, Plans, Businesses, AppUsers, Devices, Payments, AuditLog, Settings,
                 Transactions, Payouts, Receipts, AppLogs, AppProviders, Customers, CustomerPackages, Packages, Sims, ReferralRewards, ReferralPayouts,
-                MerchantAccounts, MerchantSends
+                MerchantAccounts, MerchantSends, AppReleases
             )
             Referral.ensureCodes()
         }

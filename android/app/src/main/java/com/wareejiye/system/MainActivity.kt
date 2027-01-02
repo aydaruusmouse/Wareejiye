@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var drawerToggle: ActionBarDrawerToggle
 
+    companion object { /** Check for an app update once per process, not on every rotation. */ private var updateChecked = false }
+
     private val permissions = arrayOf(
         Manifest.permission.READ_PHONE_STATE,
         Manifest.permission.CALL_PHONE,
@@ -142,6 +144,59 @@ class MainActivity : AppCompatActivity() {
             }
         }
         requestPermissionsIfNeeded()
+        checkForUpdate()
+    }
+
+    /** Once per app start: ask the server if a newer signed APK of this brand is published, and offer it. */
+    private fun checkForUpdate() {
+        if (updateChecked) return
+        updateChecked = true
+        lifecycleScope.launch {
+            val rel = com.wareejiye.system.data.AppUpdate.check(this@MainActivity) ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            showUpdateDialog(rel)
+        }
+    }
+
+    private fun showUpdateDialog(rel: com.wareejiye.system.data.AppUpdate.Release) {
+        val msg = buildString {
+            append("Version ${rel.versionName} is available.")
+            if (rel.notes.isNotBlank()) append("\n\n${rel.notes}")
+            if (rel.mandatory) append("\n\nThis update is required to keep using the app.")
+        }
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Update available")
+            .setMessage(msg)
+            .setCancelable(!rel.mandatory)
+            .setPositiveButton("Update now", null)
+        if (!rel.mandatory) builder.setNegativeButton("Later", null)
+        val dlg = builder.create()
+        dlg.setOnShowListener {
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { startUpdate(rel, dlg) }
+        }
+        dlg.show()
+    }
+
+    private fun startUpdate(rel: com.wareejiye.system.data.AppUpdate.Release, dlg: androidx.appcompat.app.AlertDialog) {
+        val ctx = this
+        if (!com.wareejiye.system.data.AppUpdate.canInstall(ctx)) {
+            Toast.makeText(ctx, "Allow installing updates, then tap Update again", Toast.LENGTH_LONG).show()
+            com.wareejiye.system.data.AppUpdate.openInstallPermission(ctx)
+            return
+        }
+        val pos = dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        pos.isEnabled = false; pos.text = "Downloading\u2026"; dlg.setCancelable(false)
+        lifecycleScope.launch {
+            val file = com.wareejiye.system.data.AppUpdate.download(ctx, rel) { p -> runOnUiThread { pos.text = "Downloading\u2026 $p%" } }
+            if (file == null) {
+                pos.isEnabled = true; pos.text = "Retry"; dlg.setCancelable(!rel.mandatory)
+                Toast.makeText(ctx, "Download failed \u2014 check the connection and try again", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            com.wareejiye.system.data.AppUpdate.install(ctx, file)
+            pos.isEnabled = true; pos.text = "Update now"
+            if (!rel.mandatory) runCatching { dlg.dismiss() }
+        }
     }
 
     /** The Online setting (merchant login + SMS/Verified/Full choice) and the Merchant tab are shown only

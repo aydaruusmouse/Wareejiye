@@ -14,7 +14,12 @@ import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.jwt.jwt
 import io.ktor.server.auth.principal
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.http.content.staticFiles
 import io.ktor.server.http.content.staticResources
+import io.ktor.http.content.PartData
+import io.ktor.http.content.forEachPart
+import io.ktor.http.content.streamProvider
+import io.ktor.server.request.receiveMultipart
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.callloging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -87,7 +92,14 @@ fun Application.module(cfg: Config) {
 
     routing {
         staticResources("/", "static", index = "index.html")
+        // Signed APKs for in-app self-update, hosted on the server (one current build per flavor).
+        staticFiles("/downloads", AppDist.downloadsDir)
         get("/api/health") { call.respond(mapOf("ok" to true)) }
+        // Public: the phone asks "what's the latest build for my brand?" (works even when signed out).
+        get("/api/app/latest") {
+            val flavor = call.parameters["flavor"].orEmpty().ifBlank { "wareejiye" }
+            call.respond(AppDist.latest(flavor) ?: AppReleaseDto(flavor = flavor))
+        }
 
         // ======================= Business phones =======================
         post("/api/app/login") {
@@ -277,6 +289,33 @@ fun Application.module(cfg: Config) {
                 post("/password") {
                     val b = call.receive<Map<String, String>>()
                     call.respond(Staff.changeOwnPassword(call.actor(), b["current"].orEmpty(), b["new"].orEmpty()))
+                }
+                // ---- App releases: host a signed APK per flavor for in-app self-update ----
+                get("/app-releases") { call.respond(AppDist.all()) }
+                post("/app-release") {
+                    val parts = call.receiveMultipart()
+                    var flavor = ""; var versionCode = 0; var versionName = ""; var notes = ""; var mandatory = false
+                    var bytes: ByteArray? = null
+                    parts.forEachPart { part ->
+                        when (part) {
+                            is PartData.FormItem -> when (part.name) {
+                                "flavor" -> flavor = part.value
+                                "version_code" -> versionCode = part.value.trim().toIntOrNull() ?: 0
+                                "version_name" -> versionName = part.value.trim()
+                                "notes" -> notes = part.value
+                                "mandatory" -> mandatory = part.value == "true" || part.value == "1"
+                            }
+                            is PartData.FileItem -> bytes = part.streamProvider().readBytes()
+                            else -> {}
+                        }
+                        part.dispose()
+                    }
+                    val data = bytes
+                    if (data == null || data.isEmpty() || versionCode <= 0 || flavor.isBlank())
+                        return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "Need flavor, a version code, and an APK file"))
+                    val dto = AppDist.publish(flavor, versionCode, versionName, data, notes, mandatory, call.actor())
+                    Portal.audit(call.actor(), "app.release", null, "Published ${dto.flavor} ${dto.versionName} (code ${dto.versionCode})${if (dto.mandatory) " · mandatory" else ""}")
+                    call.respond(dto)
                 }
                 get("/users") { call.respond(Staff.list()) }
                 post("/users") { call.respond(Staff.create(call.receive(), call.actor())) }

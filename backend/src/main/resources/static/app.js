@@ -1143,6 +1143,59 @@ async function loadConfig() {
   cfgPreview();
   const o = await api("/api/admin/overview").catch(() => null);
   if (o) { S.collectorKey = o.collector_key; $("#ovMini").innerHTML = `<div>Phones online<b>${o.phones_online}</b></div><div>Unassigned payments<b>${o.unassigned_payments}</b></div>`; }
+  loadReleases();
+}
+
+// App update (APK): one upload form per brand. Businesses pull the new build in-app.
+async function loadReleases() {
+  const host = $("#cfgReleases"); if (!host) return;
+  const rels = await api("/api/admin/app-releases").catch(() => []);
+  const byFlavor = Object.fromEntries((rels || []).map((r) => [r.flavor, r]));
+  const brands = [["wareejiye", "Wareejiye"], ["habeeye", "Habeeye"]];
+  const fmtSize = (n) => (n > 0 ? `${(n / 1048576).toFixed(1)} MB` : "");
+  host.innerHTML = brands.map(([fl, label]) => {
+    const r = byFlavor[fl] || {};
+    const cur = r.available
+      ? `Current: <b>v${esc(r.version_name)}</b> (code ${r.version_code}) · ${r.mandatory ? '<b style="color:#DC2626">mandatory</b>' : "optional"}${r.size_bytes ? " · " + fmtSize(r.size_bytes) : ""}${r.uploaded_at ? " · " + when(r.uploaded_at) : ""}`
+      : `<span class="muted">No APK published yet</span>`;
+    return `<div class="rel-flavor" data-flavor="${fl}" style="padding:12px 0;border-top:1px solid var(--line)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h4 style="margin:0">${label}</h4><div class="small">${cur}</div></div>
+      <form class="rel-form cfg-fields" style="margin-top:8px">
+        <label class="full">APK file<input type="file" accept=".apk,application/vnd.android.package-archive" required/></label>
+        <label>Version name <small class="muted">e.g. 3.24</small><input name="version_name" placeholder="3.24"/></label>
+        <label>Version code <small class="muted">e.g. 49 — must be higher</small><input name="version_code" type="number" min="1" step="1" required/></label>
+        <label class="full">What's new <small class="muted">optional</small><textarea name="notes" rows="2" placeholder="Shown to the business"></textarea></label>
+        <label class="full" style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="mandatory"/> Mandatory — force the update before the app can be used</label>
+        <div class="cfg-actions full"><button class="btn">Publish ${label} APK</button><span class="cfg-ok"></span></div>
+      </form>
+    </div>`;
+  }).join("");
+  host.querySelectorAll(".rel-flavor").forEach((block) => {
+    const fl = block.dataset.flavor;
+    block.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const form = e.target, ok = form.querySelector(".cfg-ok"); ok.className = "cfg-ok"; ok.textContent = "Uploading…";
+      try {
+        const file = form.querySelector('input[type="file"]').files[0];
+        if (!file) throw new Error("Choose the APK file");
+        if (!(Number(form.version_code.value) > 0)) throw new Error("Enter the version code");
+        const fd = new FormData();
+        fd.append("flavor", fl);
+        fd.append("version_code", form.version_code.value.trim());
+        fd.append("version_name", form.version_name.value.trim());
+        fd.append("notes", form.notes.value);
+        fd.append("mandatory", form.mandatory.checked ? "true" : "false");
+        fd.append("file", file);
+        const res = await fetch("/api/admin/app-release", { method: "POST", credentials: "same-origin", body: fd });
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 401) { logout(); throw new Error("Signed out"); }
+        if (!res.ok) throw new Error(body.error || res.statusText);
+        ok.classList.add("good"); ok.textContent = `✓ Published v${body.version_name} (code ${body.version_code})`;
+        loadReleases();
+      } catch (err) { ok.classList.add("bad"); ok.textContent = err.message; }
+    };
+  });
 }
 function cfgPreview() {
   const rate = Number($('#cfgRate [name="slsh_per_usd"]').value) || 0;
