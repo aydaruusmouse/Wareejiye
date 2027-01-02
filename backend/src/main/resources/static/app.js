@@ -376,6 +376,7 @@ async function loadSub() {
       const online = m.mode === "ONLINE";
       const src = m.inSource || (online ? "BOTH" : "SMS");
       const sm = m.sendMode || "OFF";
+      const keep = m.offline_keep || "GRACE";
       // One operating mode per business: FULL (report-only money-in + merchant-API payout),
       // VERIFIED (SMS detects, report confirms money-in, USSD pays), SMS (no verify, USSD).
       const opMode = sm === "LIVE" ? "FULL" : (src === "SMS" ? "SMS" : "VERIFIED");
@@ -428,6 +429,15 @@ async function loadSub() {
           </div>
         </div>
         <div class="mp-send-hint">${opMode === "FULL" ? "Report-only money-in \u00b7 merchant API pays (real money)" : opMode === "VERIFIED" ? "SMS detects \u00b7 report confirms money-in \u00b7 USSD pays" : "SMS trusted \u00b7 USSD pays \u00b7 no verification"}</div>
+        <div class="mp-send">
+          <span class="mp-send-l">On SMS, the merchant login</span>
+          <div class="mp-sendseg">
+            <button data-keep="GRACE" class="${keep === "GRACE" ? "on" : ""}" title="Stay connected ~30 min after switching to SMS, then release \u2014 a quick switch back needs no new code">Keep ~30 min</button>
+            <button data-keep="KEEP" class="${keep === "KEEP" ? "on" : ""}" title="Stay connected always; an occasional code keeps it alive \u2014 switching back is always instant">Stay connected</button>
+            <button data-keep="DROP" class="${keep === "DROP" ? "on" : ""}" title="Disconnect at once \u2014 every switch back to Verified/Full asks a new code">Disconnect</button>
+          </div>
+        </div>
+        <div class="mp-send-hint">${keep === "KEEP" ? "Stays logged in on SMS \u2014 switching back to Verified/Full is instant" : keep === "DROP" ? "Disconnects on SMS \u2014 switching back needs a new code" : "Stays ready ~30 min after switching to SMS \u2014 a quick switch back needs no new code"}</div>
         <div class="mp-dry">
           <div class="mp-dry-h">Dry-run send <span>resolves the recipient &amp; shows what it would send \u2014 no money moves</span></div>
           <div class="mp-dry-row">
@@ -455,13 +465,18 @@ async function loadSub() {
         out.textContent = ok ? `\u2713 Would send SLSH ${r.amount} to ${type === "merchant" ? "merchant " : ""}${mobile} \u2014 ${r.name} (no money moved)` : `\u2717 ${r.state}: ${r.text}`;
         out.style.color = ok ? "var(--ok)" : "#C0392B";
       };
-      $$("#merchantPanel .mp-sendseg button").forEach((btn) => (btn.onclick = async () => {
+      $$("#merchantPanel .mp-sendseg [data-op]").forEach((btn) => (btn.onclick = async () => {
         const mode = btn.dataset.op;
         if (mode === opMode) return;
         if (mode === "FULL") {
           if (!(await ask({ title: "Switch to Full merchant?", message: "The merchant API will pay shilling payouts with REAL money (USSD stops), and money-in comes only from the report. The AdminPin must be set on the phone (Settings \u2192 Security pins).", ok: "Switch to Full", danger: true }))) return;
         }
         renderM(await post(`${base}/merchant/opmode`, { mode }));
+      }));
+      $$("#merchantPanel .mp-sendseg [data-keep]").forEach((btn) => (btn.onclick = async () => {
+        const v = btn.dataset.keep;
+        if (v === keep) return;
+        renderM(await post(`${base}/merchant/offlinekeep`, { offlineKeep: v }));
       }));
     };
     renderM(await api(`${base}/merchant`));

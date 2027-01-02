@@ -42,8 +42,9 @@ import java.util.concurrent.TimeUnit
     val configured: Boolean, val state: String, val merchantName: String, val currency: String,
     val mode: String, val awaitingOtp: Boolean, val lastError: String?, val lastOkAtMs: Long,
     val balances: List<MerchantBalanceDto>, val inState: String = "OFF", val inCurrency: String = "",
-    val inSource: String = "SMS", val sendMode: String = "OFF")
+    val inSource: String = "SMS", val sendMode: String = "OFF", val offlineKeep: String = "GRACE")
 @Serializable data class MerchantSendModeDto(val sendMode: String)
+@Serializable data class MerchantOfflineKeepDto(val offlineKeep: String)
 @Serializable data class MerchantLiveSendDto(val orderId: String, val mobile: String, val amount: String, val type: String = "person", val pin: String = "")
 @Serializable data class MerchantRowDto(
     val tix: String, val recipient: String, val counterparty: String,
@@ -69,6 +70,15 @@ object MerchantSessions {
     private const val AUTO_LOGIN_GAP_MS = 2 * 60_000L
     private val AUTO_LOGIN_ONLINE_GAPS_MS = longArrayOf(2, 5, 10, 15).map { it * 60_000L }
     private const val AUTO_LOGIN_OFFLINE_GAP_MS = 30 * 60_000L
+    /** How long a GRACE session stays warm after switching to SMS, so a quick switch back needs no new OTP. */
+    private const val OFFLINE_GRACE_MS = 30 * 60_000L
+    private fun normKeep(v: String) = v.uppercase().let { if (it in setOf("GRACE", "KEEP", "DROP")) it else "GRACE" }
+    /** Should an OFFLINE session stay logged in right now? KEEP always; GRACE within the window; DROP never. */
+    private fun keepWarmWhileOffline(s: Session, now: Long) = when (s.offlineKeep) {
+        "KEEP" -> true
+        "DROP" -> false
+        else -> s.offlineSince > 0L && now - s.offlineSince < OFFLINE_GRACE_MS   // GRACE
+    }
     private const val AUTO_LOGIN_FAIL_MAX_GAP_MS = 30 * 60_000L
     private const val CODE_BURST_QUIET_MS = 30_000L
     private const val REPORT_CACHE_MS = 5_000L         // ~balance cadence: fresh for a ~3s phone sweep
@@ -89,6 +99,8 @@ object MerchantSessions {
         @Volatile var mode = "OFFLINE"   // default SMS mode: no Telesom session; the phone runs on SMS + USSD
         @Volatile var inSource = "SMS"   // SMS | MERCHANT | BOTH — money-in source (drives mode); default SMS
         @Volatile var sendMode = "OFF"   // OFF | DRYRUN | LIVE — shilling payout channel
+        @Volatile var offlineKeep = "GRACE"  // GRACE | KEEP | DROP — what happens to the session when offline (SMS)
+        @Volatile var offlineSince = 0L      // when this session last went OFFLINE (for the GRACE window)
         var username = ""; var password = ""; var currency = MerchantApi.SLSH
         var baseUrl = "https://mymerchant.telesom.com"
         var api: MerchantApi? = null
@@ -148,6 +160,8 @@ object MerchantSessions {
                 s.mode = row[MerchantAccounts.mode]
                 s.inSource = row[MerchantAccounts.inSource]
                 s.sendMode = row[MerchantAccounts.sendMode]
+                s.offlineKeep = normKeep(row[MerchantAccounts.offlineKeep])
+                if (s.mode != "ONLINE") s.offlineSince = System.currentTimeMillis()
                 if (!s.configured) return@forEach
                 // Restore each leg's live session so a backend restart needs no OTP — only for ONLINE.
                 if (s.mode == "ONLINE") restoreLiveSession(s, row[MerchantAccounts.encSession])
@@ -181,7 +195,10 @@ object MerchantSessions {
 
     /** Create or refresh the dollar-in leg to mirror the primary's credentials; drop it when OFFLINE. */
     private fun syncInLeg(p: Session) {
-        if (!p.configured || p.mode != "ONLINE") { dropInLeg(p.businessId); return }
+        // Keep the dollar-in leg whenever the primary is live OR kept warm (KEEP / GRACE), so a switch back
+        // to Verified/Full needs no fresh OTP on this leg either. A GRACE window that ends drops it (via tick).
+        val warm = p.mode == "ONLINE" || keepWarmWhileOffline(p, System.currentTimeMillis())
+        if (!p.configured || !warm) { dropInLeg(p.businessId); return }
         val leg = inLegs.getOrPut(p.businessId) { Session(p.businessId, isInLeg = true) }
         synchronized(leg.lock) {
             leg.configured = true; leg.mode = "ONLINE"
@@ -245,18 +262,32 @@ object MerchantSessions {
      *  s.lock, and persists mode + runs syncInLeg afterwards. */
     private fun applyMode(s: Session, m: String) {
         if (m == "OFFLINE") {
-            MerchantSessionLog.add(s.businessId, "MODE → OFFLINE — session held " +
-                MerchantSessionLog.held(s.sessionStartedAt, System.currentTimeMillis()))
-            s.api = null; s.goodSessionId = null; s.goodCookies = emptyMap()
-            s.awaitingOtp = false; s.offeredOtp = null; s.state = "OFF"
-            s.balances = emptyList(); s.reportCache.clear(); s.lastError = null; s.sessionStartedAt = 0L
-            clearPersistedSession(s)
+            s.offlineSince = System.currentTimeMillis()
+            if (keepWarmWhileOffline(s, s.offlineSince)) {
+                // KEEP / GRACE: leave the live session warm so a switch back to Verified/Full needs no new
+                // OTP. tick() keeps renewing it, and releases it when a GRACE window ends. Nothing moves:
+                // money-in/out is gated on the phone (inSource = SMS); the session only reads balances/report.
+                MerchantSessionLog.add(s.businessId, "MODE → OFFLINE — session kept warm (${s.offlineKeep})")
+                s.lastError = null
+            } else {
+                teardownOffline(s)
+            }
         } else {
             MerchantSessionLog.add(s.businessId, "MODE → ONLINE")
             s.state = if (s.configured) "RENEWING" else "OFF"
             s.nextLoginAt = 0L; s.nextTryAt = 0L; s.expiredStreak = 0; s.loginFailStreak = 0; s.onlineMisses = 0
             s.lastError = null
         }
+    }
+
+    /** Release the live session when offline (DROP, or a GRACE window that has ended). */
+    private fun teardownOffline(s: Session) {
+        MerchantSessionLog.add(s.businessId, "MODE → OFFLINE — session held " +
+            MerchantSessionLog.held(s.sessionStartedAt, System.currentTimeMillis()))
+        s.api = null; s.goodSessionId = null; s.goodCookies = emptyMap()
+        s.awaitingOtp = false; s.offeredOtp = null; s.state = "OFF"
+        s.balances = emptyList(); s.reportCache.clear(); s.lastError = null; s.sessionStartedAt = 0L
+        clearPersistedSession(s)
     }
 
     /** Flip OFFLINE/ONLINE without re-entering credentials. OFFLINE tears the live session down
@@ -355,7 +386,37 @@ object MerchantSessions {
             configured = s.configured, state = s.state, merchantName = s.merchantName, currency = s.currency,
             mode = s.mode, awaitingOtp = s.awaitingOtp, lastError = s.lastError, lastOkAtMs = s.lastOkAt, balances = s.balances,
             inState = inLeg?.state ?: "OFF", inCurrency = inLeg?.currency ?: "", inSource = s.inSource,
-            sendMode = s.sendMode)
+            sendMode = s.sendMode, offlineKeep = s.offlineKeep)
+    }
+
+    /** Reconnect using the saved login (no credential re-entry). If the business is online (Verified/Full)
+     *  but the session dropped (e.g. a test logout), force a fresh login from the stored username/password;
+     *  it yields a new OTP the phone relays. A warm session (api present) simply resumes with no code. */
+    fun reconnect(businessId: String): MerchantStatusDto {
+        val s = sessions[businessId] ?: return status(businessId)
+        synchronized(s.lock) {
+            if (s.configured && s.mode == "ONLINE") {
+                s.state = "RENEWING"; s.nextLoginAt = 0L; s.nextTryAt = 0L
+                s.expiredStreak = 0; s.loginFailStreak = 0; s.onlineMisses = 0; s.lastError = null
+            }
+        }
+        inLegs[businessId]?.let { leg -> synchronized(leg.lock) {
+            if (leg.configured && leg.mode == "ONLINE") { leg.state = "RENEWING"; leg.nextLoginAt = 0L; leg.nextTryAt = 0L; leg.lastError = null }
+        } }
+        MerchantSessionLog.add(businessId, "RECONNECT (saved login) — signing in again")
+        return status(businessId)
+    }
+
+    /** What happens to the live session when the business is on SMS: GRACE | KEEP | DROP. */
+    fun setOfflineKeep(businessId: String, value: String) {
+        val v = normKeep(value)
+        val s = sessions[businessId]
+        if (s != null) synchronized(s.lock) {
+            val was = s.offlineKeep; s.offlineKeep = v
+            // If we just switched an offline session from DROP to warm, start its grace/keep window now.
+            if (s.mode != "ONLINE" && was == "DROP" && v != "DROP") { s.offlineSince = System.currentTimeMillis(); syncInLeg(s) }
+        }
+        transaction { MerchantAccounts.update({ MerchantAccounts.businessId eq businessId }) { it[offlineKeep] = v } }
     }
 
     /** Activity report rows for [startDate]..[endDate] ("YYYY-MM-DD") from the live session (cached briefly). */
@@ -538,7 +599,16 @@ object MerchantSessions {
     private fun tick(s: Session) {
         val now = System.currentTimeMillis()
         if (!s.configured) { s.state = "OFF"; return }
-        if (s.mode != "ONLINE") { s.api = null; s.state = "OFF"; return }   // OFFLINE: the phone runs on SMS
+        if (s.mode != "ONLINE") {
+            if (s.isInLeg) { s.api = null; s.state = "OFF"; return }   // the in-leg only lives while its primary does
+            // OFFLINE: keep the session warm per the business's choice (KEEP / GRACE) so a switch back needs
+            // no new OTP; otherwise (DROP, or a GRACE window that ended) release it. The phone runs on SMS.
+            if (!keepWarmWhileOffline(s, now)) {
+                if (s.api != null || s.goodSessionId != null) { teardownOffline(s); dropInLeg(s.businessId) }
+                s.state = "OFF"; return
+            }
+            // else fall through and maintain the live session exactly as if online (login / poll / persist).
+        }
         if (now < s.nextTryAt) return
         val api = s.api
         if (api == null) {

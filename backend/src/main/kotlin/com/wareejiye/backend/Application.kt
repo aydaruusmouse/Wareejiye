@@ -175,6 +175,12 @@ fun Application.module(cfg: Config) {
                 com.wareejiye.backend.merchant.MerchantSessions.setInSource(businessId, dto.inSource)
                 call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
             }
+            // Reconnect using the login already saved on the server — no username/password re-entry.
+            post("/reconnect") {
+                val (businessId, _) = Portal.deviceBusiness(call.bearer())
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
+                call.respond(com.wareejiye.backend.merchant.MerchantSessions.reconnect(businessId))
+            }
             // Phone-triggered dry-run of a real payout (sendMode=DRYRUN): no b2p/b2b, no money moves.
             post("/drysend") {
                 val (businessId, _) = Portal.deviceBusiness(call.bearer())
@@ -389,6 +395,14 @@ fun Application.module(cfg: Config) {
                         val dto = call.receive<com.wareejiye.backend.merchant.MerchantSendModeDto>()
                         com.wareejiye.backend.merchant.MerchantSessions.setSendMode(id, dto.sendMode)
                         Portal.audit(call.actor(), "merchant.sendmode", id, "payout channel → ${dto.sendMode}")
+                        call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
+                    }
+                    // What happens to the live Telesom session on SMS: GRACE (warm ~30 min) / KEEP / DROP.
+                    post("/merchant/offlinekeep") {
+                        val id = call.parameters["id"]!!
+                        val dto = call.receive<com.wareejiye.backend.merchant.MerchantOfflineKeepDto>()
+                        com.wareejiye.backend.merchant.MerchantSessions.setOfflineKeep(id, dto.offlineKeep)
+                        Portal.audit(call.actor(), "merchant.offlinekeep", id, "offline session → ${dto.offlineKeep}")
                         call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
                     }
                     // One per-business operating mode: FULL / VERIFIED / SMS (sets money-in + payout together).

@@ -41,7 +41,8 @@ class OnlineSettingFragment : Fragment() {
         b.inputCurrency.setText("Shilling", false)
         b.inputUsername.setText(BackendMerchant.cachedUsername(requireContext()))
         b.btnConnect.text = if (BackendMerchant.isConfiguredCached(requireContext())) "Reconnect" else "Save & connect"
-        b.btnConnect.setOnClickListener { saveAndConnect() }
+        if (BackendMerchant.isConfiguredCached(requireContext())) runCatching { b.inputPassword.hint = "Leave blank to reconnect with the saved login" }
+        b.btnConnect.setOnClickListener { onConnectClicked() }
         showMode(BackendMerchant.inSourceCached(requireContext()))
         b.textMode.setOnClickListener { pickMode() }
 
@@ -136,6 +137,27 @@ class OnlineSettingFragment : Fragment() {
         b.chipStatus.text = text
         b.chipStatus.setTextColor(c)
         b.chipStatus.backgroundTintList = ColorStateList.valueOf((c and 0x00FFFFFF) or 0x22000000)
+    }
+
+    /** A saved login with no new password typed → reconnect from the server's stored credentials (no
+     *  re-entry); otherwise the operator is saving/changing the login, so send it. */
+    private fun onConnectClicked() {
+        val configured = BackendMerchant.isConfiguredCached(requireContext())
+        if (configured && b.inputPassword.text.toString().isBlank()) reconnectSaved() else saveAndConnect()
+    }
+
+    /** Ask the server to sign in again with the login it already holds — the phone relays only the OTP. */
+    private fun reconnectSaved() {
+        if (busy) return
+        busy = true; b.btnConnect.isEnabled = false
+        setChip("Connecting\u2026", "#F57F17"); b.textMerchant.text = "Signing in with the saved login\u2026 relay the code when it arrives"
+        val ctx = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val st = BackendMerchant.reconnect(ctx)
+            busy = false; _b?.btnConnect?.isEnabled = true
+            if (st == null) { setChip("Offline", "#C62828"); _b?.textMerchant?.text = "Couldn't reach the server \u2014 check the connection and try again" }
+            else renderStatus(st)
+        }
     }
 
     private fun saveAndConnect() {

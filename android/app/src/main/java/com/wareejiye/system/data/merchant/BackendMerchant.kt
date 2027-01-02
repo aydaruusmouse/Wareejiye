@@ -134,6 +134,11 @@ object BackendMerchant {
 
     private fun base(ctx: Context) = BackendSync.serverUrl(ctx)
 
+    /** Reconnect using the login already saved on the server — no username/password re-entry.
+     *  The server re-signs in from its stored credentials; the phone just relays the new OTP. */
+    suspend fun reconnect(ctx: Context): Status? =
+        post(ctx, "/api/app/merchant/reconnect", JSONObject())?.let { cacheFrom(ctx, parseStatus(it)) }
+
     /** Save credentials to the server; it starts holding the session. Returns the status, or null offline. */
     suspend fun saveCreds(ctx: Context, username: String, password: String, currency: String, inSource: String = "SMS"): Status? {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("username", username).apply()

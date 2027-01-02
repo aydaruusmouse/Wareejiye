@@ -308,6 +308,10 @@ object MerchantAccounts : Table("merchant_accounts") {
     /** Shilling payout channel: OFF = USSD dials (current); DRYRUN = USSD dials AND the merchant API is
      *  dry-run-logged for each payout (no money); LIVE = the merchant API (b2p/b2b) pays, USSD stops. */
     val sendMode = varchar("send_mode", 8).default("OFF")
+    /** What happens to the live Telesom session when the business switches to SMS (offline):
+     *  GRACE = keep it warm ~30 min then release (quick switch back needs no new OTP); KEEP = stay
+     *  logged in always; DROP = tear it down at once (every switch back re-logs in, a fresh OTP). */
+    val offlineKeep = varchar("offline_keep", 8).default("GRACE")
     /** The live session (sessionId + cookies) encrypted; reused on restart so no new OTP is needed. */
     val encSession = text("enc_session").nullable()
     /** Same, for the dollar-in leg (the 840 session that reads incoming dollar CREDIT rows). */
