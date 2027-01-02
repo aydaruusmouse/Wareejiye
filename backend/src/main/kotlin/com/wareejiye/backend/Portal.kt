@@ -179,6 +179,17 @@ object Portal {
         Settings.upsert { it[key] = "merchant_visible_v1"; it[value] = "done" }
     }
 
+    /** SMS became the default allowed mode: businesses still on the old "all three" default move to SMS only,
+     *  unless an admin already chose their modes. Runs once. */
+    private fun migrateAllowedModes() {
+        if (setting("allowed_modes_v1") == "done") return
+        val chosen = AuditLog.selectAll().where { AuditLog.action eq "business.allowed_modes" }.map { it[AuditLog.businessId] }.toSet()
+        Businesses.selectAll().where { Businesses.allowedModes eq "SMS,VERIFIED,FULL" }.map { it[Businesses.id] }
+            .filter { it !in chosen }
+            .forEach { bid -> Businesses.update({ Businesses.id eq bid }) { it[allowedModes] = "SMS" } }
+        Settings.upsert { it[key] = "allowed_modes_v1"; it[value] = "done" }
+    }
+
     /** Bills the business (a renewal): the plan's yearly price unless another amount is given. */
     fun charge(id: String, r: ChargeRequest, actor: String): BusinessRow = transaction {
         val b = business(id)
@@ -230,12 +241,12 @@ object Portal {
     }
 
     fun businesses(): List<BusinessRow> = transaction {
-        migrateBilling(); migrateMerchantVisible()
+        migrateBilling(); migrateMerchantVisible(); migrateAllowedModes()
         Businesses.selectAll().orderBy(Businesses.name).map { it.toBusiness() }
     }
 
     fun business(id: String): BusinessRow = transaction {
-        migrateBilling(); migrateMerchantVisible()
+        migrateBilling(); migrateMerchantVisible(); migrateAllowedModes()
         Businesses.selectAll().where { Businesses.id eq id }.firstOrNull()?.toBusiness() ?: throw PortalError("Business not found")
     }
 
@@ -268,12 +279,18 @@ object Portal {
     private fun bundleModeOf(v: String): String? = v.trim().lowercase().takeIf { it in setOf("category", "amount", "both") }
     private fun rateModeLabel(v: String) = when (v) { "usd" -> "Dollar only"; "slsh" -> "Shilling only"; else -> "Both" }
     /** Normalize an allowed-modes allowlist to an ordered, de-duplicated subset of SMS,VERIFIED,FULL.
-     *  Empty or all-invalid falls back to all three, so a business is never locked out of every mode. */
+     *  Empty or all-invalid falls back to SMS, so a business is never locked out of every mode. */
     private fun normModes(v: String): String {
         val valid = listOf("SMS", "VERIFIED", "FULL")
         val picked = v.uppercase().split(",").map { it.trim() }.filter { it in valid }.distinct()
-        return (picked.ifEmpty { valid }).sortedBy { valid.indexOf(it) }.joinToString(",")
+        return (picked.ifEmpty { listOf("SMS") }).sortedBy { valid.indexOf(it) }.joinToString(",")
     }
+    /** True when the business may use a money-in source (SMS | BOTH = Verified | MERCHANT = Full). */
+    fun sourceAllowed(businessId: String, inSource: String): Boolean =
+        modeAllowed(businessId, when (inSource) { "MERCHANT" -> "FULL"; "BOTH" -> "VERIFIED"; else -> "SMS" })
+    /** ONLINE (a live merchant session) needs Verified or Full; OFFLINE is always fine. */
+    fun onlineAllowed(businessId: String, mode: String): Boolean =
+        mode == "OFFLINE" || modeAllowed(businessId, "VERIFIED") || modeAllowed(businessId, "FULL")
     /** True when [opMode] (SMS | VERIFIED | FULL) is in the business's allowlist. */
     fun modeAllowed(businessId: String, opMode: String): Boolean = transaction {
         val row = Businesses.selectAll().where { Businesses.id eq businessId }.firstOrNull() ?: return@transaction true

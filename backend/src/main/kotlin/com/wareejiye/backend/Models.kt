@@ -49,7 +49,7 @@ data class AccountDto(
     /** The business may open the Online setting (merchant login) and pick its money-in mode (SMS/Verified/Full). Admin-granted. */
     @SerialName("merchant_show") val merchantShow: Boolean = false,
     /** Operating modes the app's picker may offer, comma-joined subset of SMS,VERIFIED,FULL (admin allowlist). */
-    @SerialName("allowed_modes") val allowedModes: String = "SMS,VERIFIED,FULL",
+    @SerialName("allowed_modes") val allowedModes: String = "SMS",
     @SerialName("support_phone") val supportPhone: String = "",
     @SerialName("support_whatsapp") val supportWhatsapp: String = "",
     @SerialName("support_email") val supportEmail: String = "",
@@ -302,7 +302,7 @@ data class BusinessRow(
     @SerialName("steps_visible") val stepsVisible: Boolean = true,
     @SerialName("min_visible") val minVisible: Boolean = true,
     @SerialName("merchant_visible") val merchantVisible: Boolean = false,
-    @SerialName("allowed_modes") val allowedModes: String = "SMS,VERIFIED,FULL",
+    @SerialName("allowed_modes") val allowedModes: String = "SMS",
     @SerialName("min_slsh") val minSlsh: Double = 0.0,
     @SerialName("min_usd") val minUsd: Double = 0.0,
     @SerialName("min_at") val minAt: String = "",

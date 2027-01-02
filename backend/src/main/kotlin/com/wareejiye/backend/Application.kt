@@ -164,7 +164,9 @@ fun Application.module(cfg: Config) {
             post("/creds") {
                 val (businessId, _) = Portal.deviceBusiness(call.bearer())
                     ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
-                com.wareejiye.backend.merchant.MerchantSessions.setCreds(businessId, call.receive())
+                val dto = call.receive<com.wareejiye.backend.merchant.MerchantCredsDto>()
+                // The login is always saved; a mode this business may not use is saved as SMS instead.
+                com.wareejiye.backend.merchant.MerchantSessions.setCreds(businessId, if (Portal.sourceAllowed(businessId, dto.inSource)) dto else dto.copy(inSource = "SMS"))
                 call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
             }
             post("/otp") {
@@ -177,6 +179,7 @@ fun Application.module(cfg: Config) {
                 val (businessId, _) = Portal.deviceBusiness(call.bearer())
                     ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
                 val dto = call.receive<com.wareejiye.backend.merchant.MerchantModeDto>()
+                if (!Portal.onlineAllowed(businessId, dto.mode)) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business"))
                 com.wareejiye.backend.merchant.MerchantSessions.setMode(businessId, dto.mode)
                 call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
             }
@@ -184,6 +187,7 @@ fun Application.module(cfg: Config) {
                 val (businessId, _) = Portal.deviceBusiness(call.bearer())
                     ?: return@post call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "Signed out — log in again"))
                 val dto = call.receive<com.wareejiye.backend.merchant.MerchantInSourceDto>()
+                if (!Portal.sourceAllowed(businessId, dto.inSource)) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business"))
                 com.wareejiye.backend.merchant.MerchantSessions.setInSource(businessId, dto.inSource)
                 call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(businessId))
             }
@@ -405,6 +409,7 @@ fun Application.module(cfg: Config) {
                     post("/merchant/mode") {
                         val id = call.parameters["id"]!!
                         val dto = call.receive<com.wareejiye.backend.merchant.MerchantModeDto>()
+                        if (!Portal.onlineAllowed(id, dto.mode)) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business"))
                         com.wareejiye.backend.merchant.MerchantSessions.setMode(id, dto.mode)
                         Portal.audit(call.actor(), "merchant.mode", id, "set ${if (dto.mode == "OFFLINE") "Offline (SMS)" else "Merchant online"}")
                         call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
@@ -412,8 +417,7 @@ fun Application.module(cfg: Config) {
                     post("/merchant/insource") {
                         val id = call.parameters["id"]!!
                         val dto = call.receive<com.wareejiye.backend.merchant.MerchantInSourceDto>()
-                        val opm = when (dto.inSource) { "MERCHANT" -> "FULL"; "BOTH" -> "VERIFIED"; else -> "SMS" }
-                        if (!Portal.modeAllowed(id, opm)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
+                        if (!Portal.sourceAllowed(id, dto.inSource)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
                         com.wareejiye.backend.merchant.MerchantSessions.setInSource(id, dto.inSource)
                         val label = when (dto.inSource) { "SMS" -> "SMS only"; "MERCHANT" -> "Merchant report only"; else -> "Both (SMS + merchant)" }
                         Portal.audit(call.actor(), "merchant.insource", id, "money-in: $label")
@@ -432,6 +436,8 @@ fun Application.module(cfg: Config) {
                     post("/merchant/sendmode") {
                         val id = call.parameters["id"]!!
                         val dto = call.receive<com.wareejiye.backend.merchant.MerchantSendModeDto>()
+                        // LIVE pays with real money through the merchant API: Full only.
+                        if (dto.sendMode == "LIVE" && !Portal.modeAllowed(id, "FULL")) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business"))
                         com.wareejiye.backend.merchant.MerchantSessions.setSendMode(id, dto.sendMode)
                         Portal.audit(call.actor(), "merchant.sendmode", id, "payout channel → ${dto.sendMode}")
                         call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))
@@ -448,7 +454,7 @@ fun Application.module(cfg: Config) {
                     post("/merchant/opmode") {
                         val id = call.parameters["id"]!!
                         val mode = call.receive<Map<String, String>>()["mode"].orEmpty()
-                        if (mode.isNotBlank() && !Portal.modeAllowed(id, mode)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
+                        if (!Portal.modeAllowed(id, mode)) { call.respond(io.ktor.http.HttpStatusCode.Forbidden, mapOf("error" to "This mode is not allowed for this business")); return@post }
                         com.wareejiye.backend.merchant.MerchantSessions.setOpMode(id, mode)
                         Portal.audit(call.actor(), "merchant.opmode", id, "operating mode → $mode")
                         call.respond(com.wareejiye.backend.merchant.MerchantSessions.status(id))

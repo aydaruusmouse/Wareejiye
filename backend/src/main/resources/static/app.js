@@ -376,7 +376,7 @@ async function loadSub() {
       const online = m.mode === "ONLINE";
       const src = m.inSource || (online ? "BOTH" : "SMS");
       const sm = m.sendMode || "OFF";
-      const keep = m.offline_keep || "GRACE";
+      const keep = m.offlineKeep || "GRACE";
       // One operating mode per business: FULL (report-only money-in + merchant-API payout),
       // VERIFIED (SMS detects, report confirms money-in, USSD pays), SMS (no verify, USSD).
       const opMode = sm === "LIVE" ? "FULL" : (src === "SMS" ? "SMS" : "VERIFIED");
@@ -661,7 +661,7 @@ $("#bEdit").onclick = async () => {
         <span class="switch"><input type="checkbox" name="merchant_visible" value="show" ${b.merchant_visible === true ? "checked" : ""}/><i></i></span></label>
       <div class="appctl-min"><div class="appctl-sub">Modes the business may pick <small>Applies when Online / merchant is on \u2014 tick the ones this business is allowed to choose</small></div>
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:6px">
-          ${[["SMS","SMS only"],["VERIFIED","Verified"],["FULL","Full merchant"]].map(([v,t]) => { const on = (b.allowed_modes || "SMS,VERIFIED,FULL").split(",").includes(v); return `<label style="display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer"><input type="checkbox" name="mode_${v}" value="1" ${on ? "checked" : ""}/> ${t}</label>`; }).join("")}
+          ${[["SMS","SMS only"],["VERIFIED","Verified"],["FULL","Full merchant"]].map(([v,t]) => { const on = (b.allowed_modes || "SMS").split(",").includes(v); return `<label style="display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer"><input type="checkbox" name="mode_${v}" value="1" ${on ? "checked" : ""}/> ${t}</label>`; }).join("")}
         </div></div>
       <div class="appctl-min"><div class="appctl-sub">Minimum to receive <small>0 = no minimum</small></div>
         <div class="appctl-grid">
@@ -684,7 +684,7 @@ $("#bEdit").onclick = async () => {
     if (!["both","usd","slsh"].includes(d.exchange_rates)) d.exchange_rates = "both";
     d.steps_visible = d.steps_visible ? "show" : "hide"; d.min_visible = d.min_visible ? "show" : "hide";
     d.merchant_visible = d.merchant_visible ? "show" : "hide";
-    d.allowed_modes = ["SMS","VERIFIED","FULL"].filter((m) => d["mode_" + m]).join(",") || "SMS,VERIFIED,FULL";
+    d.allowed_modes = ["SMS","VERIFIED","FULL"].filter((m) => d["mode_" + m]).join(",") || "SMS";
     ["SMS","VERIFIED","FULL"].forEach((m) => delete d["mode_" + m]);
     await api(`/api/admin/businesses/${b.id}`, { method: "PUT", body: JSON.stringify(d) }); closeModal(); loadBusiness(); });
 };
